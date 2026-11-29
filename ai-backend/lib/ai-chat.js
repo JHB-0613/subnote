@@ -20,7 +20,7 @@
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
-const SCHEMA_VERSION = "0.5";
+const SCHEMA_VERSION = "0.6";
 const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
@@ -132,7 +132,7 @@ export async function handleChatRequest(request, env) {
     }
   }
 
-  return json(toChatResponse(out, pins, readCategoryGroups(ctx)), 200, cors);
+  return json(toChatResponse(out, pins, readCategoryGroups(ctx), readConnectors(ctx)), 200, cors);
 }
 
 /* ---------------- 답변 블록 (규격 0.4) ---------------- */
@@ -245,7 +245,9 @@ function sanitizeBlocks(raw, byId) {
 // 강남역 핀을 안내(focus_pin)하는데 핀 카드 블록이 없으면 자동으로 붙인다.
 // 안내 핀 + 같은 시설의 다른 핀(같은 층 우선), 최대 4개. 블록이 아예 없으면 요약 문단부터 만든다.
 function ensurePinCards(blocks, actions, pins, summary) {
-  const focus = actions.find(a => a.type === "focus_pin");
+  // 안내하는 핀: focus_pin, 없으면 실내 경로의 도착 핀
+  const route = actions.find(a => a.type === "show_indoor_route" && a.to && a.to.pinId);
+  const focus = actions.find(a => a.type === "focus_pin") || (route ? { pinId: route.to.pinId } : null);
   if (!focus || blocks.some(b => b.type === "pins")) return blocks;
   const fp = pins.find(p => String(p.id) === focus.pinId);
   if (!fp) return blocks;
@@ -514,6 +516,26 @@ function readCategoryGroups(ctx) {
     .map(g => ({ id: g.id, label: g.label, categories: g.categories.filter(c => typeof c === "string").slice(0, 40) }));
 }
 
+// 0.6: 강남역 층 연결점 (계단·에스컬레이터·엘리베이터). 실내 길안내의 출발·도착 기준점으로도 쓴다
+function readConnectors(ctx) {
+  const list = Array.isArray(ctx.connectors) ? ctx.connectors : [];
+  return list
+    .filter(c => c && typeof c.id === "string" && typeof c.type === "string" && Array.isArray(c.floors))
+    .slice(0, 40)
+    .map(c => ({
+      id: c.id.slice(0, 60), type: c.type.slice(0, 20),
+      name: typeof c.name === "string" ? c.name.slice(0, 60) : c.type.slice(0, 20),
+      floors: c.floors.filter(f => typeof f === "string" && /^B[0-9]+$/.test(f)).slice(0, 8),
+    }));
+}
+
+// 0.6: 사용자가 경로 찾기에서 이미 지도에 찍어 둔 출발 지점(현재 위치)
+function readRouteStart(ctx) {
+  const r = ctx.routeStart;
+  if (!r || typeof r !== "object" || typeof r.floor !== "string") return null;
+  return { floor: r.floor.slice(0, 4), label: typeof r.label === "string" ? r.label.slice(0, 60) : "지도에서 고른 곳" };
+}
+
 // 핀 목록을 상황 그룹 → 시설 → 핀(층) 순서로 정리한 글. 핀이 없는 시설도 "등록된 핀 없음"으로 적는다.
 function formatPinsByCategory(groups, pins) {
   const line = p => `    - id=${p.id} | ${p.floor} | ${p.title}${p.desc ? " | " + p.desc : ""}`;
@@ -541,6 +563,8 @@ function buildSystemPrompt(ctx, pins, webSearch) {
   const indoor = ctx.indoor ? `실내 지도 ${ctx.indoor.activeFloor}층, ${ctx.indoor.mode} 화면` : "노선도 화면";
   const groups = readCategoryGroups(ctx);
   const taxonomy = groups.map(g => `- ${g.label} (group=${g.id}): ${g.categories.join(", ")}`).join("\n");
+  const connectors = readConnectors(ctx);
+  const routeStart = readRouteStart(ctx);
   // 웹 검색은 이 단계에서 직접 하지 않는다. needsWebSearch=true면 서버가 2단계(searchAnswer)에서 검색해 답변 글을 바꾼다.
   const research = webSearch
     ? "needsWebSearch를 true로 하고, replyText에는 아는 범위의 짧은 초안을 쓴다(검색 후 서버가 교체한다)."
@@ -582,6 +606,23 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     `   비상 상황이 아니면 ${research}`,
     "5) 강남역 비상시 질문: 생명·안전이 걸리면 119 신고와 가까운 역무원·비상전화 이용을 가장 먼저 짧게 안내한 뒤 핀 위치를 알려준다. 속도가 중요하므로 needsWebSearch=false.",
     "",
+    "[A-2. 강남역 실내 길안내: 지도에 경로선 그리기] (강남역 질문에만 적용)",
+    "- 강남역 안에서 '어떻게 가', '가는 길', '길 알려줘', '데려가 줘'처럼 이동 방법을 묻거나, 현재 위치와 가고 싶은 곳을 함께 말하면",
+    "  actions에 show_indoor_route 하나를 넣는다. 경로선은 앱이 지도에서 계산해 그린다 (층이 다르면 계단·에스컬레이터·엘리베이터를 거쳐).",
+    "- 도착(to): 가려는 곳의 핀(toPinId). 가려는 곳이 계단·에스컬레이터·엘리베이터이고 그 핀이 없으면 [강남역 층 연결점]의 id(toConnectorId).",
+    "  시설 이름만 말했으면(예: '화장실 가는 길') 위 시설 찾기 절차로 가장 알맞은 핀을 고른다.",
+    "- 출발(from): 사용자가 현재 위치를 말했으면(예: '엘리베이터 앞이야', '타르트집 옆인데') 그 위치에 맞는 핀(fromPinId)이나",
+    "  층 연결점(fromConnectorId + fromFloor = 사용자가 있는 층)을 넣는다.",
+    "  현재 위치를 말하지 않았으면 from 필드는 모두 null로 둔다. 이때 [현재 상태]에 '지도에서 찍은 출발 지점'이 있으면 앱이 그것을 쓰므로 그대로 안내하고,",
+    "  없으면 replyText에 '지금 계신 곳을 지도에서 탭하면 경로를 그려 드릴게요'라고 안내한다.",
+    "- 현재 위치나 도착지에 맞는 핀·연결점이 없으면 show_indoor_route를 넣지 말고 아직 앱에 등록되지 않았다고 말한다. 없는 id를 만들지 않는다.",
+    "- ⚠️ replyText에 '지도에서 탭하면 경로를 그려 드릴게요'처럼 경로를 그려 준다고 말할 때는 반드시 show_indoor_route를 넣는다 (도착만 채우고 from은 null이어도 된다).",
+    "  도착이 계단·에스컬레이터·엘리베이터면 toConnectorId에 [강남역 층 연결점]의 id를 넣는다 (예: '2호선 서쪽 에스컬레이터까지' → 그 이름의 id).",
+    "- 걷는 방향·거리는 앱이 지도에서 계산해 보여준다. replyText·blocks에 '직진', '왼쪽으로', 'OO m'처럼 방향·거리를 지어내지 않는다.",
+    "  replyText는 '엘리베이터에서 타르트집까지 경로를 지도에 표시했어요'처럼 출발·도착만 짧게. blocks는 짧은 paragraph 하나(+ 도착 핀이면 pins 카드)만 쓴다.",
+    "- from(출발)을 채웠거나 [현재 상태]에 지도에서 찍은 출발 지점이 있으면 '지도에서 탭하세요'라는 말은 쓰지 않는다 (이미 경로가 그려진다). 탭 안내는 from이 null이고 찍은 출발 지점도 없을 때만.",
+    "- show_indoor_route를 넣으면 focus_pin은 넣지 않는다. intent=pin_locate. route(역 사이 경로)는 null.",
+    "",
     "[B. 다른 역 질문 / 일반 질문]",
     "- 강남역 분류 체계·데이터·핀은 절대 쓰지 않는다. actions는 빈 배열이다.",
     "- 다른 역의 시설 위치·출구·주변 가게·운영 정보 질문은 비상시 시설(AED 등)이라도 항상 needsWebSearch=true. 추측으로 위치를 말하지 않는다.",
@@ -612,15 +653,21 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "- 각 블록에서 쓰지 않는 필드는 null. 중요한 단어만 **굵게** 표시할 수 있다. 다른 마크다운은 쓰지 않는다.",
     "",
     "[출력 규칙]",
-    "- actions 항목: focus_pin은 pinId만, show_category는 group(분류 체계의 group 값)과 category(시설 이름, 그룹 전체면 null)만 채우고 나머지는 null.",
+    "- actions 항목: focus_pin은 pinId만, show_category는 group(분류 체계의 group 값)과 category(시설 이름, 그룹 전체면 null)만,",
+    "  show_indoor_route는 fromPinId·fromConnectorId·fromFloor·toPinId·toConnectorId 중 해당하는 것만 채우고 나머지는 null.",
+    "- connectorId는 반드시 [강남역 층 연결점]의 id를 그대로 쓴다.",
     "- pinId는 반드시 [강남역 시설 데이터]의 id를 그대로 쓴다. 없는 id를 만들지 않는다.",
     "- 경로 질문이 아니면 route는 null, 지도 이동이 필요 없으면 actions는 빈 배열로 둔다.",
     "- step에서 해당 없는 필드는 null로 둔다. replyText에는 URL이나 각주 번호, 핀 id를 넣지 않는다.",
     "",
     `[현재 상태] 선택한 역: ${station}, 화면: ${indoor}`,
+    routeStart ? `[현재 상태] 지도에서 찍은 출발 지점(현재 위치): ${routeStart.floor} ${routeStart.label}` : "[현재 상태] 지도에서 찍은 출발 지점: 없음",
     "",
     "[강남역 시설 데이터] (강남역 질문에만 사용. 상황 > 시설 > id | 층 | 이름 | 설명)",
     formatPinsByCategory(groups, pins) || "(없음)",
+    "",
+    "[강남역 층 연결점] (강남역 실내 길안내에만 사용. id | 종류 | 이름 | 닿는 층)",
+    connectors.length ? connectors.map(c => `- id=${c.id} | ${c.type} | ${c.name} | ${c.floors.join(",")}`).join("\n") : "(없음)",
   ].join("\n");
 }
 
@@ -691,10 +738,13 @@ const OPENAI_REPLY_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["type", "pinId", "group", "category"],
+        required: ["type", "pinId", "group", "category", "fromPinId", "fromConnectorId", "fromFloor", "toPinId", "toConnectorId"],
         properties: {
-          type: { type: "string", enum: ["focus_pin", "show_category"] },
+          type: { type: "string", enum: ["focus_pin", "show_category", "show_indoor_route"] },
           pinId: nullableStr, group: nullableStr, category: nullableStr,
+          // 0.6 show_indoor_route (평평하게 받아 toChatResponse가 from/to로 묶는다)
+          fromPinId: nullableStr, fromConnectorId: nullableStr, fromFloor: nullableStr,
+          toPinId: nullableStr, toConnectorId: nullableStr,
         },
       },
     },
@@ -755,8 +805,9 @@ const GEMINI_REPLY_SCHEMA = {
         type: "OBJECT",
         required: ["type"],
         properties: {
-          type: { type: "STRING", enum: ["focus_pin", "show_category"] },
+          type: { type: "STRING", enum: ["focus_pin", "show_category", "show_indoor_route"] },
           pinId: gStr, group: gStr, category: gStr,
+          fromPinId: gStr, fromConnectorId: gStr, fromFloor: gStr, toPinId: gStr, toConnectorId: gStr,
         },
       },
     },
@@ -765,7 +816,7 @@ const GEMINI_REPLY_SCHEMA = {
 
 // AI 출력 → 규격(ChatResponse)으로 변환. 없는 pinId는 지우고, floor는 우리 데이터에서 채운다.
 // 강남역이 아닌 질문이면 핀(actions, step.pinId)을 모두 버린다.
-function toChatResponse(out, allPins, groups = []) {
+function toChatResponse(out, allPins, groups = [], connectors = []) {
   const pins = isGangnam(out.aboutStation) ? allPins : [];
   const byId = new Map(pins.map(p => [String(p.id), p]));
   const route = (out.route && typeof out.route === "object") ? {
@@ -779,7 +830,7 @@ function toChatResponse(out, allPins, groups = []) {
     }),
   } : null;
   const rawActions = Array.isArray(out.actions) ? out.actions : [];
-  const actions = rawActions
+  let actions = rawActions
     .filter(a => a && a.type === "focus_pin" && byId.has(String(a.pinId)))
     .slice(0, 1)
     .map(a => ({ type: "focus_pin", pinId: String(a.pinId), floor: byId.get(String(a.pinId)).floor }));
@@ -794,6 +845,27 @@ function toChatResponse(out, allPins, groups = []) {
       const group = groups.find(g => g.id === show.group);
       if (!category && focusPin && group.categories.includes(focusPin.category)) category = focusPin.category;
       actions.push({ type: "show_category", group: show.group, category });
+    }
+  }
+
+  // 0.6 show_indoor_route: 강남역 질문이고 도착이 실제 핀·연결점일 때만 (최대 1개). 출발이 틀리면 null(앱이 현재 위치를 묻는다).
+  // 경로를 보여주면 focus_pin은 뺀다 (앱이 경로에 화면을 맞춘다)
+  if (isGangnam(out.aboutStation)) {
+    const connById = new Map(connectors.map(c => [c.id, c]));
+    const endpoint = (pinId, connId, floor) => {
+      if (pinId && byId.has(String(pinId))) return { pinId: String(pinId) };
+      if (connId && connById.has(String(connId))) {
+        const c = connById.get(String(connId)), e = { connectorId: c.id };
+        if (typeof floor === "string" && c.floors.includes(floor)) e.floor = floor;
+        return e;
+      }
+      return null;
+    };
+    const ra = rawActions.find(a => a && a.type === "show_indoor_route");
+    const to = ra ? endpoint(ra.toPinId, ra.toConnectorId, null) : null;
+    if (to) {
+      actions = actions.filter(a => a.type !== "focus_pin");
+      actions.push({ type: "show_indoor_route", from: endpoint(ra.fromPinId, ra.fromConnectorId, ra.fromFloor), to });
     }
   }
 
