@@ -29,7 +29,7 @@
   첫 화면에서는 "한 번 더 누르면 앱이 종료돼요" 안내 후 다음 뒤로가기에 종료. 앱을 열고 한 번도 탭하지 않았으면 첫 뒤로가기에 바로 종료된다
   (안드로이드 Chrome이 사용자 조작 전에 넣은 방문 기록을 건너뛰기 때문)
 * **모바일 반응형 최적화**: 412px 모바일 목업 컨테이너 및 실제 모바일 브라우저 풀스크린 지원
-* **AI 대화 백엔드**: Vercel 서버리스 함수 (`ai-backend/`, 서울 리전 `icn1`) + Google Gemini (Google 검색 그라운딩)
+* **AI 대화 백엔드**: Vercel 서버리스 함수 (`ai-backend/`, 서울 리전 `icn1`) + Google Gemini 또는 OpenAI (웹 검색 포함, `AI_PROVIDER`로 선택)
 * **빌드 도구 없음**: 번들러·패키지 매니저 없이 정적 파일 그대로 배포
 
 ---
@@ -142,15 +142,20 @@ const MODEL_BBOX = {
 
 ## 5. AI 대화 안내
 
-실내 화면 하단 AI 입력창에서 질문하면 Vercel 백엔드(`https://subnote-ai.vercel.app/api/chat`)가 Gemini로 답한다.
+실내 화면 하단 AI 입력창에서 질문하면 Vercel 백엔드(`https://subnote-ai.vercel.app/api/chat`)가 Gemini 또는 OpenAI(ChatGPT)로 답한다.
+공급자는 환경변수 `AI_PROVIDER`(`gemini` | `openai`)로 고르며, 바꿔도 앱(프론트)은 수정하지 않는다.
 
 * **통신 규격**: `schemas/ai-chat.v0.json` (현재 `schemaVersion` "0.5"). 요청에는 현재 층·모드, 분류 체계, 강남역 핀 목록(좌표·사진 제외)이 실린다.
 * **강남역 질문**: 분류 체계와 핀 데이터에서 시설을 찾아 답하고, 핀 카드 표시·핀으로 이동·필터 전환 같은 동작(`actions`)을 함께 보낸다.
   비상 상황은 119·역무원 안내를 먼저 한다.
-* **다른 역·외부 정보 질문**: Google 검색 그라운딩으로 답하고 출처와 Google 검색 제안을 함께 표시한다.
+* **다른 역·외부 정보 질문**: 웹 검색으로 답하고 출처를 함께 표시한다.
+  Gemini는 Google 검색 그라운딩(+ Google 검색 제안 표시), OpenAI는 Responses API의 `web_search` 도구를 쓴다.
 * **답변 형식**: 문단·번호 목록·표·주의 상자·핀 카드 블록으로 그리며, AI 글은 HTML로 해석하지 않고 텍스트로만 넣는다.
 * **AI 없이 개발할 때**: `index.html`의 `AI_CHAT_URL`을 빈 문자열로 두면 키워드 매칭 목업(`mockAiChat`)이 답한다.
-* **백엔드 배포**: `ai-backend` 폴더에서 `npx vercel deploy --prod --yes`. 환경변수 `GEMINI_API_KEY` 필요 (바꾸면 재배포).
+* **백엔드 배포**: `ai-backend` 폴더에서 `npx vercel deploy --prod --yes`. 환경변수를 추가·변경하면 재배포해야 한다.
+  * Gemini: `GEMINI_API_KEY` (선택: `GEMINI_MODEL`, `GEMINI_THINKING_LEVEL`, `GEMINI_WEB_SEARCH=off`)
+  * OpenAI: `AI_PROVIDER=openai`, `OPENAI_API_KEY` (선택: `OPENAI_MODEL` 기본 `gpt-5-mini`, `OPENAI_REASONING_EFFORT` 기본 추론 모델이면 1단계 `minimal`·검색 `low`, `OPENAI_WEB_SEARCH=off`, 검색 단계 조절 `OPENAI_SEARCH_MODEL`·`OPENAI_SEARCH_CONTEXT`·`OPENAI_SEARCH_VERBOSITY`·`OPENAI_SEARCH_REASONING_EFFORT`)
+  * OpenAI 응답 시간(실측): 강남역 시설 약 6초, 경로 약 8초, 다른 역 웹 검색 약 13~21초
 
 ---
 

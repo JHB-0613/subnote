@@ -15,11 +15,13 @@
  *   GEMINI_MODEL    (선택) 없으면 DEFAULT_GEMINI_MODEL
  *   OPENAI_API_KEY  OpenAI API 키
  *   OPENAI_MODEL    (선택) 없으면 DEFAULT_OPENAI_MODEL
+ *   OPENAI_REASONING_EFFORT (선택) 추론 모델의 사고 수준 (minimal|low|medium|high, none이면 안 보냄). 기본: 추론 모델이면 low
+ *   OPENAI_WEB_SEARCH (선택) off면 OpenAI 웹 검색(2단계)을 끈다
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
 const SCHEMA_VERSION = "0.5";
-const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
+const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
 
@@ -32,6 +34,8 @@ const MAX_PINS = 300;
 // 1단계 15초 × 최대 2회 + 2단계(웹 검색) 25초 1회 = 55초로, vercel.json maxDuration(60초) 안에서 끝낸다.
 const AI_TIMEOUT_MS = 15000;
 const SEARCH_TIMEOUT_MS = 25000;
+// 요청 전체 한도(vercel maxDuration 60초)에서 응답 여유를 뺀 값. 검색 단계는 남은 시간만큼 기다린다 (최소 SEARCH_TIMEOUT_MS).
+const REQUEST_BUDGET_MS = 55000;
 const AI_MAX_ATTEMPTS = 2;
 const RETRYABLE_STATUS = [429, 500, 502, 503, 504];
 
@@ -47,6 +51,7 @@ export function corsHeaders(request) {
 
 // POST /api/chat 처리. OPTIONS(사전 요청)는 호출부에서 corsHeaders로 응답한다.
 export async function handleChatRequest(request, env) {
+  const startedAt = Date.now();
   const cors = corsHeaders(request);
   const origin = request.headers.get("Origin") || "";
   // 우리 사이트가 아닌 브라우저에서 온 요청은 거절 (curl 등은 막지 못함 → AI 사용 한도도 꼭 설정)
@@ -67,8 +72,9 @@ export async function handleChatRequest(request, env) {
   const ctx = req.context || {};
   const pins = Array.isArray(ctx.pins) ? ctx.pins.slice(0, MAX_PINS) : [];
 
-  // 웹 검색: 현재 Gemini만 지원 (Google 검색 그라운딩). GEMINI_WEB_SEARCH=off 로 끌 수 있다.
-  const webSearch = provider === "gemini" && env.GEMINI_WEB_SEARCH !== "off";
+  // 웹 검색: Gemini는 Google 검색 그라운딩, OpenAI는 Responses API의 web_search 도구.
+  // GEMINI_WEB_SEARCH=off / OPENAI_WEB_SEARCH=off 로 끌 수 있다.
+  const webSearch = provider === "gemini" ? env.GEMINI_WEB_SEARCH !== "off" : env.OPENAI_WEB_SEARCH !== "off";
   const system = buildSystemPrompt(ctx, pins, webSearch);
   const turns = [
     ...history
@@ -110,7 +116,9 @@ export async function handleChatRequest(request, env) {
   // (형식 강제와 검색 도구를 한 번에 주면 Gemini가 검색을 건너뛰어서 나눈다.) 실패하면 1단계 답변을 그대로 쓴다.
   if (webSearch && out.needsWebSearch === true) {
     try {
-      const found = await searchAnswer(env, ctx, turns, out);
+      const found = provider === "gemini"
+        ? await searchAnswer(env, ctx, turns, out)
+        : await searchAnswerOpenAI(env, ctx, turns, out, Math.max(SEARCH_TIMEOUT_MS, REQUEST_BUDGET_MS - (Date.now() - startedAt)));
       if (found.text) {
         // 검색 답변은 마크다운 일부(목록·표·굵게)로 받아 블록으로 바꾼다. 요약 글은 서식을 뺀 첫 문단.
         const blocks = markdownToBlocks(found.text);
@@ -254,10 +262,9 @@ function ensurePinCards(blocks, actions, pins, summary) {
   return result.slice(0, MAX_BLOCKS);
 }
 
-// 2단계: Google 검색 그라운딩으로 일반 글 답변을 받는다 (형식 강제 없음)
-async function searchAnswer(env, ctx, turns, draft) {
-  const model = env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
-  const system = [
+// 2단계 검색 답변용 지침 (Gemini·OpenAI 공통)
+function buildSearchSystem(draft) {
+  return [
     "너는 서울 지하철 안내 앱 'sub note'의 도우미다. 사용자의 마지막 질문에 Google 검색으로 최신 정보를 확인해 답한다.",
     "한국어 존댓말로, 모바일 화면에서 한눈에 읽히게 쓴다. URL·각주 번호·제목(#)은 쓰지 않는다.",
     "형식: 첫 줄은 핵심을 1~2문장으로 요약한다. 그 아래는 내용에 맞게 다음 서식만 쓴다.",
@@ -271,6 +278,12 @@ async function searchAnswer(env, ctx, turns, draft) {
     draft.aboutStation ? `질문 대상: ${draft.aboutStation}` : "",
     draft.route ? "경로 단계는 화면에 따로 표시되므로 번호 목록으로 다시 쓰지 말고, 들를 곳 정보와 주의 사항 위주로 쓴다." : "",
   ].filter(Boolean).join("\n");
+}
+
+// 2단계: Google 검색 그라운딩으로 일반 글 답변을 받는다 (형식 강제 없음)
+async function searchAnswer(env, ctx, turns, draft) {
+  const model = env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const system = buildSearchSystem(draft);
 
   let t = turns;
   while (t.length > 1 && t[0].role !== "user") t = t.slice(1);
@@ -300,6 +313,88 @@ async function searchAnswer(env, ctx, turns, draft) {
   };
 }
 
+// 2단계 (OpenAI): Responses API + web_search 도구로 일반 글 답변을 받는다 (형식 강제 없음).
+// 출처는 output_text의 url_citation 주석에서 뽑는다. Google 검색 제안(searchSuggestionHtml)은 없다.
+// 속도 조절 환경변수: OPENAI_SEARCH_MODEL(검색 단계만 다른 모델), OPENAI_SEARCH_CONTEXT(low|medium|high, 기본 low),
+// OPENAI_SEARCH_REASONING_EFFORT(검색 단계 사고 수준, none이면 안 보냄).
+async function searchAnswerOpenAI(env, ctx, turns, draft, timeoutMs = SEARCH_TIMEOUT_MS) {
+  const model = env.OPENAI_SEARCH_MODEL || env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL;
+  const body = {
+    model,
+    instructions: buildSearchSystem(draft),
+    input: turns.map(x => ({ role: x.role, content: x.text })),
+    tools: [{
+      type: "web_search",
+      // 검색 결과를 적게 읽을수록 빠르다 (low가 가장 빠름)
+      search_context_size: env.OPENAI_SEARCH_CONTEXT || "low",
+      user_location: { type: "approximate", country: "KR", city: "Seoul" },
+    }],
+    // 1단계에서 검색이 필요하다고 정했으므로 반드시 검색하게 한다 (gpt-4.1-mini는 안 하면 출처 없이 추측으로 답했다)
+    tool_choice: "required",
+    // 검색은 한 번만 (두 번 하면 20초를 넘겼다)
+    max_tool_calls: 1,
+  };
+  const se = env.OPENAI_SEARCH_REASONING_EFFORT;
+  const effort = se ? (se === "none" ? null : se) : openaiReasoningEffort(env, model, "low");
+  if (effort) body.reasoning = { effort };
+  // gpt-5 이상은 답변 길이를 줄여 응답 시간을 줄인다 (OPENAI_SEARCH_VERBOSITY로 바꿀 수 있음, none이면 안 보냄)
+  const verbosity = env.OPENAI_SEARCH_VERBOSITY || (/^gpt-[5-9]/.test(model) ? "low" : "none");
+  if (verbosity !== "none") body.text = { verbosity };
+  const started = Date.now();
+  const res = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
+    signal: AbortSignal.timeout(timeoutMs),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw httpError("OpenAI search", res.status, await res.text());
+  const data = await res.json();
+  const texts = [];
+  const sources = [];
+  const seen = new Set();
+  for (const item of Array.isArray(data.output) ? data.output : []) {
+    if (!item || item.type !== "message" || !Array.isArray(item.content)) continue;
+    for (const c of item.content) {
+      if (!c || c.type !== "output_text") continue;
+      const anns = Array.isArray(c.annotations) ? c.annotations : [];
+      // 글 중간의 출처 표시([youtube.com](...))는 지운다 → 출처는 reply.sources로만 보여준다.
+      // 뒤에서부터 지워야 앞쪽 위치(start_index)가 밀리지 않는다.
+      let text = c.text || "";
+      for (const a of anns.filter(a => a && a.type === "url_citation" && Number.isInteger(a.start_index) && Number.isInteger(a.end_index))
+        .sort((x, y) => y.start_index - x.start_index)) {
+        text = text.slice(0, a.start_index) + text.slice(a.end_index);
+      }
+      texts.push(text.replace(/[ \t]*\(\s*\)/g, "").replace(/[ \t]+$/gm, ""));
+      for (const a of anns) {
+        if (!a || a.type !== "url_citation" || typeof a.url !== "string" || !/^https?:\/\//.test(a.url)) continue;
+        // OpenAI가 붙이는 추적용 utm_source=openai 는 빼고 중복을 거른다
+        let url = a.url;
+        try {
+          const u = new URL(a.url);
+          if (u.searchParams.get("utm_source") === "openai") u.searchParams.delete("utm_source");
+          url = u.toString();
+        } catch { continue; }
+        if (seen.has(url) || sources.length >= 5) continue;
+        seen.add(url);
+        sources.push({ title: String(a.title || url).slice(0, 100), url });
+      }
+    }
+  }
+  console.log("AI search (openai)", JSON.stringify({ model, effort, ms: Date.now() - started, sources: sources.length,
+    searches: (Array.isArray(data.output) ? data.output : []).filter(o => o && o.type === "web_search_call").length }));
+  return { text: texts.join("\n").trim(), sources, searchSuggestionHtml: null };
+}
+
+// 추론(reasoning) 모델이면 사고 수준을 정한다. OPENAI_REASONING_EFFORT로 바꿀 수 있고 "none"이면 보내지 않는다.
+// gpt-4o·gpt-4.1 같은 일반 모델에 보내면 오류가 나므로 이름으로 추론 모델만 고른다.
+// 기본값: 1단계는 minimal (low로 두면 지침이 길어 15초를 넘겨 재시도됐다), 2단계 검색은 low (web_search는 minimal 불가).
+function openaiReasoningEffort(env, model, fallback) {
+  const v = env.OPENAI_REASONING_EFFORT;
+  if (v === "none") return null;
+  if (v) return v;
+  return /^(o\d|gpt-[5-9])/.test(model) ? fallback : null;
+}
+
 // 시간 초과·일시적 서버 오류(429/5xx)면 한 번 더 시도한다. 그 외(키 오류, 형식 오류 등)는 바로 실패.
 function isRetryable(e) {
   return e && (e.name === "TimeoutError" || RETRYABLE_STATUS.includes(e.status));
@@ -327,15 +422,19 @@ function httpError(provider, status, body) {
 
 // AI 공급자 호출. 둘 다 { intent, replyText, route, actions } 객체를 돌려준다.
 async function callOpenAI(env, system, turns) {
+  const model = env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL;
+  const body = {
+    model,
+    messages: [{ role: "system", content: system }, ...turns.map(t => ({ role: t.role, content: t.text }))],
+    response_format: { type: "json_schema", json_schema: { name: "subnote_reply", strict: true, schema: OPENAI_REPLY_SCHEMA } },
+  };
+  const effort = openaiReasoningEffort(env, model, "minimal");
+  if (effort) body.reasoning_effort = effort;
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
     signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    body: JSON.stringify({
-      model: env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL,
-      messages: [{ role: "system", content: system }, ...turns.map(t => ({ role: t.role, content: t.text }))],
-      response_format: { type: "json_schema", json_schema: { name: "subnote_reply", strict: true, schema: OPENAI_REPLY_SCHEMA } },
-    }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) throw httpError("OpenAI", res.status, await res.text());
   const data = await res.json();
