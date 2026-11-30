@@ -878,7 +878,12 @@
       padding: 12px;
       box-shadow: 0 10px 26px rgba(0,0,0,0.12);
       display: flex; flex-direction: column; gap: 8px;
+      /* 걸으며 안내·보폭 칸까지 펼치면 길어진다 → 머리글(약 90px) 아래까지만, 넘치면 패널 안에서 스크롤 */
+      max-height: calc(100% - 190px - env(safe-area-inset-bottom, 0px));
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
+    .route-panel > * { flex-shrink: 0; }
     .route-panel[hidden] { display: none; }
     .route-panel-head { display: flex; justify-content: space-between; align-items: center; }
     .route-panel-head b { font-size: 14px; color: #1e293b; }
@@ -941,6 +946,20 @@
     .route-walk-dir { margin: 0; font-size: 12px; font-weight: 800; color: #b91c1c; background: #fef2f2; border-radius: 10px; padding: 7px 10px; line-height: 1.4; }
     .route-walk-dir[hidden] { display: none; }
     .route-walk-note { margin: 0; font-size: 11px; color: #64748b; line-height: 1.4; }
+    /* 보폭 */
+    .route-stride-suggest { border: 1px solid #93c5fd; background: #eff6ff; color: #1e40af; border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 800; text-align: left; cursor: pointer; line-height: 1.4; }
+    .route-stride-suggest[hidden] { display: none; }
+    /* 마이페이지 설정 */
+    .settings-card { margin-top: 14px; }
+    .setting-item { display: flex; flex-direction: column; gap: 8px; }
+    .setting-item + .setting-item { border-top: 1px solid #edf0f2; padding-top: 12px; }
+    .setting-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .setting-head b { font-size: 13px; color: #1e293b; }
+    .setting-value { font-size: 13px; font-weight: 800; color: #367b67; }
+    .stride-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #334155; }
+    .stride-line label { min-width: 28px; font-weight: 800; }
+    .stride-line input { width: 80px; padding: 8px; border: 1px solid #dfe5e5; border-radius: 10px; font-size: 13px; user-select: text; }
+    .stride-line button { margin-left: auto; border: 1px solid #367b67; background: #fff; color: #367b67; border-radius: 10px; padding: 7px 12px; font-size: 12px; font-weight: 800; cursor: pointer; }
     .route-walk-note[hidden] { display: none; }
 
     .floating-ai-capsule {
@@ -1464,6 +1483,8 @@
           </div>
           <p class="route-walk-dir" id="route-walk-dir" hidden role="status"></p>
           <p class="route-walk-note" id="route-walk-note" hidden></p>
+          <!-- 보폭: 설정은 마이페이지 '설정'에 있다. 여기엔 위치를 맞춘 직후 '경로로 잰 보폭' 제안만 -->
+          <button type="button" class="route-stride-suggest" id="btn-stride-suggest" hidden onclick="applyStrideSuggestion()"></button>
         </div>
         <ol class="route-steps" id="route-steps" hidden></ol>
         <button type="button" class="route-next-floor" id="route-next-floor" hidden onclick="goToNextRouteFloor()"></button>
@@ -1585,8 +1606,33 @@
       </div>
       <!-- 로그인 상태면 프로필, 아니면 로그인·회원가입 폼 (renderMypage가 채운다) -->
       <div id="mypage-content"></div>
+      <!-- 설정: 로그인과 상관없이 보이고, 이 휴대폰(localStorage)에만 저장한다. 새 설정은 .setting-item으로 이어 붙인다 -->
+      <section class="account-card settings-card" aria-labelledby="settings-title">
+        <h3 id="settings-title">설정</h3>
+        <div class="setting-item" id="setting-stride">
+          <div class="setting-head">
+            <b>걸으며 안내 보폭</b>
+            <span class="setting-value" id="setting-stride-value"></span>
+          </div>
+          <p class="hint">길안내의 '걸으며 안내'가 걸음 수 × 보폭만큼 지도 위 현재 위치를 옮겨요. 이 휴대폰에만 저장돼요.</p>
+          <div class="stride-line">
+            <label for="stride-height-input">키</label>
+            <input id="stride-height-input" type="number" inputmode="numeric" min="100" max="230" placeholder="170">
+            <span>cm</span>
+            <button type="button" onclick="applyStrideHeight()">키로 맞추기</button>
+          </div>
+          <div class="stride-line">
+            <label for="stride-manual-input">보폭</label>
+            <input id="stride-manual-input" type="number" inputmode="decimal" step="0.01" min="0.4" max="1.0">
+            <span>m</span>
+            <button type="button" onclick="applyStrideManual()">적용</button>
+          </div>
+          <p class="hint">길안내 중 10걸음 넘게 걸은 뒤 경로선을 탭해 현재 위치를 맞추면, 그 거리로 잰 보폭을 길안내 패널에서 바로 적용할 수 있어요.</p>
+          <button type="button" class="link-btn" id="btn-stride-reset" onclick="resetWalkStride()">기본값(0.70m)으로 되돌리기</button>
+        </div>
+      </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01d</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01e</p>
     </div>
   </div>
 
@@ -2896,7 +2942,7 @@
       // 각 화면 내용은 계정·클라우드 저장소 영역에서 그린다
       if (tab === 'community') renderCommunity();
       else if (tab === 'memo') renderMemoPage();
-      else if (tab === 'mypage') renderMypage();
+      else if (tab === 'mypage') { renderMypage(); updateStrideSetting(); }
     }
 
     /* ========================================================
@@ -4539,7 +4585,7 @@
     }
 
     /* ---------- 걸으며 안내 (보행 추측 항법 1단계) ----------
-       경로를 정한 뒤 '걸으며 안내 시작'을 누르면, 휴대폰 가속도 센서로 걸음을 세고 걸음 수 × 보폭(WALK_STRIDE_M)만큼
+       경로를 정한 뒤 '걸으며 안내 시작'을 누르면, 휴대폰 가속도 센서로 걸음을 세고 걸음 수 × 보폭(walkStride, 3단계 보정)만큼
        경로선 위의 '현재 위치' 점을 앞으로 옮긴다. 지나온 부분은 회색, 패널에 걸음 수·이동 거리·남은 거리.
        - 방향(나침반)은 위치 계산에 쓰지 않는다: 역 안은 철골·전동차 때문에 나침반이 크게 틀어져서, 경로를 따라간다고 보고 거리만 쓴다.
        - 층 연결점(구간 끝)에 닿으면 멈춰 기다린다 → '…타고 B2로 이동' 버튼을 누르면 다음 층 구간 처음부터 이어서.
@@ -4557,7 +4603,25 @@
        - 아이폰은 센서 권한을 버튼 탭 안에서 받아야 한다(DeviceMotionEvent.requestPermission). 안드로이드는 권한 창 없음.
        - 안내 중엔 화면이 꺼지지 않게 한다(Wake Lock). 화면이 꺼지거나 앱이 뒤로 가면 센서가 멈춘다.
        - PC(마우스)나 주소에 ?walktest=1이면 '+1걸음 (시험)' 버튼이 보인다. */
-    const WALK_STRIDE_M = 0.7;     // 보폭 (m). 3단계에서 사용자 보정 예정
+    /* 보폭 (3단계): 기본 WALK_STRIDE_M. 설정은 마이페이지 '설정'(#setting-stride)에 있고, 이 기기(localStorage STRIDE_KEY)에 저장한다.
+       - 키로 맞추기: 보폭 ≈ 키 × STRIDE_PER_HEIGHT (걷는 보폭은 키의 약 41~42%)
+       - 직접 입력: m 단위
+       - 경로로 재기: 10걸음(STRIDE_SUGGEST_MIN_STEPS) 이상 걸은 뒤 경로선을 탭해 현재 위치를 맞추면, 경로 위에서 실제로 온 거리 ÷ 움직인 걸음 수로
+         보폭을 계산해 5%(STRIDE_SUGGEST_DIFF) 넘게 다르면 '이 값으로 맞추기' 버튼을 띄운다 (경로선이 줄자 역할).
+         층 연결점에서 기다리는 동안 센 걸음(에스컬레이터 위 등)은 빼고 계산한다(walkNav.movingSteps).
+       - 걸음 감지가 부정확하면 경로로 잰 보폭도 그만큼 틀어진다 (걸음 수를 실제보다 적게 세면 보폭이 커진다). */
+    const WALK_STRIDE_M = 0.7;     // 기본 보폭 (m)
+    const STRIDE_MIN = 0.4, STRIDE_MAX = 1.0;
+    const STRIDE_PER_HEIGHT = 0.415;
+    const STRIDE_SUGGEST_MIN_STEPS = 10;
+    const STRIDE_SUGGEST_DIFF = 0.05;
+    const STRIDE_KEY = "subnote-stride-m";
+    let walkStride = WALK_STRIDE_M;
+    let walkStrideCustom = false;    // 사용자가 정한 값인지 (표시용)
+    try {
+      const saved = parseFloat(localStorage.getItem(STRIDE_KEY));
+      if (saved >= STRIDE_MIN && saved <= STRIDE_MAX) { walkStride = saved; walkStrideCustom = true; }
+    } catch (err) {}
     const STEP_LP_TAU = 0.06;      // 흔들림을 부드럽게 하는 시간(초). 이보다 빠른 잔떨림은 지운다
     const STEP_BASE_TAU = 1.2;     // 중력(느린 평균)을 따라가는 시간(초). 걸음 한 번(0.5초)보다 충분히 길게
     const STEP_MIN_PEAK = 0.2;     // 이보다 작은 흔들림(m/s²)은 걸음 후보로 보지 않는다 (손떨림)
@@ -4572,7 +4636,8 @@
     const WALK_MARKER_PX = 30;     // 현재 위치 점 크기 (화면 픽셀)
     const walkTestMode = /(?:\?|&)walktest=1(?:&|$)/.test(location.search) || !matchMedia("(pointer: coarse)").matches;
     // started: 한 번이라도 시작함(점 표시) / on: 지금 걸음을 세는 중 / sensor: "ok" | "waiting" | "none" | "denied"
-    const walkNav = { started: false, on: false, steps: 0, segIndex: 0, segDist: 0, atConnector: false, arrived: false, sensor: "waiting" };
+    // movingSteps: 위치를 실제로 옮긴 걸음 수(층 연결점에서 기다리며 센 걸음 제외, 경로로 보폭 잴 때 씀) / strideSuggest: 제안 보폭(m) 또는 null
+    const walkNav = { started: false, on: false, steps: 0, movingSteps: 0, strideSuggest: null, segIndex: 0, segDist: 0, atConnector: false, arrived: false, sensor: "waiting" };
     const motionState = {
       lp: null, base: null, lastT: 0, armed: true, inPeak: false, peak: 0, peakAvg: STEP_PEAK_DEFAULT,
       lastCand: 0, lastInterval: 0, streak: 0, walking: false,
@@ -4634,7 +4699,8 @@
       walkNav.steps += n;
       if (walkNav.atConnector) { updateWalkPanel(); return; }   // 에스컬레이터 위 등: 걸음만 세고 위치는 그대로
       const L = polylineLength(seg.points);
-      walkNav.segDist = Math.min(L, walkNav.segDist + n * WALK_STRIDE_M);
+      walkNav.movingSteps += n;
+      walkNav.segDist = Math.min(L, walkNav.segDist + n * walkStride);
       updateWalkEndState(seg, L);
       renderWalkProgress();
       updateWalkPanel();
@@ -4678,9 +4744,68 @@
       if (r.dist > WALK_SNAP_M) { showToast("경로선 가까이를 탭하면 그 자리로 현재 위치를 옮겨요"); return true; }
       walkNav.segDist = r.along;
       updateWalkEndState(seg, polylineLength(pts));
+      suggestStrideFromRoute();
       renderWalkProgress();
       updateWalkPanel();
       return true;
+    }
+
+    // ---- 보폭 (3단계) ----
+    function setWalkStride(m) {
+      if (!isFinite(m)) return false;
+      walkStride = Math.round(Math.min(STRIDE_MAX, Math.max(STRIDE_MIN, m)) * 100) / 100;
+      walkStrideCustom = true;
+      try { localStorage.setItem(STRIDE_KEY, String(walkStride)); } catch (err) {}
+      walkNav.strideSuggest = null;
+      showToast(`보폭을 ${walkStride.toFixed(2)}m로 맞췄어요`);
+      updateWalkPanel();
+      updateStrideSetting();
+      return true;
+    }
+
+    // 위치를 맞춘 직후: 경로 위에서 온 거리 ÷ 움직인 걸음 수
+    function suggestStrideFromRoute() {
+      walkNav.strideSuggest = null;
+      if (walkNav.movingSteps < STRIDE_SUGGEST_MIN_STEPS) return;
+      const est = walkedDistance() / walkNav.movingSteps;
+      if (est < STRIDE_MIN || est > STRIDE_MAX) return;   // 너무 이상한 값(걸음을 크게 놓침 등)은 제안하지 않는다
+      if (Math.abs(est - walkStride) / walkStride > STRIDE_SUGGEST_DIFF) walkNav.strideSuggest = Math.round(est * 100) / 100;
+    }
+
+    function applyStrideSuggestion() {
+      if (walkNav.strideSuggest) setWalkStride(walkNav.strideSuggest);
+    }
+
+    // 마이페이지 '설정'의 보폭 칸 (마이페이지를 열 때·값이 바뀔 때)
+    function updateStrideSetting() {
+      const v = document.getElementById("setting-stride-value");
+      if (!v) return;
+      v.textContent = `${walkStride.toFixed(2)}m` + (walkStrideCustom ? "" : " (기본)");
+      document.getElementById("stride-manual-input").value = walkStride.toFixed(2);
+      document.getElementById("btn-stride-reset").hidden = !walkStrideCustom;
+    }
+
+    function applyStrideHeight() {
+      const input = document.getElementById("stride-height-input");
+      const cm = parseFloat(input.value);
+      if (!(cm >= 100 && cm <= 230)) { showToast("키를 cm로 넣어 주세요 (예: 170)"); return; }
+      if (setWalkStride(cm / 100 * STRIDE_PER_HEIGHT)) input.value = "";
+    }
+
+    function applyStrideManual() {
+      const m = parseFloat(document.getElementById("stride-manual-input").value);
+      if (!(m >= STRIDE_MIN && m <= STRIDE_MAX)) { showToast(`보폭은 ${STRIDE_MIN}~${STRIDE_MAX}m 사이로 넣어 주세요`); updateStrideSetting(); return; }
+      setWalkStride(m);
+    }
+
+    function resetWalkStride() {
+      walkStride = WALK_STRIDE_M;
+      walkStrideCustom = false;
+      try { localStorage.removeItem(STRIDE_KEY); } catch (err) {}
+      walkNav.strideSuggest = null;
+      showToast(`보폭을 기본값 ${WALK_STRIDE_M.toFixed(2)}m로 되돌렸어요`);
+      updateWalkPanel();
+      updateStrideSetting();
     }
 
     // ---- 센서 ----
@@ -4788,7 +4913,7 @@
     function startWalkNav() {
       if (!indoorRoute) return;
       if (!walkNav.started) {
-        Object.assign(walkNav, { started: true, steps: 0, segIndex: 0, segDist: 0, atConnector: false, arrived: false });
+        Object.assign(walkNav, { started: true, steps: 0, movingSteps: 0, strideSuggest: null, segIndex: 0, segDist: 0, atConnector: false, arrived: false });
         const seg = walkSeg();
         if (seg && seg.floor !== activeFloor) goToRouteFloor(seg.floor);
       }
@@ -4812,7 +4937,7 @@
     // 경로가 바뀌거나 경로 찾기를 닫으면 처음 상태로
     function resetWalkNav() {
       pauseWalkNav();
-      Object.assign(walkNav, { started: false, steps: 0, segIndex: 0, segDist: 0, atConnector: false, arrived: false });
+      Object.assign(walkNav, { started: false, steps: 0, movingSteps: 0, strideSuggest: null, segIndex: 0, segDist: 0, atConnector: false, arrived: false });
       renderWalkProgress();
     }
 
@@ -5129,6 +5254,9 @@
       dirEl.hidden = !(walkNav.started && compass.wrong);
       if (!dirEl.hidden) dirEl.textContent = "↩ 경로와 반대 방향으로 가고 있는 것 같아요. 부채꼴이 초록색이 되는 쪽으로 돌아 보세요.";
       document.getElementById("btn-compass-calibrate").hidden = !(walkNav.started && !walkNav.arrived && compass.status === "ok");
+      const sug = document.getElementById("btn-stride-suggest");
+      sug.hidden = !walkNav.strideSuggest;
+      if (!sug.hidden) sug.textContent = `📏 방금 맞춘 위치로 재 보니 보폭이 약 ${walkNav.strideSuggest.toFixed(2)}m예요 (지금 ${walkStride.toFixed(2)}m) · 이 값으로 맞추기`;
       btn.textContent = walkNav.on ? "⏸ 안내 멈춤" : walkNav.arrived ? "↺ 처음부터 다시" : walkNav.started ? "▶ 이어서 걷기" : "🚶 걸으며 안내 시작";
       btn.classList.toggle("on", walkNav.on);
 
