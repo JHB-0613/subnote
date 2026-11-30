@@ -1460,7 +1460,7 @@
           <div class="route-walk-actions">
             <button type="button" class="route-walk-btn" id="btn-walk-toggle" onclick="toggleWalkNav()"></button>
             <button type="button" class="route-walk-test" id="btn-walk-test" hidden onclick="simulateWalkStep()">+1걸음 (시험)</button>
-            <button type="button" class="route-walk-calib" id="btn-compass-calibrate" hidden onclick="calibrateCompass()" title="경로선 방향을 보고 서서 누르세요">🧭 방향 맞추기</button>
+            <button type="button" class="route-walk-calib" id="btn-compass-calibrate" hidden onclick="calibrateCompass()" title="경로선 방향을 보고 서서 누르세요">🧭 방향 보정</button>
           </div>
           <p class="route-walk-dir" id="route-walk-dir" hidden role="status"></p>
           <p class="route-walk-note" id="route-walk-note" hidden></p>
@@ -1586,7 +1586,7 @@
       <!-- 로그인 상태면 프로필, 아니면 로그인·회원가입 폼 (renderMypage가 채운다) -->
       <div id="mypage-content"></div>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01c</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01d</p>
     </div>
   </div>
 
@@ -4919,16 +4919,22 @@
        - 방향 읽기: 안드로이드 Chrome = 'deviceorientationabsolute'(alpha·beta·gamma, 북쪽 기준) → headingFromEuler,
          아이폰 = 'deviceorientation'의 webkitCompassHeading (권한은 시작 버튼 탭 안에서 DeviceOrientationEvent.requestPermission).
          headingFromEuler는 폰 윗변 방향과 뒷면 방향의 수평 성분을 더해 '사용자가 보는 쪽'을 구한다 → 폰을 눕혀 들든 세워 들든 같은 값.
-       - 모델 방향 보정: 지도 모델은 대략 -Z = 북쪽, +X = 동쪽이지만 정확한 각도는 모른다 (실제 강남역 통로는 남북에서 조금 틀어져 있고,
-         서울의 자북은 진북보다 약 8.5° 서쪽). 모델 기준 방위 = 나침반 방위 + compass.offset.
-         offset은 기본 COMPASS_DEFAULT_OFFSET(임시 0°), 사용자가 경로 방향을 보고 '🧭 방향 맞추기'를 누르면 그 차이로 정하고 이 기기(localStorage)에 저장.
+       - 모델 방향 보정: 모델 기준 방위 = 나침반 방위 + compass.offset. 기본값 COMPASS_DEFAULT_OFFSET = MODEL_TRUE_NORTH_OFFSET + MAGNETIC_DECLINATION.
+         · MODEL_TRUE_NORTH_OFFSET (22°): 2D 탑뷰에서 신분당선 통로는 정확히 세로(Z), 2호선 대합실은 가로(X)인데, 네이버 지도(위 = 진북)에서
+           신분당선은 남북에서 20.6°, 2호선은 동서에서 23.1° 시계 반대 방향으로 기울어 있다(2026-12-01 사용자 제공 화면을 픽셀로 잼) → 평균 약 22°.
+           즉 모델의 -Z(지도 위쪽)는 실제로는 진북에서 서쪽으로 22° 돌아간 방향(북북서).
+         · MAGNETIC_DECLINATION (−9°): 휴대폰 나침반은 자북 기준이고, 서울의 자북은 진북보다 약 9° 서쪽 → 진북 방위 = 나침반 − 9°.
+         · 새 실내 지도 모델로 바꾸면 MODEL_TRUE_NORTH_OFFSET을 다시 잰다 (같은 방법: 모델의 직선 통로 방향 vs 지도 앱의 노선 방향).
+         · '🧭 방향 보정' 버튼으로 이 기기에서만 미세 조정할 수 있다 (경로 방향을 보고 서서 누르면 그 차이로 정하고 localStorage에 저장).
        - 모델 방위 각도: 위에서 볼 때 -Z(북)에서 +X(동) 쪽으로 시계 방향 (modelBearing). */
-    const COMPASS_DEFAULT_OFFSET = 0;    // 임시. 실제 각도를 재면 바꾼다
+    const MODEL_TRUE_NORTH_OFFSET = 22;  // 모델 방위 = 진북 방위 + 이 값 (네이버 지도와 비교해 잰 값, 위 설명)
+    const MAGNETIC_DECLINATION = -9;     // 서울 자기 편각 (자북이 진북보다 서쪽이면 음수)
+    const COMPASS_DEFAULT_OFFSET = MODEL_TRUE_NORTH_OFFSET + MAGNETIC_DECLINATION;   // = 13°: 나침반(자북) → 모델 방위
     const COMPASS_SMOOTH_TAU = 0.25;     // 방향 흔들림을 부드럽게 하는 시간(초)
     const WALK_WRONG_DEG = 120;          // 경로 방향과 이 각도보다 크게 다르면
     const WALK_WRONG_MS = 2000;          //   이 시간 이상 계속될 때 '반대 방향' 안내
     const WALK_HEADING_PX = 92;          // 방향 부채꼴 크기 (화면 픽셀)
-    const COMPASS_OFFSET_KEY = "subnote-compass-offset";
+    const COMPASS_OFFSET_KEY = "subnote-compass-offset-v2";   // v1은 기본값 0° 시절 값이라 버림
     const compass = {
       status: "off",            // off | waiting | ok | none | denied
       listening: false, heading: null, raw: null, sx: 0, sy: 0, lastT: 0, checkTimer: null,
@@ -5139,7 +5145,6 @@
         else if (walkNav.sensor === "denied") note.textContent = "동작 센서 권한이 없어 걸음을 셀 수 없어요. 경로선을 탭해 현재 위치를 옮길 수 있어요.";
         else if (walkNav.on && walkDebug) note.textContent = (motionState.debugText || "센서 값을 기다리는 중…")
           + (compass.heading !== null ? ` · 나침반 ${Math.round(compass.heading)}° 보정 ${Math.round(compass.offset)}° 경로 ${compass.routeBearing === null ? "-" : Math.round(compass.routeBearing)}° 차이 ${compass.diff === null ? "-" : Math.round(compass.diff)}°` : ` · 나침반 ${compass.status}`);
-        else if (walkNav.on && compass.status === "ok" && !compass.offsetSaved) note.textContent = "경로선 방향을 보고 서서 '🧭 방향 맞추기'를 한 번 눌러 주세요. 앞서거나 뒤처지면 경로선을 탭해 위치를 맞추세요.";
         else if (walkNav.on) note.textContent = "실제보다 앞서거나 뒤처지면 경로선을 탭해 위치를 맞추세요." + (compass.status === "none" || compass.status === "denied" ? " (방향 센서는 쓸 수 없어요)" : "");
         else note.textContent = walkNav.arrived ? "" : "안내를 멈췄어요.";
       }
