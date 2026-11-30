@@ -1580,7 +1580,7 @@
       <!-- 로그인 상태면 프로필, 아니면 로그인·회원가입 폼 (renderMypage가 채운다) -->
       <div id="mypage-content"></div>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01a</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01b</p>
     </div>
   </div>
 
@@ -4538,21 +4538,43 @@
        - 층 연결점(구간 끝)에 닿으면 멈춰 기다린다 → '…타고 B2로 이동' 버튼을 누르면 다음 층 구간 처음부터 이어서.
          (웹에서는 기압 센서를 못 써서 층 이동을 자동으로 알 수 없다)
        - 실제보다 앞서거나 뒤처지면 경로선 가까이(WALK_SNAP_M 안)를 탭해 위치를 맞춘다.
-       - 걸음 감지: 가속도 크기를 살짝 부드럽게 한 값(smooth) − 느린 평균(base, 중력) = 흔들림. 흔들림이 STEP_HIGH를 넘었다가
-         STEP_LOW 아래로 내려오면 한 걸음 (STEP_MIN_MS보다 빨리 오면 무시).
+       - 걸음 감지 (onDeviceMotion → onStepCandidate):
+         ① 흔들림 = 가속도 크기를 부드럽게 한 값(lp, STEP_LP_TAU) − 느린 평균(base = 중력, STEP_BASE_TAU). 시간 기준이라 센서 주기와 무관.
+         ② 봉우리: 흔들림이 기준(thr)을 넘었다가 thr×0.3 아래로 내려오면 '걸음 후보' 하나. 다시 0 아래(골)로 내려가야 다음 후보를 받는다.
+            기준은 고정값이 아니라 최근 봉우리 세기(peakAvg)의 STEP_PEAK_RATIO배(최소 STEP_MIN_PEAK) → 폰을 들고 살살 걸어도(작은 흔들림)
+            팔을 흔들며 걸어도(큰 흔들림) 맞춰진다. peakAvg는 후보가 없으면 천천히 기본값으로 돌아온다.
+         ③ 리듬 확인: 후보 간격이 STEP_MIN_MS~STEP_MAX_MS이고 앞 간격과 ±STEP_RHYTHM_TOL 안이면 '리듬이 맞는 후보'.
+            이런 후보가 STEP_CONFIRM개 연속으로 모여야 '걷는 중'으로 보고 그때 모인 걸음을 한꺼번에 센다. 그 뒤로는 하나씩.
+            → 폰을 몇 번 흔드는 것·너무 빠른 흔들기(STEP_MIN_MS 미만)는 세지 않는다. 걷는 리듬으로 계속 흔들면 구분할 수 없다(한계).
+         - 주소에 ?walkdebug=1이면 안내 줄에 흔들림·기준·후보 수를 보여 준다 (기준값 맞출 때).
        - 아이폰은 센서 권한을 버튼 탭 안에서 받아야 한다(DeviceMotionEvent.requestPermission). 안드로이드는 권한 창 없음.
        - 안내 중엔 화면이 꺼지지 않게 한다(Wake Lock). 화면이 꺼지거나 앱이 뒤로 가면 센서가 멈춘다.
        - PC(마우스)나 주소에 ?walktest=1이면 '+1걸음 (시험)' 버튼이 보인다. */
     const WALK_STRIDE_M = 0.7;     // 보폭 (m). 3단계에서 사용자 보정 예정
-    const STEP_HIGH = 1.2;         // 걸음 판정: 흔들림이 이 값(m/s²)을 넘었다가
-    const STEP_LOW = 0.2;          //            이 값 아래로 내려오면 한 걸음
-    const STEP_MIN_MS = 280;       // 걸음 사이 최소 간격 (이보다 빠른 흔들림은 무시)
+    const STEP_LP_TAU = 0.06;      // 흔들림을 부드럽게 하는 시간(초). 이보다 빠른 잔떨림은 지운다
+    const STEP_BASE_TAU = 1.2;     // 중력(느린 평균)을 따라가는 시간(초). 걸음 한 번(0.5초)보다 충분히 길게
+    const STEP_MIN_PEAK = 0.2;     // 이보다 작은 흔들림(m/s²)은 걸음 후보로 보지 않는다 (손떨림)
+    const STEP_PEAK_RATIO = 0.4;   // 기준 = 최근 봉우리 세기 × 이 비율
+    const STEP_PEAK_DEFAULT = 0.6; // 최근 봉우리 세기의 시작값·돌아가는 값
+    const STEP_MIN_MS = 330;       // 걸음 사이 최소 간격 (이보다 빠르면 흔드는 것으로 본다. 빠른 걸음 약 2.5걸음/초 = 400ms)
+    const STEP_MAX_MS = 1100;      // 걸음 사이 최대 간격 (이보다 길면 멈춘 것으로 본다)
+    const STEP_RHYTHM_TOL = 0.35;  // 앞 간격과 이 비율(±35%) 안이어야 리듬이 맞는다
+    const STEP_CONFIRM = 5;        // 리듬이 맞는 후보가 연속 이만큼 모여야 걷는 중으로 본다
+    const walkDebug = /(?:\?|&)walkdebug=1(?:&|$)/.test(location.search);
     const WALK_SNAP_M = 8;         // 위치 맞추기: 경로선에서 이 거리(m) 안을 탭해야 맞춘다
     const WALK_MARKER_PX = 30;     // 현재 위치 점 크기 (화면 픽셀)
     const walkTestMode = /(?:\?|&)walktest=1(?:&|$)/.test(location.search) || !matchMedia("(pointer: coarse)").matches;
     // started: 한 번이라도 시작함(점 표시) / on: 지금 걸음을 세는 중 / sensor: "ok" | "waiting" | "none" | "denied"
     const walkNav = { started: false, on: false, steps: 0, segIndex: 0, segDist: 0, atConnector: false, arrived: false, sensor: "waiting" };
-    const motionState = { smooth: null, base: null, above: false, lastStepAt: 0, gotEvent: false, listening: false, checkTimer: null };
+    const motionState = {
+      lp: null, base: null, lastT: 0, armed: true, inPeak: false, peak: 0, peakAvg: STEP_PEAK_DEFAULT,
+      lastCand: 0, lastInterval: 0, streak: 0, walking: false,
+      gotEvent: false, listening: false, checkTimer: null, debugText: "", debugAt: 0,
+    };
+    function resetStepDetector() {
+      Object.assign(motionState, { lp: null, base: null, lastT: 0, armed: true, inPeak: false, peak: 0, peakAvg: STEP_PEAK_DEFAULT,
+        lastCand: 0, lastInterval: 0, streak: 0, walking: false });
+    }
     let walkWakeLock = null;
 
     function polylineLength(pts) {
@@ -4659,16 +4681,55 @@
       const a = e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null ? e.accelerationIncludingGravity : e.acceleration;
       if (!a || a.x == null) return;
       if (!motionState.gotEvent) { motionState.gotEvent = true; walkNav.sensor = "ok"; updateWalkPanel(); }
-      const mag = Math.hypot(a.x, a.y || 0, a.z || 0);
-      if (motionState.smooth === null) { motionState.smooth = motionState.base = mag; return; }
-      motionState.smooth += 0.35 * (mag - motionState.smooth);
-      motionState.base += 0.03 * (mag - motionState.base);
-      const dyn = motionState.smooth - motionState.base;
-      const now = performance.now();
-      if (!motionState.above && dyn > STEP_HIGH) motionState.above = true;
-      else if (motionState.above && dyn < STEP_LOW) {
-        motionState.above = false;
-        if (now - motionState.lastStepAt > STEP_MIN_MS) { motionState.lastStepAt = now; addWalkSteps(1); }
+      feedStepSample(Math.hypot(a.x, a.y || 0, a.z || 0), e.timeStamp || performance.now());
+    }
+
+    // 가속도 크기 한 개(m/s²)와 시각(ms)을 받아 걸음 후보를 찾는다 (시험 때는 이 함수에 가짜 신호를 넣는다)
+    function feedStepSample(mag, t) {
+      const ms = motionState;
+      if (ms.lp === null) { ms.lp = ms.base = mag; ms.lastT = t; return; }
+      const dt = Math.min(0.2, Math.max(0.002, (t - ms.lastT) / 1000));
+      ms.lastT = t;
+      ms.lp += (1 - Math.exp(-dt / STEP_LP_TAU)) * (mag - ms.lp);
+      ms.base += (1 - Math.exp(-dt / STEP_BASE_TAU)) * (mag - ms.base);
+      ms.peakAvg += (1 - Math.exp(-dt / 1.2)) * (STEP_PEAK_DEFAULT - ms.peakAvg);   // 후보가 없으면 1초 남짓에 기본값 쪽으로 (팔 흔들다 들고 걸을 때 빨리 맞춰지게)
+      const dyn = ms.lp - ms.base;
+      const thr = Math.max(STEP_MIN_PEAK, STEP_PEAK_RATIO * ms.peakAvg);
+      if (!ms.inPeak) {
+        if (ms.armed && dyn > thr) { ms.inPeak = true; ms.peak = dyn; }
+        else if (!ms.armed && dyn < 0) ms.armed = true;   // 골(기준선 아래)을 지나야 다음 봉우리를 받는다
+      } else {
+        ms.peak = Math.max(ms.peak, dyn);
+        if (dyn < thr * 0.3) { ms.inPeak = false; ms.armed = false; onStepCandidate(t, ms.peak); }
+      }
+      if (walkDebug && t - ms.debugAt > 250) {
+        ms.debugAt = t;
+        ms.debugText = `흔들림 ${dyn.toFixed(2)} · 기준 ${thr.toFixed(2)} · 후보 ${ms.streak}${ms.walking ? " · 걷는 중" : ""}`;
+        updateWalkPanel();
+      }
+    }
+
+    function onStepCandidate(t, peak) {
+      const ms = motionState;
+      const interval = ms.lastCand ? t - ms.lastCand : Infinity;
+      ms.lastCand = t;
+      if (interval < STEP_MIN_MS) {              // 너무 빠름 = 흔드는 중 → 처음부터
+        ms.streak = 0; ms.walking = false; ms.lastInterval = 0;
+        return;
+      }
+      if (interval > STEP_MAX_MS) {              // 한동안 멈췄다 → 이 후보부터 새로 센다
+        ms.streak = 1; ms.walking = false; ms.lastInterval = 0;
+        ms.peakAvg = ms.peakAvg * 0.7 + peak * 0.3;
+        return;
+      }
+      ms.peakAvg = ms.peakAvg * 0.7 + peak * 0.3;
+      const rhythmic = !ms.lastInterval || Math.abs(interval - ms.lastInterval) <= STEP_RHYTHM_TOL * ms.lastInterval;
+      ms.lastInterval = interval;
+      if (ms.walking) { addWalkSteps(1); return; }   // 걷는 중이면 리듬이 조금 흐트러져도(방향 전환 등) 센다
+      ms.streak = rhythmic ? ms.streak + 1 : 2;      // 리듬이 안 맞으면 앞 후보와 이번 후보부터 다시
+      if (ms.streak >= STEP_CONFIRM) {
+        ms.walking = true;
+        addWalkSteps(ms.streak);                     // 확인하느라 모아 둔 걸음까지 한꺼번에
       }
     }
 
@@ -4681,7 +4742,7 @@
           if (await DeviceMotionEvent.requestPermission() !== "granted") { walkNav.sensor = "denied"; return; }
         } catch (err) { walkNav.sensor = "denied"; return; }
       }
-      Object.assign(motionState, { smooth: null, base: null, above: false });
+      resetStepDetector();
       window.addEventListener("devicemotion", onDeviceMotion);
       motionState.listening = true;
       if (!motionState.gotEvent) {
@@ -4858,6 +4919,7 @@
         else status.textContent = `걸음 ${walkNav.steps} · ${Math.round(walked)}m 이동 · 약 ${Math.round(remain)}m 남음`;
         if (walkNav.sensor === "none" && walkNav.on) note.textContent = "이 기기에서는 걸음 센서를 쓸 수 없어요. 경로선을 탭해 현재 위치를 옮길 수 있어요.";
         else if (walkNav.sensor === "denied") note.textContent = "동작 센서 권한이 없어 걸음을 셀 수 없어요. 경로선을 탭해 현재 위치를 옮길 수 있어요.";
+        else if (walkNav.on && walkDebug) note.textContent = motionState.debugText || "센서 값을 기다리는 중…";
         else if (walkNav.on) note.textContent = "실제보다 앞서거나 뒤처지면 경로선을 탭해 위치를 맞추세요.";
         else note.textContent = walkNav.arrived ? "" : "안내를 멈췄어요.";
       }
