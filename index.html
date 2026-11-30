@@ -936,6 +936,10 @@
     .route-walk-btn.on { background: #2563eb; color: #fff; }
     .route-walk-test { border: 1px dashed #94a3b8; background: #f8fafc; color: #475569; border-radius: 12px; padding: 0 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .route-walk-test[hidden] { display: none; }
+    .route-walk-calib { border: 1px solid var(--border-color); background: #fff; color: #334155; border-radius: 12px; padding: 0 10px; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .route-walk-calib[hidden] { display: none; }
+    .route-walk-dir { margin: 0; font-size: 12px; font-weight: 800; color: #b91c1c; background: #fef2f2; border-radius: 10px; padding: 7px 10px; line-height: 1.4; }
+    .route-walk-dir[hidden] { display: none; }
     .route-walk-note { margin: 0; font-size: 11px; color: #64748b; line-height: 1.4; }
     .route-walk-note[hidden] { display: none; }
 
@@ -1456,7 +1460,9 @@
           <div class="route-walk-actions">
             <button type="button" class="route-walk-btn" id="btn-walk-toggle" onclick="toggleWalkNav()"></button>
             <button type="button" class="route-walk-test" id="btn-walk-test" hidden onclick="simulateWalkStep()">+1걸음 (시험)</button>
+            <button type="button" class="route-walk-calib" id="btn-compass-calibrate" hidden onclick="calibrateCompass()" title="경로선 방향을 보고 서서 누르세요">🧭 방향 맞추기</button>
           </div>
+          <p class="route-walk-dir" id="route-walk-dir" hidden role="status"></p>
           <p class="route-walk-note" id="route-walk-note" hidden></p>
         </div>
         <ol class="route-steps" id="route-steps" hidden></ol>
@@ -1580,7 +1586,7 @@
       <!-- 로그인 상태면 프로필, 아니면 로그인·회원가입 폼 (renderMypage가 채운다) -->
       <div id="mypage-content"></div>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01b</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01c</p>
     </div>
   </div>
 
@@ -4234,6 +4240,7 @@
       };
       routeGroup.children.forEach(scaleOne);
       connectorDebugGroup.children.forEach(scaleOne);
+      updateWalkHeadingArrow();   // 지도를 돌리거나 2D↔3D를 바꾸면 화면에서 방향 부채꼴이 가리키는 각도도 바뀐다
     }
 
     function tickRouteAnimation(now) {
@@ -4787,6 +4794,7 @@
       }
       walkNav.on = true;
       startMotionSensor().then(updateWalkPanel);
+      startCompass().then(() => { renderWalkProgress(); updateWalkPanel(); });   // 둘 다 await 전에 권한을 요청해야 탭 안으로 인정된다
       requestWalkWakeLock();
       renderWalkProgress();
       updateWalkPanel();
@@ -4796,6 +4804,7 @@
     function pauseWalkNav() {
       walkNav.on = false;
       stopMotionSensor();
+      stopCompass();
       releaseWalkWakeLock();
       updateWalkPanel();
     }
@@ -4846,6 +4855,14 @@
           dot.renderOrder = 28;
           Object.assign(dot.userData, { walk: true, floor: seg.floor, routeMarker: { px: WALK_MARKER_PX, aspect: 1 } });
           routeGroup.add(dot);
+          // 나침반 방향 부채꼴 (2단계). 점 아래에 깔리고, 회전·색은 updateWalkHeadingArrow
+          if (compass.status === "ok") {
+            const fan = new THREE.Sprite(new THREE.SpriteMaterial({ map: getWalkHeadingTexture(), depthTest: false, transparent: true }));
+            fan.position.copy(dot.position);
+            fan.renderOrder = 27;
+            Object.assign(fan.userData, { walk: true, walkHeading: true, floor: seg.floor, routeMarker: { px: WALK_HEADING_PX, aspect: 1 } });
+            routeGroup.add(fan);
+          }
         }
         if (walked.length >= 2 && polylineLength(walked) > 0.05) {
           const mat = createRouteMaterial(0.95, false);
@@ -4859,6 +4876,7 @@
       });
       syncRouteVisibility();
       updateRouteScale();
+      updateWalkHeading();
     }
 
     // 현재 위치 점이 '패널 위로 보이는 지도 영역'(가장자리 WALK_FOLLOW_MARGIN_PX 안쪽)을 벗어나면, 배율은 그대로 두고 그 영역 가운데로 부드럽게 옮긴다.
@@ -4895,6 +4913,202 @@
       glideCameraTo(start, end);
     }
 
+    /* ---------- 걸으며 안내 2단계: 나침반 방향 ----------
+       - 휴대폰이 향한 방향을 현재 위치 점에 부채꼴 화살표로 그리고, 경로 방향과 크게 다르면(WALK_WRONG_DEG 넘게, WALK_WRONG_MS 이상) '반대 방향' 안내.
+         방향은 위치 계산에는 쓰지 않는다 (역 안에서 나침반이 틀어지므로 안내용으로만).
+       - 방향 읽기: 안드로이드 Chrome = 'deviceorientationabsolute'(alpha·beta·gamma, 북쪽 기준) → headingFromEuler,
+         아이폰 = 'deviceorientation'의 webkitCompassHeading (권한은 시작 버튼 탭 안에서 DeviceOrientationEvent.requestPermission).
+         headingFromEuler는 폰 윗변 방향과 뒷면 방향의 수평 성분을 더해 '사용자가 보는 쪽'을 구한다 → 폰을 눕혀 들든 세워 들든 같은 값.
+       - 모델 방향 보정: 지도 모델은 대략 -Z = 북쪽, +X = 동쪽이지만 정확한 각도는 모른다 (실제 강남역 통로는 남북에서 조금 틀어져 있고,
+         서울의 자북은 진북보다 약 8.5° 서쪽). 모델 기준 방위 = 나침반 방위 + compass.offset.
+         offset은 기본 COMPASS_DEFAULT_OFFSET(임시 0°), 사용자가 경로 방향을 보고 '🧭 방향 맞추기'를 누르면 그 차이로 정하고 이 기기(localStorage)에 저장.
+       - 모델 방위 각도: 위에서 볼 때 -Z(북)에서 +X(동) 쪽으로 시계 방향 (modelBearing). */
+    const COMPASS_DEFAULT_OFFSET = 0;    // 임시. 실제 각도를 재면 바꾼다
+    const COMPASS_SMOOTH_TAU = 0.25;     // 방향 흔들림을 부드럽게 하는 시간(초)
+    const WALK_WRONG_DEG = 120;          // 경로 방향과 이 각도보다 크게 다르면
+    const WALK_WRONG_MS = 2000;          //   이 시간 이상 계속될 때 '반대 방향' 안내
+    const WALK_HEADING_PX = 92;          // 방향 부채꼴 크기 (화면 픽셀)
+    const COMPASS_OFFSET_KEY = "subnote-compass-offset";
+    const compass = {
+      status: "off",            // off | waiting | ok | none | denied
+      listening: false, heading: null, raw: null, sx: 0, sy: 0, lastT: 0, checkTimer: null,
+      offset: COMPASS_DEFAULT_OFFSET, offsetSaved: false,
+      diff: null, routeBearing: null, wrongSince: 0, wrong: false, rafQueued: false,
+    };
+    try {
+      const saved = localStorage.getItem(COMPASS_OFFSET_KEY);
+      if (saved !== null && isFinite(+saved)) { compass.offset = +saved; compass.offsetSaved = true; }
+    } catch (err) {}
+
+    const norm360 = d => ((d % 360) + 360) % 360;
+    const angleDiff = (a, b) => { const d = norm360(a - b); return d > 180 ? d - 360 : d; };   // a - b, -180~180
+    const modelBearing = (dx, dz) => norm360(Math.atan2(dx, -dz) * 180 / Math.PI);
+
+    // alpha·beta·gamma(도, 북쪽 기준 alpha) → 사용자가 보는 방위(도, 북 0 · 동 90, 시계 방향)
+    function headingFromEuler(alpha, beta, gamma) {
+      const r = Math.PI / 180;
+      const cA = Math.cos(alpha * r), sA = Math.sin(alpha * r);
+      const cB = Math.cos(beta * r), sB = Math.sin(beta * r);
+      const cG = Math.cos(gamma * r), sG = Math.sin(gamma * r);
+      // 회전 행렬 R = Rz(alpha)·Rx(beta)·Ry(gamma)의 2열(폰 윗변 t)과 −3열(폰 뒷면 b)의 동·북 성분.
+      // 폰을 눕히거나 비스듬히 들면 윗변의 수평 방향이 곧 보는 쪽(좌우로 기울여도 그대로). 거의 세워 들면 윗변이 위를 향해
+      // 수평 성분이 사라지므로 그때만 뒷면 방향을 섞는다 (윗변 수평 길이가 0.4보다 작을수록 많이).
+      const tE = -sA * cB, tN = cA * cB;
+      const bE = -(cA * sG + sA * sB * cG), bN = -(sA * sG - cA * sB * cG);
+      const w = Math.min(1, Math.max(0, 1 - Math.hypot(tE, tN) / 0.4));
+      const east = tE + w * bE, north = tN + w * bN;
+      if (Math.hypot(east, north) < 1e-3) return null;
+      return norm360(Math.atan2(east, north) * 180 / Math.PI);
+    }
+
+    function onDeviceOrientation(e) {
+      let h = null;
+      if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+      else if (e.alpha != null && (e.absolute || e.type === "deviceorientationabsolute")) {
+        h = headingFromEuler(e.alpha, e.beta || 0, e.gamma || 0);
+        const ang = (screen.orientation && screen.orientation.angle) || 0;
+        if (h !== null) h = norm360(h + ang);
+      }
+      if (h === null) return;
+      feedCompassHeading(h, e.timeStamp || performance.now());
+    }
+
+    // 방위 하나(도)와 시각(ms) → 부드럽게 한 방위 (각도라 sin·cos로 평균). 시험 때는 이 함수에 직접 넣는다
+    function feedCompassHeading(h, t) {
+      const r = h * Math.PI / 180;
+      if (compass.heading === null) { compass.sx = Math.sin(r); compass.sy = Math.cos(r); }
+      else {
+        const k = 1 - Math.exp(-Math.min(0.5, Math.max(0.002, (t - compass.lastT) / 1000)) / COMPASS_SMOOTH_TAU);
+        compass.sx += k * (Math.sin(r) - compass.sx);
+        compass.sy += k * (Math.cos(r) - compass.sy);
+      }
+      compass.lastT = t;
+      compass.raw = h;
+      compass.heading = norm360(Math.atan2(compass.sx, compass.sy) * 180 / Math.PI);
+      if (compass.status !== "ok") { compass.status = "ok"; renderWalkProgress(); updateWalkPanel(); }
+      if (!compass.rafQueued) {
+        compass.rafQueued = true;
+        requestAnimationFrame(() => { compass.rafQueued = false; updateWalkHeading(); });
+      }
+    }
+
+    // 버튼 탭 안에서 부른다 (아이폰 권한 창). requestPermission은 await 전에 바로 불려야 탭으로 인정된다
+    async function startCompass() {
+      if (compass.listening) return;
+      if (typeof DeviceOrientationEvent === "undefined") { compass.status = "none"; return; }
+      if (typeof DeviceOrientationEvent.requestPermission === "function") {
+        try {
+          if (await DeviceOrientationEvent.requestPermission() !== "granted") { compass.status = "denied"; return; }
+        } catch (err) { compass.status = "denied"; return; }
+      }
+      const type = "ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation";
+      window.addEventListener(type, onDeviceOrientation);
+      compass.listening = type;
+      if (compass.status !== "ok") {
+        compass.status = "waiting";
+        clearTimeout(compass.checkTimer);
+        compass.checkTimer = setTimeout(() => { if (compass.status === "waiting") { compass.status = "none"; updateWalkPanel(); } }, 3000);
+      }
+    }
+    function stopCompass() {
+      if (compass.listening) window.removeEventListener(compass.listening, onDeviceOrientation);
+      compass.listening = false;
+      clearTimeout(compass.checkTimer);
+      compass.wrong = false;
+      compass.wrongSince = 0;
+    }
+
+    // 현재 위치에서 경로가 향하는 방위 (모델 기준). 앞으로 2m 지점까지의 방향, 구간 끝이면 직전 방향
+    function walkRouteBearing() {
+      const seg = walkSeg();
+      if (!seg || seg.points.length < 2) return null;
+      const L = polylineLength(seg.points);
+      let d0 = walkNav.segDist, d1 = Math.min(L, d0 + 2);
+      if (d1 - d0 < 0.3) { d0 = Math.max(0, L - 2); d1 = L; }
+      const a = pointAlongPolyline(seg.points, d0).p, b = pointAlongPolyline(seg.points, d1).p;
+      if (Math.hypot(b.x - a.x, b.z - a.z) < 0.05) return null;
+      return modelBearing(b.x - a.x, b.z - a.z);
+    }
+    const walkModelHeading = () => compass.heading === null ? null : norm360(compass.heading + compass.offset);
+
+    // 방향이 바뀌거나 위치가 바뀔 때: 경로 방향과의 차이 → 부채꼴 색·회전, '반대 방향' 판단
+    function updateWalkHeading() {
+      const mh = walkModelHeading(), rb = walkRouteBearing();
+      compass.routeBearing = rb;
+      compass.diff = mh !== null && rb !== null ? angleDiff(mh, rb) : null;
+      const now = performance.now();
+      const checking = walkNav.on && !walkNav.atConnector && !walkNav.arrived && compass.diff !== null;
+      const off = checking && Math.abs(compass.diff) > WALK_WRONG_DEG;
+      if (!off) compass.wrongSince = 0;
+      else if (!compass.wrongSince) compass.wrongSince = now;
+      const wrong = off && now - compass.wrongSince >= WALK_WRONG_MS;
+      const changed = wrong !== compass.wrong;
+      compass.wrong = wrong;
+      updateWalkHeadingArrow();
+      if (changed || walkDebug) updateWalkPanel();
+      if (off && !wrong) setTimeout(updateWalkHeading, WALK_WRONG_MS + 50);   // 방향이 그대로여도 시간이 지나면 다시 판단
+    }
+
+    // 부채꼴: 위쪽을 가리키는 흰 그림 → 화면에서 '모델 방위' 쪽으로 돌리고 경로와의 차이로 색을 입힌다 (SpriteMaterial.color가 곱해짐)
+    let walkHeadingTexture = null;
+    function getWalkHeadingTexture() {
+      if (walkHeadingTexture) return walkHeadingTexture;
+      const S = 128, cv = document.createElement("canvas");
+      cv.width = cv.height = S;
+      const ctx = cv.getContext("2d");
+      const c = S / 2, R = S / 2 - 2, half = 32 * Math.PI / 180;
+      const grad = ctx.createRadialGradient(c, c, 4, c, c, R);
+      grad.addColorStop(0, "rgba(255,255,255,0.85)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, R, -Math.PI / 2 - half, -Math.PI / 2 + half); ctx.closePath(); ctx.fill();
+      // 끝의 작은 화살촉
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.beginPath(); ctx.moveTo(c, 10); ctx.lineTo(c - 9, 26); ctx.lineTo(c + 9, 26); ctx.closePath(); ctx.fill();
+      walkHeadingTexture = new THREE.CanvasTexture(cv);
+      walkHeadingTexture.minFilter = THREE.LinearFilter;
+      walkHeadingTexture.encoding = THREE.sRGBEncoding;
+      return walkHeadingTexture;
+    }
+
+    function updateWalkHeadingArrow() {
+      const arrow = routeGroup.children.find(o => o.userData.walkHeading);
+      if (!arrow || !camera || !renderer) return;
+      const mh = walkModelHeading();
+      arrow.material.opacity = mh === null ? 0 : 1;
+      if (mh === null) return;
+      const r = mh * Math.PI / 180;
+      const p = arrow.position, q = p.clone().add(new THREE.Vector3(Math.sin(r), 0, -Math.cos(r)));
+      camera.updateMatrixWorld();
+      const a = p.clone().project(camera), b = q.project(camera);
+      const w = renderer.domElement.clientWidth || 412, h = renderer.domElement.clientHeight || 800;
+      const screenCW = Math.atan2((b.x - a.x) * w, (b.y - a.y) * h);   // 화면 위쪽에서 시계 방향
+      arrow.material.rotation = -screenCW;
+      const d = compass.diff === null ? 0 : Math.abs(compass.diff);
+      arrow.material.color.set(d <= 45 ? 0x16a34a : d <= WALK_WRONG_DEG ? 0xf59e0b : 0xdc2626);
+    }
+
+    // 사용자가 경로 방향을 보고 서 있을 때 누른다 → 지금 나침반 방위가 경로 방위가 되게 offset을 정한다
+    function calibrateCompass() {
+      const rb = walkRouteBearing();
+      if (compass.heading === null || rb === null) { showToast("방향 센서 값을 기다리는 중이에요"); return; }
+      compass.offset = angleDiff(rb, compass.heading);
+      compass.offsetSaved = true;
+      try { localStorage.setItem(COMPASS_OFFSET_KEY, String(compass.offset)); } catch (err) {}
+      showToast("지금 보는 방향을 경로 방향으로 맞췄어요");
+      updateWalkHeading();
+      updateWalkPanel();
+    }
+
+    // 시험용 (콘솔): 방향을 직접 넣는다. setTestHeading(90) = 동쪽
+    function setTestHeading(deg) {
+      if (compass.status !== "ok") compass.status = "ok";
+      compass.heading = null;
+      feedCompassHeading(deg, performance.now());
+      renderWalkProgress();
+      updateWalkPanel();
+    }
+
     // ---- 패널 ----
     function updateWalkPanel() {
       const box = document.getElementById("route-walk");
@@ -4905,6 +5119,10 @@
       const status = document.getElementById("route-walk-status");
       const note = document.getElementById("route-walk-note");
       document.getElementById("btn-walk-test").hidden = !walkTestMode || walkNav.arrived;
+      const dirEl = document.getElementById("route-walk-dir");
+      dirEl.hidden = !(walkNav.started && compass.wrong);
+      if (!dirEl.hidden) dirEl.textContent = "↩ 경로와 반대 방향으로 가고 있는 것 같아요. 부채꼴이 초록색이 되는 쪽으로 돌아 보세요.";
+      document.getElementById("btn-compass-calibrate").hidden = !(walkNav.started && !walkNav.arrived && compass.status === "ok");
       btn.textContent = walkNav.on ? "⏸ 안내 멈춤" : walkNav.arrived ? "↺ 처음부터 다시" : walkNav.started ? "▶ 이어서 걷기" : "🚶 걸으며 안내 시작";
       btn.classList.toggle("on", walkNav.on);
 
@@ -4919,8 +5137,10 @@
         else status.textContent = `걸음 ${walkNav.steps} · ${Math.round(walked)}m 이동 · 약 ${Math.round(remain)}m 남음`;
         if (walkNav.sensor === "none" && walkNav.on) note.textContent = "이 기기에서는 걸음 센서를 쓸 수 없어요. 경로선을 탭해 현재 위치를 옮길 수 있어요.";
         else if (walkNav.sensor === "denied") note.textContent = "동작 센서 권한이 없어 걸음을 셀 수 없어요. 경로선을 탭해 현재 위치를 옮길 수 있어요.";
-        else if (walkNav.on && walkDebug) note.textContent = motionState.debugText || "센서 값을 기다리는 중…";
-        else if (walkNav.on) note.textContent = "실제보다 앞서거나 뒤처지면 경로선을 탭해 위치를 맞추세요.";
+        else if (walkNav.on && walkDebug) note.textContent = (motionState.debugText || "센서 값을 기다리는 중…")
+          + (compass.heading !== null ? ` · 나침반 ${Math.round(compass.heading)}° 보정 ${Math.round(compass.offset)}° 경로 ${compass.routeBearing === null ? "-" : Math.round(compass.routeBearing)}° 차이 ${compass.diff === null ? "-" : Math.round(compass.diff)}°` : ` · 나침반 ${compass.status}`);
+        else if (walkNav.on && compass.status === "ok" && !compass.offsetSaved) note.textContent = "경로선 방향을 보고 서서 '🧭 방향 맞추기'를 한 번 눌러 주세요. 앞서거나 뒤처지면 경로선을 탭해 위치를 맞추세요.";
+        else if (walkNav.on) note.textContent = "실제보다 앞서거나 뒤처지면 경로선을 탭해 위치를 맞추세요." + (compass.status === "none" || compass.status === "denied" ? " (방향 센서는 쓸 수 없어요)" : "");
         else note.textContent = walkNav.arrived ? "" : "안내를 멈췄어요.";
       }
       status.hidden = !status.textContent;
