@@ -923,6 +923,21 @@
       background: #ea580c; color: #fff; font-size: 13px; font-weight: 800;
     }
     .route-next-floor[hidden] { display: none; }
+    /* 걸으며 안내 */
+    .route-walk { display: flex; flex-direction: column; gap: 6px; }
+    .route-walk[hidden] { display: none; }
+    .route-walk-status { font-size: 12px; font-weight: 800; color: #0f172a; background: #f1f5f9; border-radius: 10px; padding: 7px 10px; }
+    .route-walk-status[hidden] { display: none; }
+    .route-walk-actions { display: flex; gap: 6px; }
+    .route-walk-btn {
+      flex: 1; border: 1.5px solid #2563eb; background: #fff; color: #2563eb; border-radius: 12px;
+      padding: 9px 10px; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .route-walk-btn.on { background: #2563eb; color: #fff; }
+    .route-walk-test { border: 1px dashed #94a3b8; background: #f8fafc; color: #475569; border-radius: 12px; padding: 0 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .route-walk-test[hidden] { display: none; }
+    .route-walk-note { margin: 0; font-size: 11px; color: #64748b; line-height: 1.4; }
+    .route-walk-note[hidden] { display: none; }
 
     .floating-ai-capsule {
       position: absolute;
@@ -1435,6 +1450,15 @@
           <button type="button" class="route-swap" onclick="swapRoutePoints()" aria-label="출발지와 도착지 바꾸기">⇅</button>
         </div>
         <div class="route-summary" id="route-summary" hidden></div>
+        <!-- 걸으며 안내: 걸음 수로 경로선 위 현재 위치를 옮긴다 (updateWalkPanel) -->
+        <div class="route-walk" id="route-walk" hidden>
+          <div class="route-walk-status" id="route-walk-status" hidden aria-live="polite"></div>
+          <div class="route-walk-actions">
+            <button type="button" class="route-walk-btn" id="btn-walk-toggle" onclick="toggleWalkNav()"></button>
+            <button type="button" class="route-walk-test" id="btn-walk-test" hidden onclick="simulateWalkStep()">+1걸음 (시험)</button>
+          </div>
+          <p class="route-walk-note" id="route-walk-note" hidden></p>
+        </div>
         <ol class="route-steps" id="route-steps" hidden></ol>
         <button type="button" class="route-next-floor" id="route-next-floor" hidden onclick="goToNextRouteFloor()"></button>
       </section>
@@ -1556,7 +1580,7 @@
       <!-- 로그인 상태면 프로필, 아니면 로그인·회원가입 폼 (renderMypage가 채운다) -->
       <div id="mypage-content"></div>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-11-29c</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01a</p>
     </div>
   </div>
 
@@ -4170,6 +4194,7 @@
           if (pk) routeGroup.add(createRouteMarker(kind, { x: pk.x, y: pk.y + 0.12, z: pk.z }, pk.floor));
         }
       }
+      renderWalkProgress();   // 걸으며 안내 중이면 지나온 부분·현재 위치 점
       syncRouteVisibility();
       updateRouteScale();
     }
@@ -4226,6 +4251,7 @@
     }
 
     function clearIndoorRoute() {
+      resetWalkNav();
       indoorRoute = null;
       routeAiNote = "";
       routeError = null;
@@ -4337,6 +4363,7 @@
 
     async function recomputePickedRoute() {
       const token = ++routeCalcToken;
+      resetWalkNav();   // 경로가 바뀌면 걸으며 안내도 처음부터
       indoorRoute = null;
       routeError = null;
       const { start, end } = routePick;
@@ -4370,6 +4397,9 @@
     }
 
     function goToNextRouteFloor() {
+      // 걸으며 안내 중이고 지금 층 구간을 걷고 있었으면 현재 위치도 다음 층 구간 처음으로
+      const ws = walkNav.started && walkSeg();
+      if (ws && ws.floor === activeFloor && ws.exit) advanceWalkToNextSegment();
       const seg = routeSegmentOn(activeFloor);
       if (seg && seg.exit) goToRouteFloor(seg.exit.toFloor);
     }
@@ -4498,6 +4528,341 @@
       const cur = routeSegmentOn(activeFloor);
       nextBtn.hidden = !(multi && cur && cur.exit);
       if (!nextBtn.hidden) nextBtn.textContent = `${cur.exit.connector.type} 타고 ${cur.exit.toFloor}로 이동 ▶`;
+      updateWalkPanel();
+    }
+
+    /* ---------- 걸으며 안내 (보행 추측 항법 1단계) ----------
+       경로를 정한 뒤 '걸으며 안내 시작'을 누르면, 휴대폰 가속도 센서로 걸음을 세고 걸음 수 × 보폭(WALK_STRIDE_M)만큼
+       경로선 위의 '현재 위치' 점을 앞으로 옮긴다. 지나온 부분은 회색, 패널에 걸음 수·이동 거리·남은 거리.
+       - 방향(나침반)은 위치 계산에 쓰지 않는다: 역 안은 철골·전동차 때문에 나침반이 크게 틀어져서, 경로를 따라간다고 보고 거리만 쓴다.
+       - 층 연결점(구간 끝)에 닿으면 멈춰 기다린다 → '…타고 B2로 이동' 버튼을 누르면 다음 층 구간 처음부터 이어서.
+         (웹에서는 기압 센서를 못 써서 층 이동을 자동으로 알 수 없다)
+       - 실제보다 앞서거나 뒤처지면 경로선 가까이(WALK_SNAP_M 안)를 탭해 위치를 맞춘다.
+       - 걸음 감지: 가속도 크기를 살짝 부드럽게 한 값(smooth) − 느린 평균(base, 중력) = 흔들림. 흔들림이 STEP_HIGH를 넘었다가
+         STEP_LOW 아래로 내려오면 한 걸음 (STEP_MIN_MS보다 빨리 오면 무시).
+       - 아이폰은 센서 권한을 버튼 탭 안에서 받아야 한다(DeviceMotionEvent.requestPermission). 안드로이드는 권한 창 없음.
+       - 안내 중엔 화면이 꺼지지 않게 한다(Wake Lock). 화면이 꺼지거나 앱이 뒤로 가면 센서가 멈춘다.
+       - PC(마우스)나 주소에 ?walktest=1이면 '+1걸음 (시험)' 버튼이 보인다. */
+    const WALK_STRIDE_M = 0.7;     // 보폭 (m). 3단계에서 사용자 보정 예정
+    const STEP_HIGH = 1.2;         // 걸음 판정: 흔들림이 이 값(m/s²)을 넘었다가
+    const STEP_LOW = 0.2;          //            이 값 아래로 내려오면 한 걸음
+    const STEP_MIN_MS = 280;       // 걸음 사이 최소 간격 (이보다 빠른 흔들림은 무시)
+    const WALK_SNAP_M = 8;         // 위치 맞추기: 경로선에서 이 거리(m) 안을 탭해야 맞춘다
+    const WALK_MARKER_PX = 30;     // 현재 위치 점 크기 (화면 픽셀)
+    const walkTestMode = /(?:\?|&)walktest=1(?:&|$)/.test(location.search) || !matchMedia("(pointer: coarse)").matches;
+    // started: 한 번이라도 시작함(점 표시) / on: 지금 걸음을 세는 중 / sensor: "ok" | "waiting" | "none" | "denied"
+    const walkNav = { started: false, on: false, steps: 0, segIndex: 0, segDist: 0, atConnector: false, arrived: false, sensor: "waiting" };
+    const motionState = { smooth: null, base: null, above: false, lastStepAt: 0, gotEvent: false, listening: false, checkTimer: null };
+    let walkWakeLock = null;
+
+    function polylineLength(pts) {
+      let L = 0;
+      for (let k = 1; k < pts.length; k++) L += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z);
+      return L;
+    }
+    // 꺾은선 처음부터 d(m) 지점 → { p:{x,y,z}, k: 그 점이 속한 선분 시작 번호 }
+    function pointAlongPolyline(pts, d) {
+      for (let k = 1; k < pts.length; k++) {
+        const a = pts[k - 1], b = pts[k];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (d <= len || k === pts.length - 1) {
+          const t = len > 0 ? Math.min(1, Math.max(0, d / len)) : 0;
+          return { p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }, k: k - 1 };
+        }
+        d -= len;
+      }
+      return { p: { ...pts[0] }, k: 0 };
+    }
+    // 탭한 점을 꺾은선에 투영 → { along: 처음부터 거리, dist: 선까지 거리 }
+    function projectOntoPolyline(pts, q) {
+      let best = { along: 0, dist: Infinity }, acc = 0;
+      for (let k = 1; k < pts.length; k++) {
+        const a = pts[k - 1], b = pts[k];
+        const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz, len = Math.sqrt(len2);
+        const t = len2 > 0 ? Math.min(1, Math.max(0, ((q.x - a.x) * dx + (q.z - a.z) * dz) / len2)) : 0;
+        const dist = Math.hypot(q.x - (a.x + dx * t), q.z - (a.z + dz * t));
+        if (dist < best.dist) best = { along: acc + len * t, dist };
+        acc += len;
+      }
+      return best;
+    }
+
+    const walkSeg = () => indoorRoute && indoorRoute.segments[walkNav.segIndex];
+    function walkedDistance() {
+      if (!indoorRoute) return 0;
+      let d = walkNav.segDist;
+      for (let k = 0; k < walkNav.segIndex; k++) d += polylineLength(indoorRoute.segments[k].points);
+      return d;
+    }
+    function walkTotalLength() {
+      return indoorRoute ? indoorRoute.segments.reduce((s, seg) => s + polylineLength(seg.points), 0) : 0;
+    }
+
+    // 걸음 n개만큼 현재 위치를 옮긴다. 구간 끝에서 멈춘다 (층 연결점이면 다음 층 버튼을 기다리고, 마지막 구간이면 도착)
+    function addWalkSteps(n) {
+      const seg = walkSeg();
+      if (!walkNav.on || !seg || walkNav.arrived) return;
+      walkNav.steps += n;
+      if (walkNav.atConnector) { updateWalkPanel(); return; }   // 에스컬레이터 위 등: 걸음만 세고 위치는 그대로
+      const L = polylineLength(seg.points);
+      walkNav.segDist = Math.min(L, walkNav.segDist + n * WALK_STRIDE_M);
+      updateWalkEndState(seg, L);
+      renderWalkProgress();
+      updateWalkPanel();
+      keepWalkMarkerInView();
+    }
+
+    function updateWalkEndState(seg, L) {
+      const atEnd = walkNav.segDist >= L - 0.01;
+      walkNav.atConnector = atEnd && !!seg.exit && walkNav.segIndex < indoorRoute.segments.length - 1;
+      const arrivedNow = atEnd && walkNav.segIndex === indoorRoute.segments.length - 1;
+      if (arrivedNow && !walkNav.arrived) {
+        walkNav.arrived = true;
+        pauseWalkNav();
+        showToast("도착했어요!");
+      } else if (!arrivedNow) walkNav.arrived = false;
+    }
+
+    function simulateWalkStep() {
+      if (walkNav.arrived) return;
+      if (!walkNav.on) startWalkNav();
+      addWalkSteps(1);
+    }
+
+    // 층 연결점을 타고 다음 층 구간으로 (다음 층 버튼에서 호출)
+    function advanceWalkToNextSegment() {
+      if (!indoorRoute || walkNav.segIndex >= indoorRoute.segments.length - 1) return;
+      walkNav.segIndex++;
+      walkNav.segDist = 0;
+      walkNav.atConnector = false;
+      renderWalkProgress();
+      updateWalkPanel();
+    }
+
+    // 경로선 가까이를 탭하면 그 자리로 현재 위치를 맞춘다. 맞췄으면 true
+    function correctWalkPosition(pt) {
+      const seg = walkSeg();
+      if (!seg) return false;
+      if (seg.floor !== activeFloor) { showToast(`지금 안내 중인 구간은 ${seg.floor}에 있어요`); return true; }
+      const pts = seg.points;
+      const r = projectOntoPolyline(pts, pt);
+      if (r.dist > WALK_SNAP_M) { showToast("경로선 가까이를 탭하면 그 자리로 현재 위치를 옮겨요"); return true; }
+      walkNav.segDist = r.along;
+      updateWalkEndState(seg, polylineLength(pts));
+      renderWalkProgress();
+      updateWalkPanel();
+      return true;
+    }
+
+    // ---- 센서 ----
+    function onDeviceMotion(e) {
+      const a = e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null ? e.accelerationIncludingGravity : e.acceleration;
+      if (!a || a.x == null) return;
+      if (!motionState.gotEvent) { motionState.gotEvent = true; walkNav.sensor = "ok"; updateWalkPanel(); }
+      const mag = Math.hypot(a.x, a.y || 0, a.z || 0);
+      if (motionState.smooth === null) { motionState.smooth = motionState.base = mag; return; }
+      motionState.smooth += 0.35 * (mag - motionState.smooth);
+      motionState.base += 0.03 * (mag - motionState.base);
+      const dyn = motionState.smooth - motionState.base;
+      const now = performance.now();
+      if (!motionState.above && dyn > STEP_HIGH) motionState.above = true;
+      else if (motionState.above && dyn < STEP_LOW) {
+        motionState.above = false;
+        if (now - motionState.lastStepAt > STEP_MIN_MS) { motionState.lastStepAt = now; addWalkSteps(1); }
+      }
+    }
+
+    // 버튼 탭 안에서 불러야 한다 (아이폰 권한 창)
+    async function startMotionSensor() {
+      if (motionState.listening) return;
+      if (typeof DeviceMotionEvent === "undefined") { walkNav.sensor = "none"; return; }
+      if (typeof DeviceMotionEvent.requestPermission === "function") {
+        try {
+          if (await DeviceMotionEvent.requestPermission() !== "granted") { walkNav.sensor = "denied"; return; }
+        } catch (err) { walkNav.sensor = "denied"; return; }
+      }
+      Object.assign(motionState, { smooth: null, base: null, above: false });
+      window.addEventListener("devicemotion", onDeviceMotion);
+      motionState.listening = true;
+      if (!motionState.gotEvent) {
+        walkNav.sensor = "waiting";
+        clearTimeout(motionState.checkTimer);
+        // 센서가 없는 기기(PC 등)는 이벤트가 아예 오지 않는다
+        motionState.checkTimer = setTimeout(() => { if (!motionState.gotEvent) { walkNav.sensor = "none"; updateWalkPanel(); } }, 2500);
+      }
+    }
+    function stopMotionSensor() {
+      window.removeEventListener("devicemotion", onDeviceMotion);
+      motionState.listening = false;
+      clearTimeout(motionState.checkTimer);
+    }
+
+    async function requestWalkWakeLock() {
+      try { if ("wakeLock" in navigator && !walkWakeLock) walkWakeLock = await navigator.wakeLock.request("screen"); } catch (err) { walkWakeLock = null; }
+      if (walkWakeLock) walkWakeLock.addEventListener("release", () => { walkWakeLock = null; });
+    }
+    function releaseWalkWakeLock() {
+      if (walkWakeLock) walkWakeLock.release().catch(() => {});
+      walkWakeLock = null;
+    }
+    // 화면을 다시 켜면 Wake Lock이 풀려 있으므로 다시 건다
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && walkNav.on) requestWalkWakeLock();
+    });
+
+    // ---- 시작·멈춤 ----
+    function toggleWalkNav() {
+      if (walkNav.on) pauseWalkNav();
+      else if (walkNav.arrived) { resetWalkNav(); startWalkNav(); }
+      else startWalkNav();
+    }
+
+    function startWalkNav() {
+      if (!indoorRoute) return;
+      if (!walkNav.started) {
+        Object.assign(walkNav, { started: true, steps: 0, segIndex: 0, segDist: 0, atConnector: false, arrived: false });
+        const seg = walkSeg();
+        if (seg && seg.floor !== activeFloor) goToRouteFloor(seg.floor);
+      }
+      walkNav.on = true;
+      startMotionSensor().then(updateWalkPanel);
+      requestWalkWakeLock();
+      renderWalkProgress();
+      updateWalkPanel();
+      requestAnimationFrame(keepWalkMarkerInView);   // 패널이 커진 뒤 위치를 잰다
+    }
+
+    function pauseWalkNav() {
+      walkNav.on = false;
+      stopMotionSensor();
+      releaseWalkWakeLock();
+      updateWalkPanel();
+    }
+
+    // 경로가 바뀌거나 경로 찾기를 닫으면 처음 상태로
+    function resetWalkNav() {
+      pauseWalkNav();
+      Object.assign(walkNav, { started: false, steps: 0, segIndex: 0, segDist: 0, atConnector: false, arrived: false });
+      renderWalkProgress();
+    }
+
+    // ---- 그리기: 지나온 부분(회색 띠) + 현재 위치 점. routeGroup 안에 userData.walk 표시를 달아 따로 지우고 다시 그린다 ----
+    let walkMarkerTexture = null;
+    function getWalkMarkerTexture() {
+      if (walkMarkerTexture) return walkMarkerTexture;
+      const S = 96, cv = document.createElement("canvas");
+      cv.width = cv.height = S;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "rgba(37, 99, 235, 0.22)";
+      ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(S / 2, S / 2, S * 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#2563eb";
+      ctx.beginPath(); ctx.arc(S / 2, S / 2, S * 0.22, 0, Math.PI * 2); ctx.fill();
+      walkMarkerTexture = new THREE.CanvasTexture(cv);
+      walkMarkerTexture.minFilter = THREE.LinearFilter;
+      walkMarkerTexture.encoding = THREE.sRGBEncoding;
+      return walkMarkerTexture;
+    }
+
+    function renderWalkProgress() {
+      routeGroup.children.filter(o => o.userData.walk).forEach(o => {
+        routeGroup.remove(o);
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
+      if (!indoorRoute || !walkNav.started || !scene) { updateRouteScale(); return; }
+      const lift = p => ({ x: p.x, y: p.y + 0.13, z: p.z });
+      indoorRoute.segments.forEach((seg, k) => {
+        if (k > walkNav.segIndex) return;
+        const pts = seg.points.map(lift);
+        let walked = pts;
+        if (k === walkNav.segIndex) {
+          const at = pointAlongPolyline(pts, walkNav.segDist);
+          walked = [...pts.slice(0, at.k + 1), at.p];
+          const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: getWalkMarkerTexture(), depthTest: false, transparent: true }));
+          dot.position.set(at.p.x, at.p.y + 0.02, at.p.z);
+          dot.renderOrder = 28;
+          Object.assign(dot.userData, { walk: true, floor: seg.floor, routeMarker: { px: WALK_MARKER_PX, aspect: 1 } });
+          routeGroup.add(dot);
+        }
+        if (walked.length >= 2 && polylineLength(walked) > 0.05) {
+          const mat = createRouteMaterial(0.95, false);
+          mat.uniforms.uColor.value.set(0x94a3b8);   // 지나온 부분은 회색
+          const mesh = new THREE.Mesh(buildRouteRibbonGeometry(walked), mat);
+          mesh.renderOrder = 22;
+          mesh.frustumCulled = false;
+          Object.assign(mesh.userData, { walk: true, floor: seg.floor });
+          routeGroup.add(mesh);
+        }
+      });
+      syncRouteVisibility();
+      updateRouteScale();
+    }
+
+    // 현재 위치 점이 '패널 위로 보이는 지도 영역'(가장자리 WALK_FOLLOW_MARGIN_PX 안쪽)을 벗어나면, 배율은 그대로 두고 그 영역 가운데로 부드럽게 옮긴다.
+    // 사용자가 지도를 직접 움직이는 중이거나 카메라 전환 중이면 건드리지 않는다.
+    const WALK_FOLLOW_MARGIN_PX = 48;
+    function keepWalkMarkerInView() {
+      const seg = walkSeg();
+      if (!seg || seg.floor !== activeFloor || !camera || !controls || !renderer || isCameraTransitioning) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (!rect.height) return;
+      const at = pointAlongPolyline(seg.points, walkNav.segDist).p;
+      camera.updateMatrixWorld();
+      const v = new THREE.Vector3(at.x, at.y, at.z).project(camera);
+      const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height;
+      const header = indoorView.querySelector(".figma-header");
+      const top = Math.max(rect.top, header ? header.getBoundingClientRect().bottom : rect.top);
+      const bottom = routePanel.hidden ? rect.bottom : Math.min(rect.bottom, routePanel.getBoundingClientRect().top);
+      const floorCol = document.getElementById("floor-list");
+      const right = Math.min(rect.right, floorCol && floorCol.offsetParent ? floorCol.getBoundingClientRect().left : rect.right);
+      const m = WALK_FOLLOW_MARGIN_PX;
+      if (sx >= rect.left + m && sx <= right - m && sy >= top + m && sy <= bottom - m) return;
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -at.y);
+      const ray = new THREE.Raycaster();
+      const groundAt = (x, y) => {
+        ray.setFromCamera(new THREE.Vector2((x - rect.left) / rect.width * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1), camera);
+        return ray.ray.intersectPlane(plane, new THREE.Vector3());
+      };
+      const a = groundAt(sx, sy), b = groundAt((rect.left + right) / 2, (top + bottom) / 2);
+      if (!a || !b) return;
+      const off = a.sub(b);
+      const start = { target: controls.target.clone(), pos: camera.position.clone(), zoom: camera.zoom };
+      const end = { target: controls.target.clone().add(off), pos: camera.position.clone().add(off), zoom: camera.zoom };
+      cancelFocusZoom();
+      glideCameraTo(start, end);
+    }
+
+    // ---- 패널 ----
+    function updateWalkPanel() {
+      const box = document.getElementById("route-walk");
+      if (!box) return;
+      box.hidden = !indoorRoute || routeBusy;
+      if (box.hidden) return;
+      const btn = document.getElementById("btn-walk-toggle");
+      const status = document.getElementById("route-walk-status");
+      const note = document.getElementById("route-walk-note");
+      document.getElementById("btn-walk-test").hidden = !walkTestMode || walkNav.arrived;
+      btn.textContent = walkNav.on ? "⏸ 안내 멈춤" : walkNav.arrived ? "↺ 처음부터 다시" : walkNav.started ? "▶ 이어서 걷기" : "🚶 걸으며 안내 시작";
+      btn.classList.toggle("on", walkNav.on);
+
+      if (!walkNav.started) {
+        status.textContent = "";
+        note.textContent = "휴대폰을 들고 걸으면 걸음 수로 지도 위 현재 위치를 옮겨 드려요.";
+      } else {
+        const walked = walkedDistance(), remain = Math.max(0, walkTotalLength() - walked);
+        const seg = walkSeg();
+        if (walkNav.arrived) status.textContent = `도착 · 걸음 ${walkNav.steps} · ${Math.round(walked)}m 이동`;
+        else if (walkNav.atConnector && seg && seg.exit) status.textContent = `${seg.exit.connector.type} 도착 · ${seg.exit.toFloor}로 이동한 뒤 아래 버튼을 눌러 주세요`;
+        else status.textContent = `걸음 ${walkNav.steps} · ${Math.round(walked)}m 이동 · 약 ${Math.round(remain)}m 남음`;
+        if (walkNav.sensor === "none" && walkNav.on) note.textContent = "이 기기에서는 걸음 센서를 쓸 수 없어요. 경로선을 탭해 현재 위치를 옮길 수 있어요.";
+        else if (walkNav.sensor === "denied") note.textContent = "동작 센서 권한이 없어 걸음을 셀 수 없어요. 경로선을 탭해 현재 위치를 옮길 수 있어요.";
+        else if (walkNav.on) note.textContent = "실제보다 앞서거나 뒤처지면 경로선을 탭해 위치를 맞추세요.";
+        else note.textContent = walkNav.arrived ? "" : "안내를 멈췄어요.";
+      }
+      status.hidden = !status.textContent;
+      note.hidden = !note.textContent;
     }
 
     /* ---------- 좌표 찍기 모드 (주소에 ?navedit=1) ----------
@@ -4954,6 +5319,10 @@
               const mh = raycaster.intersectObject(loadedStationModel, true);
               if (mh.length) handleRouteMapTap(mh[0].point, null);
             }
+          } else if (walkNav.started && indoorRoute && loadedStationModel) {
+            // 걸으며 안내 중: 경로선 가까이를 탭하면 현재 위치를 그 자리로 맞춘다
+            const mh = raycaster.intersectObject(loadedStationModel, true);
+            if (mh.length) correctWalkPosition(mh[0].point);
           } else if (tappedPin) openViewPinModal(tappedPin);
           return;
         }
