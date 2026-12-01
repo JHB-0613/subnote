@@ -1,7 +1,7 @@
 # sub note - 서울 지하철 스마트 실내 내비게이션 & 3D 맵
 
 > 서울 지하철 강남역을 중심으로 실내 3D/2D 내비게이션, 층별 시설물(핀) 탐색·등록, 실내 경로 안내, AI 대화 안내 기능을 제공하는 웹앱입니다.
-> 배포: GitHub Pages (`https://jhb-0613.github.io/maptest/`)
+> 배포: GitHub Pages (`https://jhb-0613.github.io/subnote/`)
 > 실내 지도는 지금 **강남역만** 있다 (`index.html`의 `INDOOR_MAP_STATIONS`. 이름이 비슷한 강남구청역·강남대역은 '실내 지도 준비 중'). 다른 역을 추가하면 이 목록에 넣는다.
 
 ---
@@ -81,7 +81,7 @@
      순서대로 한 번씩 실행 (사진 삭제 규칙, 수정 가능한 칸 제한·좌표 범위·계정당 개수 제한·업로드 경로 제한)
    - 회원 탈퇴 기능을 쓰려면 `supabase/004_delete_account.sql`도 실행 (새 프로젝트는 schema.sql에 포함)
    - 공개 서비스로 열 때는 Authentication → Attack Protection에서 가입 CAPTCHA와 요청 제한(rate limit)도 켜는 것을 권장
-3. Authentication → URL Configuration: Site URL에 `https://jhb-0613.github.io/maptest/`, Redirect URLs에 `http://localhost:8080` 추가
+3. Authentication → URL Configuration: Site URL에 `https://jhb-0613.github.io/subnote/`, Redirect URLs에 `http://localhost:8080` 추가
 4. **필수**: Authentication → Sign In / Providers → Email → **Confirm email 끄기** (아이디 가입은 메일을 받을 수 없어서, 켜져 있으면 가입이 끝나지 않는다. 비밀번호 찾기 메일도 쓸 수 없다)
 5. Project Settings → API의 **Project URL**과 **anon public 키**를 `index.html` 맨 위 `SUPABASE_URL`, `SUPABASE_ANON_KEY`에 넣는다
    (anon 키는 공개돼도 되는 키다. **service_role 키는 절대 넣지 않는다**)
@@ -242,8 +242,8 @@ Gemini로 되돌리려면 `AI_PROVIDER`를 `gemini`로 바꾸고 재배포한다
 
 ### 1) 저장소 클론 및 이동
 ```bash
-git clone https://github.com/JHB-0613/maptest.git
-cd maptest
+git clone https://github.com/JHB-0613/subnote.git
+cd subnote
 ```
 
 ### 2) 로컬 웹 서버 실행
@@ -277,7 +277,7 @@ Three.js 모델 파일(`.glb`)과 PWA 서비스 워커는 브라우저 보안 �
 ## 7. 주요 파일 구조
 
 ```text
-maptest/
+subnote/
 ├── index.html          # 메인 앱 단일 페이지 (HTML + UI + Three.js 스크립트 전체)
 ├── manifest.json       # PWA 매니페스트 설정 (아이콘은 logo/icons/)
 ├── sw.js               # 서비스 워커 (네트워크 우선, 페이지는 HTTP 캐시 우회, 오프라인 캐시 없음)
