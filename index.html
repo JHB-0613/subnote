@@ -775,6 +775,17 @@
 
     /* 핀 창: 등록자·즐겨찾기 줄, 읽기 전용 */
     .pin-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #64748b; }
+    /* 핀 창·로그인 안내 위쪽의 길안내 출발·도착 버튼 */
+    .pin-route-row { display: flex; align-items: center; gap: 6px; }
+    .pin-route-row[hidden] { display: none; }
+    .pin-route-label { flex: 1; min-width: 0; font-size: 12px; font-weight: 800; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pin-route-btn {
+      flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 1.5px solid #2563eb; background: #eff6ff; color: #1e40af; border-radius: 12px;
+      padding: 8px 10px; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .pin-route-label + .pin-route-btn, .pin-route-label ~ .pin-route-btn { flex: 0 0 auto; }
+    .pin-route-btn.end { border-color: #e11d48; background: #fff1f2; color: #9f1239; }
     .pin-meta-row[hidden] { display: none; }
     .fav-btn {
       border: 1px solid #f2d58a; background: #fffaf0; color: #a16207; font-size: 11px; font-weight: 700;
@@ -1480,6 +1491,7 @@
             <button type="button" class="route-walk-btn" id="btn-walk-toggle" onclick="toggleWalkNav()"></button>
             <button type="button" class="route-walk-test" id="btn-walk-test" hidden onclick="simulateWalkStep()">+1걸음 (시험)</button>
             <button type="button" class="route-walk-calib" id="btn-compass-calibrate" hidden onclick="calibrateCompass()" title="경로선 방향을 보고 서서 누르세요">🧭 방향 보정</button>
+            <button type="button" class="route-walk-calib" id="btn-sensor-record" hidden onclick="startSensorRecording()">📈 10초 기록</button>
           </div>
           <p class="route-walk-dir" id="route-walk-dir" hidden role="status"></p>
           <p class="route-walk-note" id="route-walk-note" hidden></p>
@@ -1520,6 +1532,11 @@
           <h2 id="pin-modal-title" style="font-size:15px; font-weight:700;">새로운 장소 핑 등록</h2>
           <button type="button" aria-label="닫기" style="border:none; background:none; font-size:16px; cursor:pointer;" onclick="closePinModal()">✕</button>
         </div>
+        <!-- 이 핀(또는 고른 자리)을 길안내 출발·도착으로 (setRouteFromSheet) -->
+        <div class="pin-route-row" role="group" aria-label="길안내">
+          <button type="button" class="pin-route-btn start" onclick="setRouteFromSheet('start')"><span class="route-dot start" aria-hidden="true"></span>출발</button>
+          <button type="button" class="pin-route-btn end" onclick="setRouteFromSheet('end')"><span class="route-dot end" aria-hidden="true"></span>도착</button>
+        </div>
         <!-- 등록한 사람 + 즐겨찾기 (기존 핀을 볼 때만) -->
         <div class="pin-meta-row" id="pin-meta-row" hidden>
           <span id="pin-owner-label"></span>
@@ -1548,6 +1565,12 @@
 
       <!-- 로그인하지 않고 핀을 찍으려 할 때 올라오는 안내 -->
       <dialog class="pin-modal login-required-sheet" id="login-required-sheet" aria-labelledby="login-required-title">
+        <!-- 지도 빈 곳을 탭해서 열렸을 때만: 그 자리를 길안내 출발·도착으로 (로그인 없이도 길안내는 된다) -->
+        <div class="pin-route-row" id="login-sheet-route-row" role="group" aria-label="길안내" hidden>
+          <span class="pin-route-label">📍 [<span id="login-sheet-floor"></span>] 고른 곳</span>
+          <button type="button" class="pin-route-btn start" onclick="setRouteFromSheet('start')"><span class="route-dot start" aria-hidden="true"></span>출발</button>
+          <button type="button" class="pin-route-btn end" onclick="setRouteFromSheet('end')"><span class="route-dot end" aria-hidden="true"></span>도착</button>
+        </div>
         <h2 id="login-required-title" style="font-size:15px; font-weight:800;">🔒 로그인 후 이용할 수 있어요</h2>
         <p id="login-required-desc" style="font-size:12px; color:#64748b; line-height:1.5;">핀을 등록하려면 로그인이 필요합니다. 로그인하면 내가 만든 핀을 저장하고 언제든 수정할 수 있어요.</p>
         <div class="pin-btn-group">
@@ -1632,7 +1655,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01e</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01f</p>
     </div>
   </div>
 
@@ -4533,7 +4556,7 @@
         row.setAttribute("aria-pressed", routePick.picking === kind ? "true" : "false");
         document.getElementById(`route-${kind}-label`).textContent = pk
           ? `${pk.label} · ${pk.floor}`
-          : (routePick.picking === kind ? emptyText : "눌러서 지도에서 고르기");
+          : (routePick.picking === kind ? emptyText : `핀이나 지도를 누르고 '${kind === "start" ? "출발" : "도착"}' 선택 (또는 여기를 눌러 지정)`);
       };
       const note = document.getElementById("route-ai-note");
       note.textContent = routeAiNote;
@@ -4813,7 +4836,9 @@
       const a = e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null ? e.accelerationIncludingGravity : e.acceleration;
       if (!a || a.x == null) return;
       if (!motionState.gotEvent) { motionState.gotEvent = true; walkNav.sensor = "ok"; updateWalkPanel(); }
-      feedStepSample(Math.hypot(a.x, a.y || 0, a.z || 0), e.timeStamp || performance.now());
+      const tNow = e.timeStamp || performance.now();
+      if (sensorRec) recordSensorSample(e, a, tNow);
+      feedStepSample(Math.hypot(a.x, a.y || 0, a.z || 0), tNow);
     }
 
     // 가속도 크기 한 개(m/s²)와 시각(ms)을 받아 걸음 후보를 찾는다 (시험 때는 이 함수에 가짜 신호를 넣는다)
@@ -4863,6 +4888,43 @@
         ms.walking = true;
         addWalkSteps(ms.streak);                     // 확인하느라 모아 둔 걸음까지 한꺼번에
       }
+    }
+
+    /* 걸음 센서 기록 (?walkdebug=1에서만 '📈 10초 기록' 버튼): 걸으며 안내 중 10초 동안 가속도(중력 포함 x·y·z, 중력 뺀 값)를
+       기록해 JSON 파일로 저장한다. 실제 걷는 방식(폰을 든 손을 앞뒤로 흔들기 등)에서 걸음 감지 기준을 맞출 때 쓴다.
+       파일: { note, ua, startedAt, steps(기록 동안 센 걸음), samples: [[ms, gx, gy, gz, ax, ay, az, interval]] } */
+    const SENSOR_REC_MS = 10000;
+    let sensorRec = null;
+    function startSensorRecording() {
+      if (!walkNav.on) { showToast("먼저 '걸으며 안내 시작'을 눌러 주세요"); return; }
+      if (sensorRec) return;
+      sensorRec = { t0: null, steps0: walkNav.steps, samples: [], startedAt: new Date().toISOString() };
+      showToast("10초 동안 평소처럼 걸어 주세요. 기록 중…");
+      updateWalkPanel();
+      setTimeout(finishSensorRecording, SENSOR_REC_MS);
+    }
+    function recordSensorSample(e, a, t) {
+      if (sensorRec.t0 === null) sensorRec.t0 = t;
+      const r2 = v => v == null ? null : Math.round(v * 1000) / 1000;
+      const g = e.accelerationIncludingGravity || {}, l = e.acceleration || {};
+      sensorRec.samples.push([Math.round(t - sensorRec.t0), r2(g.x), r2(g.y), r2(g.z), r2(l.x), r2(l.y), r2(l.z), e.interval || null]);
+    }
+    function finishSensorRecording() {
+      const rec = sensorRec;
+      sensorRec = null;
+      updateWalkPanel();
+      if (!rec) return;
+      if (!rec.samples.length) { showToast("센서 값이 기록되지 않았어요"); return; }
+      const data = { note: "sub note 걸음 센서 기록", ua: navigator.userAgent, startedAt: rec.startedAt,
+                     steps: walkNav.steps - rec.steps0, samples: rec.samples };
+      const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `subnote-steps-${rec.startedAt.replace(/[:.]/g, "-")}.json`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      showToast(`기록 저장 (${rec.samples.length}개, 센 걸음 ${data.steps})`);
     }
 
     // 버튼 탭 안에서 불러야 한다 (아이폰 권한 창)
@@ -5254,6 +5316,10 @@
       dirEl.hidden = !(walkNav.started && compass.wrong);
       if (!dirEl.hidden) dirEl.textContent = "↩ 경로와 반대 방향으로 가고 있는 것 같아요. 부채꼴이 초록색이 되는 쪽으로 돌아 보세요.";
       document.getElementById("btn-compass-calibrate").hidden = !(walkNav.started && !walkNav.arrived && compass.status === "ok");
+      const recBtn = document.getElementById("btn-sensor-record");
+      recBtn.hidden = !(walkDebug && walkNav.on);
+      recBtn.disabled = !!sensorRec;
+      recBtn.textContent = sensorRec ? "📈 기록 중…" : "📈 10초 기록";
       const sug = document.getElementById("btn-stride-suggest");
       sug.hidden = !walkNav.strideSuggest;
       if (!sug.hidden) sug.textContent = `📏 방금 맞춘 위치로 재 보니 보폭이 약 ${walkNav.strideSuggest.toFixed(2)}m예요 (지금 ${walkStride.toFixed(2)}m) · 이 값으로 맞추기`;
@@ -5278,6 +5344,45 @@
       }
       status.hidden = !status.textContent;
       note.hidden = !note.textContent;
+    }
+
+    /* ---------- 핀 창에서 출발·도착 고르기 ----------
+       지도에서 핀을 누르거나(핀 정보 창) 빈 곳을 눌러(새 핀 등록 창 / 로그인 안 했으면 로그인 안내) 위치를 고른 뒤,
+       창 위쪽의 '출발'·'도착' 버튼을 누르면 그 자리가 길안내 지점이 되고 길안내 패널이 올라온다.
+       패널을 연 채로 지도를 다시 누르면 같은 방식으로 다른 지점을 고를 수 있다 (패널의 출발·도착 줄을 누르면 예전처럼 지도 탭으로 바로 지정). */
+    function sheetRoutePoint() {
+      if (loginSheet.open && loginSheetPoint) {
+        return { ...loginSheetPoint, label: "지도에서 고른 곳", ref: null };
+      }
+      if (!pinModal.open) return null;
+      const pin = currentEditingPin;
+      if (pin) {
+        let x = pin.realX3d, z = pin.realZ3d;
+        if (x === undefined || z === undefined || x === null || z === null) { const c = coord2Dto3D(pin.x, pin.y); x = c.x; z = c.z; }
+        const mesh = pins3DGroup.children.find(m => m.userData && m.userData.pinData === pin);
+        const g = getNavGrid(pin.floor);
+        const y = mesh ? mesh.position.y : g ? g.floorY : (pin.floor === activeFloor ? getSurfaceHeightAt(x, z) : 0);
+        return { floor: pin.floor, x, y, z, label: pin.title || "핀", ref: { pinId: pin.id } };
+      }
+      const t = tempClickCoord;
+      if (!t || t.realX3d === null || t.realZ3d === null) return null;
+      const title = pinTitleInput.value.trim();
+      return { floor: draftPin ? draftPin.floor : activeFloor, x: t.realX3d, y: t.y3d, z: t.realZ3d, label: title || "지도에서 고른 곳", ref: null };
+    }
+
+    function setRouteFromSheet(kind) {
+      const pt = sheetRoutePoint();
+      if (!pt) { showToast("위치를 다시 골라 주세요"); return; }
+      closePinModal();
+      closeLoginRequiredSheet();
+      const wasOpen = routeModeOn;
+      if (!wasOpen) openRouteMode();
+      routePick[kind] = pt;
+      routePick.picking = null;   // 다음 지점도 핀·지도를 눌러 창에서 고르게 (패널 줄을 누르면 지도 탭으로 바로 지정)
+      routeAiNote = "";
+      const other = kind === "start" ? "end" : "start";
+      if (!routePick[other]) showToast(`${kind === "start" ? "출발" : "도착"}을 정했어요. ${other === "end" ? "도착" : "출발"}할 곳도 핀이나 지도를 눌러 골라 주세요`);
+      recomputePickedRoute();
     }
 
     /* ---------- 좌표 찍기 모드 (주소에 ?navedit=1) ----------
@@ -5715,7 +5820,8 @@
           if (eh.length) { handleNavEditTap(eh[0].point); return; }
         }
 
-        // 경로 찾기 중: 고르는 중이면 탭한 곳(핀을 눌렀으면 그 핀 위치)을 출발·도착으로. 핀 등록·로그인 안내는 열지 않는다
+        // 경로 찾기 중: 패널의 출발·도착 줄을 눌러 '고르는 중'이면 탭한 곳(핀을 눌렀으면 그 핀 위치)을 바로 출발·도착으로.
+        // 걸으며 안내 중이면 위치 맞추기. 둘 다 아니면 평소처럼 핀 창·등록 창(창 위쪽 '출발'·'도착' 버튼으로 지점 지정)
         if (routeModeOn) {
           const routePinHits = raycaster.intersectObjects(pins3DGroup.children, true);
           let tappedPin = null, tappedPinMesh = null;
@@ -5734,12 +5840,15 @@
               const mh = raycaster.intersectObject(loadedStationModel, true);
               if (mh.length) handleRouteMapTap(mh[0].point, null);
             }
-          } else if (walkNav.started && indoorRoute && loadedStationModel) {
+            return;
+          }
+          if (walkNav.started && indoorRoute && loadedStationModel) {
             // 걸으며 안내 중: 경로선 가까이를 탭하면 현재 위치를 그 자리로 맞춘다
             const mh = raycaster.intersectObject(loadedStationModel, true);
             if (mh.length) correctWalkPosition(mh[0].point);
-          } else if (tappedPin) openViewPinModal(tappedPin);
-          return;
+            return;
+          }
+          // 고르는 중이 아니면 아래 평소 동작: 핀 → 핀 정보 창, 빈 곳 → 새 핀 등록 창(로그인 안 했으면 안내). 창 위쪽 '출발'·'도착'으로 지점을 바꾼다
         }
 
         const pinHits = raycaster.intersectObjects(pins3DGroup.children, true);
@@ -5760,9 +5869,10 @@
         if (loadedStationModel) {
           const hits = raycaster.intersectObject(loadedStationModel, true);
           if (hits.length > 0) {
-            // 새 핀 등록은 로그인한 사람만: 안 했으면 '로그인 후 이용' 안내를 올린다
-            if (!currentUser) { openLoginRequiredSheet(); return; }
             const hitPt = hits[0].point;
+            // 새 핀 등록은 로그인한 사람만: 안 했으면 '로그인 후 이용' 안내를 올린다.
+            // 길안내 출발·도착은 로그인 없이도 되므로, 고른 자리에 임시 핀을 세우고 안내 위쪽에 출발·도착 버튼을 보인다
+            if (!currentUser) { openLoginRequiredSheet(null, hitPt); return; }
             const coord2D = coord3Dto2D(hitPt.x, hitPt.z);
             openCreatePinModal(coord2D.x, coord2D.y, hitPt.y, hitPt.x, hitPt.z);
           }
@@ -6480,11 +6590,26 @@
     // ---- 로그인 필요 안내 시트 ----
     const loginSheet = document.getElementById("login-required-sheet");
     const LOGIN_SHEET_DEFAULT = "핀을 등록하려면 로그인이 필요합니다. 로그인하면 내가 만든 핀을 저장하고 언제든 수정할 수 있어요.";
-    function openLoginRequiredSheet(message) {
+    // point(선택): 지도 빈 곳을 탭한 3D 점 → 그 자리에 임시 핀 + 길안내 출발·도착 버튼
+    let loginSheetPoint = null;
+    function openLoginRequiredSheet(message, point) {
       document.getElementById("login-required-desc").textContent = message || LOGIN_SHEET_DEFAULT;
       if (pinModal.open) closePinModal();
+      loginSheetPoint = point ? { floor: activeFloor, x: point.x, y: point.y, z: point.z } : null;
+      document.getElementById("login-sheet-route-row").hidden = !loginSheetPoint;
+      if (loginSheetPoint) {
+        document.getElementById("login-sheet-floor").textContent = activeFloor;
+        const c2 = coord3Dto2D(point.x, point.z);
+        draftPin = { id: DRAFT_PIN_ID, isDraft: true, title: "고른 곳", category: "기타", floor: activeFloor, x: c2.x, y: c2.y, realX3d: point.x, realZ3d: point.z };
+        syncPinsTo3D();
+      } else removeDraftPin();
       if (!loginSheet.open) loginSheet.show();
     }
+    // 안내를 닫으면 임시 핀도 지운다
+    loginSheet.addEventListener("close", () => {
+      loginSheetPoint = null;
+      if (!pinModal.open) removeDraftPin();
+    });
     function closeLoginRequiredSheet() { if (loginSheet.open) loginSheet.close(); }
     function goToLoginFromSheet() {
       closeLoginRequiredSheet();
