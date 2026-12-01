@@ -800,6 +800,14 @@
 
     /* 다른 사람 핀(읽기 전용): 사진 바꾸기 버튼을 숨기고 미리보기는 누를 수 없게 */
     .pin-modal.readonly .pin-photo-actions { display: none; }
+    /* 핀 창 머리 줄 오른쪽: 수정하기 + 닫기 */
+    .pin-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .pin-edit-btn {
+      border: 1px solid #cfe3db; background: #f0f8f5; color: #367b67; border-radius: 10px;
+      padding: 5px 10px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    .pin-edit-btn.cancel { border-color: #e2e8f0; background: #f8fafc; color: #64748b; }
+    .pin-edit-btn[hidden] { display: none; }
     .pin-modal.readonly .pin-photo-preview { pointer-events: none; cursor: default; }
     .pin-photo-field[hidden] { display: none; }
     .nav-user-circle.signed-in { background: #e4f6ef; color: #367b67; }
@@ -1530,7 +1538,11 @@
         <div class="pin-modal-handle" id="pin-modal-handle" aria-hidden="true"></div>
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <h2 id="pin-modal-title" style="font-size:15px; font-weight:700;">새로운 장소 핑 등록</h2>
-          <button type="button" aria-label="닫기" style="border:none; background:none; font-size:16px; cursor:pointer;" onclick="closePinModal()">✕</button>
+          <div class="pin-head-actions">
+            <!-- 내가 등록한 핀: 처음엔 보기만, 이 버튼으로 수정 화면으로 (togglePinEdit) -->
+            <button type="button" class="pin-edit-btn" id="btn-pin-edit" hidden onclick="togglePinEdit()">✏️ 수정하기</button>
+            <button type="button" aria-label="닫기" style="border:none; background:none; font-size:16px; cursor:pointer;" onclick="closePinModal()">✕</button>
+          </div>
         </div>
         <!-- 이 핀(또는 고른 자리)을 길안내 출발·도착으로 (setRouteFromSheet) -->
         <div class="pin-route-row" role="group" aria-label="길안내">
@@ -1655,7 +1667,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01f</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01g</p>
     </div>
   </div>
 
@@ -1776,8 +1788,8 @@
       const btnText = document.getElementById("btn-detail-text");
       const btnArrow = document.getElementById("btn-detail-arrow");
 
-      // 강남역만 3D 실내지도가 존재하므로 상태 분기
-      const isGangnam = stationObj.name.includes("강남");
+      // 강남역만 3D 실내지도가 존재하므로 상태 분기 (이름에 '강남'이 들어간 강남구청역·강남대역은 아니다)
+      const isGangnam = isIndoorMapStation(stationObj);
       if (isGangnam) {
         descEl.innerText = "층별 지도와 커뮤니티 핀을 확인해 보세요.";
         btnText.innerText = "실내 지도 자세히 보기";
@@ -2217,9 +2229,17 @@
       });
     }
 
+    // 실내 지도가 있는 역인지 (지금은 강남역만). 이름 일부('강남')로 비교하면 강남구청역·강남대역도 걸려서 정확히 비교한다
+    const INDOOR_MAP_STATIONS = ["강남역"];
+    function isIndoorMapStation(st) {
+      if (!st || !st.name) return false;
+      const name = st.name.endsWith("역") ? st.name : st.name + "역";
+      return INDOOR_MAP_STATIONS.includes(name);
+    }
+
     // startFloor: 처음 보여줄 층 (커뮤니티·메모에서 핀 위치로 바로 갈 때 그 핀의 층)
     function enterIndoorView(startFloor) {
-      if (!currentSelectedStation || !currentSelectedStation.name.includes("강남")) {
+      if (!isIndoorMapStation(currentSelectedStation)) {
         showToast("이 역의 실내 지도는 아직 준비 중입니다.");
         return;
       }
@@ -6054,21 +6074,39 @@
       if (e.key === "Escape" && pinModal.open) { e.preventDefault(); closePinModal(); }
     });
 
-    function openViewPinModal(pin) {
-      removeDraftPin();   // 등록하다가 다른 핀을 고르면 임시 핀은 없앤다
-      currentEditingPin = pin;
-      document.getElementById("pin-modal-title").innerText = `📍 [${pin.floor}] 핀 정보 및 수정`;
+    function fillPinModalFromPin(pin) {
       pinTitleInput.value = pin.title;
       pinDescInput.value = pin.desc || "";
       pinCatSelect.value = normalizeCategory(pin.category);
       setPinPhotoDraft(pin.photo || null);
+    }
+
+    function openViewPinModal(pin) {
+      removeDraftPin();   // 등록하다가 다른 핀을 고르면 임시 핀은 없앤다
+      currentEditingPin = pin;
+      fillPinModalFromPin(pin);
 
       btnSavePin.innerText = "수정 완료";
-      applyPinModalPermissions(pin);   // 내가 등록한 핀만 수정·삭제, 다른 사람 핀은 읽기 + 즐겨찾기
+      // 처음엔 누구 핀이든 보기 화면. 내가 등록한 핀은 머리 줄 '수정하기'로 수정 화면이 된다 (다른 사람 핀은 즐겨찾기만)
+      applyPinModalPermissions(pin, false);
       openPinDialog();
       // 핀을 화면 가운데로 옮기되, 방금 연 창에 가려지지 않게 창 위 지도 영역의 가운데로 맞춘다
       if (isThreeInitialized && pin.floor === activeFloor) {
         focusOnPin(pin);
+      }
+    }
+
+    // 보기 ↔ 수정 전환 (내가 등록한 핀만). 수정을 취소하면 고치던 값은 버리고 원래 값으로 되돌린다
+    function togglePinEdit() {
+      const pin = currentEditingPin;
+      if (!pin || !isMyPin(pin)) return;
+      if (pinEditMode) {
+        fillPinModalFromPin(pin);
+        applyPinModalPermissions(pin, false);
+      } else {
+        applyPinModalPermissions(pin, true);
+        setPinSheetState("expanded");   // 내려 둔 상태였으면 다 펼쳐서 입력 칸이 보이게
+        pinTitleInput.focus();
       }
     }
 
@@ -6513,7 +6551,7 @@
       if (isSubpageOpen("mypage")) renderMypage();
       if (isSubpageOpen("memo")) renderMemoPage();
       if (isSubpageOpen("community")) renderCommunity();
-      if (pinModal.open && currentEditingPin) applyPinModalPermissions(currentEditingPin);
+      if (pinModal.open && currentEditingPin) applyPinModalPermissions(currentEditingPin, pinEditMode && isMyPin(currentEditingPin));
     }
 
     function isSubpageOpen(tab) {
@@ -6526,9 +6564,18 @@
     }
 
     // ---- 핀 창 권한: 내가 등록한 핀만 수정·삭제, 다른 사람 핀은 읽기 + 즐겨찾기 ----
-    function applyPinModalPermissions(pin) {
-      const editable = !pin || isMyPin(pin);
+    // pin = null이면 새 핀 등록(입력 가능). 기존 핀은 보기 화면으로 열고, 내가 등록한 핀이면 머리 줄의 '수정하기'로 editing = true
+    let pinEditMode = false;
+    function applyPinModalPermissions(pin, editing = false) {
+      const canEdit = !pin || isMyPin(pin);
+      const editable = !pin || (canEdit && editing);
+      pinEditMode = !!pin && editable;
       pinModal.classList.toggle("readonly", !editable);
+      const editBtn = document.getElementById("btn-pin-edit");
+      editBtn.hidden = !(pin && canEdit);
+      editBtn.textContent = editable ? "취소" : "✏️ 수정하기";
+      editBtn.classList.toggle("cancel", editable);
+      editBtn.setAttribute("aria-label", editable ? "수정 취소" : "핀 정보 수정하기");
       [pinTitleInput, pinDescInput, pinCatSelect].forEach(el => { el.disabled = !editable; });
       btnSavePin.style.display = editable ? "block" : "none";
       btnDeletePin.style.display = pin && editable ? "block" : "none";
@@ -6539,7 +6586,7 @@
       metaRow.hidden = !pin;
       if (!pin) return;
       document.getElementById("pin-modal-title").innerText =
-        `📍 [${pin.floor}] ${editable ? "핀 정보 및 수정" : "핀 정보"}`;
+        `📍 [${pin.floor}] ${editable ? "핀 수정" : "핀 정보"}`;
       document.getElementById("pin-owner-label").textContent =
         isMyPin(pin) ? "👤 내가 등록한 핀" : pin.ownerId ? `👤 등록: ${pin.ownerName || "알 수 없음"}` : "📌 sub note 공식 핀";
       const favBtn = document.getElementById("btn-pin-favorite");
@@ -6568,7 +6615,7 @@
     async function toggleFavoriteFromModal() {
       if (!currentEditingPin) return;
       await toggleFavorite(currentEditingPin);
-      if (pinModal.open) applyPinModalPermissions(currentEditingPin);
+      if (pinModal.open) applyPinModalPermissions(currentEditingPin, pinEditMode);
     }
 
     // ---- 내 핀만 보기 (도구 버튼 팝오버의 토글) ----
