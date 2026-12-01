@@ -965,6 +965,11 @@
     .route-walk-dir { margin: 0; font-size: 12px; font-weight: 800; color: #b91c1c; background: #fef2f2; border-radius: 10px; padding: 7px 10px; line-height: 1.4; }
     .route-walk-dir[hidden] { display: none; }
     .route-walk-note { margin: 0; font-size: 11px; color: #64748b; line-height: 1.4; }
+    .route-walk-missed { display: flex; flex-direction: column; gap: 6px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 10px; }
+    .route-walk-missed[hidden] { display: none; }
+    .route-walk-missed p { margin: 0; font-size: 12px; color: #92400e; line-height: 1.45; font-weight: 700; }
+    .route-walk-missed .route-stride-suggest { flex: 1; }
+    .route-walk-missed .route-stride-suggest[hidden] { display: none; }
     /* 보폭 */
     .route-stride-suggest { border: 1px solid #93c5fd; background: #eff6ff; color: #1e40af; border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 800; text-align: left; cursor: pointer; line-height: 1.4; }
     .route-stride-suggest[hidden] { display: none; }
@@ -1503,6 +1508,14 @@
           </div>
           <p class="route-walk-dir" id="route-walk-dir" hidden role="status"></p>
           <p class="route-walk-note" id="route-walk-note" hidden></p>
+          <!-- 앱을 떠나 있던 동안은 걸음을 셀 수 없다: 돌아오면 안내 + 그동안 걸음 어림 반영 (offerMissedSteps) -->
+          <div class="route-walk-missed" id="route-walk-missed" hidden>
+            <p id="route-walk-missed-text"></p>
+            <div class="route-walk-actions">
+              <button type="button" class="route-stride-suggest" id="btn-walk-missed" onclick="applyMissedSteps()"></button>
+              <button type="button" class="route-walk-calib" onclick="dismissMissedSteps()">닫기</button>
+            </div>
+          </div>
           <!-- 보폭: 설정은 마이페이지 '설정'에 있다. 여기엔 위치를 맞춘 직후 '경로로 잰 보폭' 제안만 -->
           <button type="button" class="route-stride-suggest" id="btn-stride-suggest" hidden onclick="applyStrideSuggestion()"></button>
         </div>
@@ -1667,7 +1680,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01h</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01i</p>
     </div>
   </div>
 
@@ -4699,7 +4712,9 @@
     const walkTestMode = /(?:\?|&)walktest=1(?:&|$)/.test(location.search) || !matchMedia("(pointer: coarse)").matches;
     // started: 한 번이라도 시작함(점 표시) / on: 지금 걸음을 세는 중 / sensor: "ok" | "waiting" | "none" | "denied"
     // movingSteps: 위치를 실제로 옮긴 걸음 수(층 연결점에서 기다리며 센 걸음 제외, 경로로 보폭 잴 때 씀) / strideSuggest: 제안 보폭(m) 또는 null
-    const walkNav = { started: false, on: false, steps: 0, movingSteps: 0, strideSuggest: null, segIndex: 0, segDist: 0, atConnector: false, arrived: false, sensor: "waiting" };
+    // hiddenAt: 걷는 중 앱을 떠난 시각(ms) / pace: 떠나기 직전 걸음 속도 / stepLog: 최근 10초 걸음 기록 / missed: 돌아왔을 때 '못 센 동안' 안내 {secs, est}
+    const walkNav = { started: false, on: false, steps: 0, movingSteps: 0, strideSuggest: null, segIndex: 0, segDist: 0, atConnector: false, arrived: false, sensor: "waiting",
+                      hiddenAt: null, pace: null, stepLog: [], missed: null };
     const motionState = {
       lp: null, base: null, lastT: 0, armed: true, inPeak: false, peak: 0, peakAvg: STEP_PEAK_DEFAULT,
       lastCand: 0, lastInterval: 0, streak: 0, walking: false,
@@ -4765,10 +4780,12 @@
       const L = polylineLength(seg.points);
       walkNav.movingSteps += n;
       walkNav.segDist = Math.min(L, walkNav.segDist + n * walkStride);
+      noteStepsForPace(n);
       updateWalkEndState(seg, L);
       renderWalkProgress();
       updateWalkPanel();
       keepWalkMarkerInView();
+      saveWalkSession();
     }
 
     function updateWalkEndState(seg, L) {
@@ -4796,6 +4813,7 @@
       walkNav.atConnector = false;
       renderWalkProgress();
       updateWalkPanel();
+      saveWalkSession();
     }
 
     // 경로선 가까이를 탭하면 그 자리로 현재 위치를 맞춘다. 맞췄으면 true
@@ -4807,10 +4825,12 @@
       const r = projectOntoPolyline(pts, pt);
       if (r.dist > WALK_SNAP_M) { showToast("경로선 가까이를 탭하면 그 자리로 현재 위치를 옮겨요"); return true; }
       walkNav.segDist = r.along;
+      walkNav.missed = null;   // 위치를 직접 맞췄으면 '못 센 동안' 안내는 지난 일
       updateWalkEndState(seg, polylineLength(pts));
       suggestStrideFromRoute();
       renderWalkProgress();
       updateWalkPanel();
+      saveWalkSession();
       return true;
     }
 
@@ -5074,10 +5094,7 @@
       if (walkWakeLock) walkWakeLock.release().catch(() => {});
       walkWakeLock = null;
     }
-    // 화면을 다시 켜면 Wake Lock이 풀려 있으므로 다시 건다
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && walkNav.on) requestWalkWakeLock();
-    });
+    // 화면을 다시 켜면 Wake Lock이 풀려 있으므로 다시 건다 (onWalkPageVisible에서)
 
     // ---- 시작·멈춤 ----
     function toggleWalkNav() {
@@ -5094,27 +5111,169 @@
         if (seg && seg.floor !== activeFloor) goToRouteFloor(seg.floor);
       }
       walkNav.on = true;
+      walkNav.hiddenAt = null;
+      resetStepDetector();   // 멈춰 있던 동안의 흔들림 기록은 버리고 새로 센다
       startMotionSensor().then(updateWalkPanel);
       startCompass().then(() => { renderWalkProgress(); updateWalkPanel(); });   // 둘 다 await 전에 권한을 요청해야 탭 안으로 인정된다
       requestWalkWakeLock();
       renderWalkProgress();
       updateWalkPanel();
       requestAnimationFrame(keepWalkMarkerInView);   // 패널이 커진 뒤 위치를 잰다
+      saveWalkSession();
     }
 
+    // 일시정지 버튼(그리고 도착): 센서를 끄고 그대로 멈춘다. 앱을 다녀와도 멈춘 채로 둔다
     function pauseWalkNav() {
       walkNav.on = false;
+      walkNav.missed = null;
       stopMotionSensor();
       stopCompass();
       releaseWalkWakeLock();
       updateWalkPanel();
+      saveWalkSession();
     }
 
     // 경로가 바뀌거나 경로 찾기를 닫으면 처음 상태로
     function resetWalkNav() {
       pauseWalkNav();
-      Object.assign(walkNav, { started: false, steps: 0, movingSteps: 0, strideSuggest: null, segIndex: 0, segDist: 0, atConnector: false, arrived: false });
+      Object.assign(walkNav, { started: false, steps: 0, movingSteps: 0, strideSuggest: null, segIndex: 0, segDist: 0, atConnector: false, arrived: false, missed: null, hiddenAt: null, stepLog: [] });
       renderWalkProgress();
+      clearWalkSession();
+    }
+
+    /* ---------- 앱을 잠깐 떠났다 와도 길안내 유지 ----------
+       웹앱은 화면에 보이지 않을 때(다른 앱으로 전환·최근 앱 목록·화면 꺼짐) 동작 센서 값을 받을 수 없다 (브라우저가 막음, 웹에서 폰의 걸음 수 센서도 못 읽음).
+       그래서 떠나 있는 동안 걸음은 셀 수 없고, 대신:
+       ① 안내를 끄지 않는다. 돌아오면 걸음 세기를 그대로 이어 간다 (센서·화면 꺼짐 방지 다시 켜기, 걸음 감지 기록은 새로 시작).
+       ② 안드로이드가 뒤에 둔 페이지를 지웠다가 다시 열어도(새로고침처럼) 이어지게, 경로·진행 상태를 sessionStorage(WALK_SESSION_KEY)에 저장해 두고
+          시작할 때 restoreWalkSession으로 되살린다. sessionStorage는 최근 앱에서 지우거나(앱을 완전히 닫음) 탭을 닫으면 없어진다 → '완전히 닫으면 끝'.
+          WALK_SESSION_MAX_MS(2시간)보다 오래된 기록은 버린다.
+       ③ 돌아왔을 때 WALK_MISSED_MIN_MS(5초) 넘게 떠나 있었으면 '그동안 세지 못했어요' 안내 + 떠나기 직전 10초의 걸음 속도로 어림한
+          '그동안 계속 걸었다면 약 N걸음 · 위치에 반영' 버튼(walkNav.missed → applyMissedSteps). 경로선을 탭해 맞춰도 된다.
+       ④ 일시정지(pauseWalkNav)한 상태는 그대로 멈춰 둔다 (돌아와도 자동으로 다시 세지 않는다). */
+    const WALK_SESSION_KEY = "subnote-walk-session";
+    const WALK_SESSION_MAX_MS = 2 * 60 * 60 * 1000;
+    const WALK_MISSED_MIN_MS = 5000;
+    const WALK_PACE_WINDOW_MS = 10000;
+
+    // 최근 걸음 속도: 걸음이 생길 때마다 기록, 10초 넘은 것은 버린다
+    function noteStepsForPace(n) {
+      const now = Date.now();
+      if (!walkNav.stepLog) walkNav.stepLog = [];
+      walkNav.stepLog.push([now, n]);
+      while (walkNav.stepLog.length && now - walkNav.stepLog[0][0] > WALK_PACE_WINDOW_MS) walkNav.stepLog.shift();
+    }
+    // 떠나기 직전 걸음 속도(걸음/초). 마지막 걸음이 2초 넘게 전이거나 너무 적으면 null (걷고 있지 않았다)
+    function recentPace(atMs) {
+      const log = (walkNav.stepLog || []).filter(([t]) => atMs - t <= WALK_PACE_WINDOW_MS);
+      if (!log.length || atMs - log[log.length - 1][0] > 2000) return null;
+      const n = log.reduce((a, [, k]) => a + k, 0);
+      const span = Math.max(3000, atMs - log[0][0]);
+      const pace = n / (span / 1000);
+      return pace >= 0.8 && pace <= 3 ? pace : null;
+    }
+
+    function saveWalkSession() {
+      try {
+        if (!walkNav.started || !indoorRoute || !routePick.start || !routePick.end) { sessionStorage.removeItem(WALK_SESSION_KEY); return; }
+        const pick = pt => ({ floor: pt.floor, x: pt.x, y: pt.y, z: pt.z, label: pt.label, ref: pt.ref || null });
+        sessionStorage.setItem(WALK_SESSION_KEY, JSON.stringify({
+          v: 1, savedAt: Date.now(), hiddenAt: walkNav.hiddenAt || null, pace: walkNav.pace || null,
+          start: pick(routePick.start), end: pick(routePick.end),
+          walk: { on: walkNav.on, steps: walkNav.steps, movingSteps: walkNav.movingSteps, segIndex: walkNav.segIndex, segDist: walkNav.segDist, atConnector: walkNav.atConnector, arrived: walkNav.arrived },
+        }));
+      } catch (err) {}
+    }
+    function clearWalkSession() {
+      try { sessionStorage.removeItem(WALK_SESSION_KEY); } catch (err) {}
+    }
+
+    function onWalkPageHidden() {
+      if (!walkNav.started || !walkNav.on) return;
+      const now = Date.now();
+      walkNav.hiddenAt = now;
+      walkNav.pace = recentPace(now);
+      saveWalkSession();
+    }
+
+    function onWalkPageVisible() {
+      if (!walkNav.started || !walkNav.on || !walkNav.hiddenAt) return;
+      const away = Date.now() - walkNav.hiddenAt;
+      walkNav.hiddenAt = null;
+      resetStepDetector();   // 떠나 있던 동안이 한꺼번에 들어가 걸음으로 잘못 세지 않게 새로 시작
+      requestWalkWakeLock();
+      offerMissedSteps(away, walkNav.pace);
+      saveWalkSession();
+    }
+
+    // 떠나 있던 시간(ms)과 그 직전 걸음 속도로 '못 센 걸음' 안내를 만든다
+    function offerMissedSteps(awayMs, pace) {
+      walkNav.missed = null;
+      if (awayMs < WALK_MISSED_MIN_MS || walkNav.arrived) { updateWalkPanel(); return; }
+      let est = pace ? Math.round(awayMs / 1000 * pace) : 0;
+      // 남은 거리보다 많이 걸었다고 하지는 않는다
+      const remainSteps = Math.ceil(Math.max(0, walkTotalLength() - walkedDistance()) / walkStride);
+      est = Math.min(est, remainSteps);
+      walkNav.missed = { secs: Math.round(awayMs / 1000), est };
+      updateWalkPanel();
+    }
+
+    function applyMissedSteps() {
+      const m = walkNav.missed;
+      walkNav.missed = null;
+      if (!m || !m.est) { updateWalkPanel(); return; }
+      if (!walkNav.on) startWalkNav();
+      addWalkSteps(m.est);
+      showToast(`${m.est}걸음을 반영했어요. 위치가 다르면 경로선을 탭해 맞추세요`);
+    }
+
+    function dismissMissedSteps() {
+      walkNav.missed = null;
+      updateWalkPanel();
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") onWalkPageHidden();
+      else onWalkPageVisible();
+    });
+    // 페이지가 지워지기 직전에도 저장 (안드로이드가 뒤에 둔 페이지를 정리할 때)
+    window.addEventListener("pagehide", () => { if (walkNav.started) { if (walkNav.on && !walkNav.hiddenAt) onWalkPageHidden(); else saveWalkSession(); } });
+
+    // 시작할 때: 저장된 길안내가 있으면 강남역 실내 지도·경로·진행 상태를 되살린다
+    async function restoreWalkSession() {
+      let saved = null;
+      try { saved = JSON.parse(sessionStorage.getItem(WALK_SESSION_KEY) || "null"); } catch (err) {}
+      if (!saved || saved.v !== 1 || !saved.start || !saved.end || !saved.walk) return;
+      if (Date.now() - saved.savedAt > WALK_SESSION_MAX_MS) { clearWalkSession(); return; }
+      const st = STATIONS_LIST.find(x => isIndoorMapStation(x));
+      if (!st) return;
+      const w = saved.walk;
+      selectStation(st);
+      enterIndoorView(saved.start.floor);
+      for (let i = 0; i < 60 && !(isThreeInitialized && scene); i++) await new Promise(r => setTimeout(r, 100));
+      openRouteMode();
+      routePick.start = saved.start;
+      routePick.end = saved.end;
+      routePick.picking = null;
+      await recomputePickedRoute();   // (안에서 걸음 상태를 비우므로 아래에서 다시 넣는다)
+      if (!indoorRoute) { showToast("이전 길안내를 이어 가지 못했어요. 경로를 다시 골라 주세요"); return; }
+      const segIndex = Math.min(Math.max(0, w.segIndex | 0), indoorRoute.segments.length - 1);
+      Object.assign(walkNav, {
+        started: true, on: false, steps: w.steps | 0, movingSteps: w.movingSteps | 0, segIndex,
+        segDist: Math.min(Math.max(0, +w.segDist || 0), polylineLength(indoorRoute.segments[segIndex].points)),
+        atConnector: !!w.atConnector, arrived: !!w.arrived, strideSuggest: null, missed: null, hiddenAt: null, stepLog: [],
+      });
+      const seg = walkSeg();
+      if (seg && seg.floor !== activeFloor) goToRouteFloor(seg.floor);
+      renderWalkProgress();
+      updateWalkPanel();
+      if (!w.on || w.arrived) { saveWalkSession(); return; }   // 일시정지해 둔 안내는 멈춘 채로
+      // 걷는 중이었으면 이어서 센다. 아이폰은 센서 권한을 버튼 탭으로만 받을 수 있어 '이어서 걷기'를 누르게 한다
+      const needsTap = (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function");
+      if (needsTap) showToast("길안내를 이어서 하려면 '▶ 이어서 걷기'를 눌러 주세요");
+      else startWalkNav();
+      offerMissedSteps(Date.now() - (saved.hiddenAt || saved.savedAt), saved.pace);
+      saveWalkSession();
     }
 
     // ---- 그리기: 지나온 부분(회색 띠) + 현재 위치 점. routeGroup 안에 userData.walk 표시를 달아 따로 지우고 다시 그린다 ----
@@ -5430,6 +5589,16 @@
       dirEl.hidden = !(walkNav.started && compass.wrong);
       if (!dirEl.hidden) dirEl.textContent = "↩ 경로와 반대 방향으로 가고 있는 것 같아요. 부채꼴이 초록색이 되는 쪽으로 돌아 보세요.";
       document.getElementById("btn-compass-calibrate").hidden = !(walkNav.started && !walkNav.arrived && compass.status === "ok");
+      const missedBox = document.getElementById("route-walk-missed");
+      const mi = walkNav.started && walkNav.missed;
+      missedBox.hidden = !mi;
+      if (mi) {
+        document.getElementById("route-walk-missed-text").textContent =
+          `앱을 떠나 있던 ${mi.secs}초 동안은 걸음을 세지 못했어요 (웹앱은 화면에 없을 때 센서를 쓸 수 없어요). 위치가 다르면 경로선을 탭해 맞추세요.`;
+        const b = document.getElementById("btn-walk-missed");
+        b.hidden = !mi.est;
+        b.textContent = `📍 그동안 계속 걸었다면 약 ${mi.est}걸음 · 위치에 반영`;
+      }
       const recBtn = document.getElementById("btn-sensor-record");
       recBtn.hidden = !(walkDebug && walkNav.on);
       recBtn.disabled = !!sensorRec;
@@ -7359,7 +7528,7 @@
     ["click", "pointerup", "keyup", "submit"].forEach(type => document.addEventListener(type, scheduleBackGuardSync));
 
     window.addEventListener("DOMContentLoaded", () => {
-      initStations();
+      initStations().then(() => restoreWalkSession()).catch(err => console.warn("[걸으며 안내] 이어 가기 실패:", err));
       enableFullScreenOnMobile();
     });
     
