@@ -1475,6 +1475,14 @@
             <button type="button" class="switch" id="switch-my-pins" role="switch" aria-checked="false"
                     aria-labelledby="my-pins-label" onclick="toggleMyPinsOnly()"><span></span></button>
           </div>
+          <div class="toggle-row">
+            <span class="toggle-label">
+              <b id="facility-labels-label">시설 이름 보기</b>
+              <small>출구·개찰구·화장실 등을 글자로 표시</small>
+            </span>
+            <button type="button" class="switch" id="switch-facility-labels" role="switch" aria-checked="true"
+                    aria-labelledby="facility-labels-label" onclick="toggleFacilityLabels()"><span></span></button>
+          </div>
         </div>
       </div>
 
@@ -1680,7 +1688,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-01i</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-02a</p>
     </div>
   </div>
 
@@ -3507,6 +3515,7 @@
           // 경로를 보고 있었으면 이 층 구간에 카메라를 맞추고 패널(현재 층 단계·다음 층 버튼)을 갱신
           if (routeModeOn && indoorRoute) { fitCameraToRoute(); updateRoutePanel(); }
           renderConnectorDebug();
+          renderFacilityLabels();   // 시설 이름 글자 (출구·개찰구·화장실 등, 자료가 있는 층만)
 
           // 층 전환 전에 예약된 핀 포커스 (카메라 초기화 뒤에 적용해야 덮어써지지 않음)
           if (pendingFocusPin && pendingFocusPin.floor === floor) focusOnPin(pendingFocusPin);
@@ -4342,6 +4351,7 @@
       };
       routeGroup.children.forEach(scaleOne);
       connectorDebugGroup.children.forEach(scaleOne);
+      updateFacilityLabels(worldPerPx, viewW, viewH);   // 시설 이름 글자: 크기 + 겹치면 숨김
       updateWalkHeadingArrow();   // 지도를 돌리거나 2D↔3D를 바꾸면 화면에서 방향 부채꼴이 가리키는 각도도 바뀐다
     }
 
@@ -4374,6 +4384,7 @@
     function syncRouteVisibility() {
       routeGroup.children.forEach(o => { o.visible = o.userData.floor === activeFloor; });
       connectorDebugGroup.children.forEach(o => { o.visible = o.userData.floor === activeFloor; });
+      updateRouteScale();   // 시설 이름 글자도 지금 층 것만 (겹침 판정은 updateFacilityLabels)
     }
 
     /* ---------- 경로 찾기 화면 (AI 없이 지도에서 출발·도착을 탭) ----------
@@ -5689,6 +5700,162 @@
       syncRouteVisibility();
       updateRouteScale();
     }
+
+    /* ---------- 시설 이름 글자 (출구·개찰구·엘리베이터·화장실 등) ----------
+       reference/gangnam/B1_facilities.json(지하도상가 배치도에서 읽은 위치)을 불러와 핀이 아니라 글자로 지도에 띄운다.
+       글자는 화면에서 늘 같은 크기(updateRouteScale), 겹치면 중요한 것만 남긴다(updateFacilityLabels).
+       지도 표시 설정의 '시설 이름 보기'로 끄고 켠다 (localStorage subnote-facility-labels). 지금은 B1 자료만 있다. */
+    const FACILITY_DATA_URLS = { "강남역": { B1: "reference/gangnam/B1_facilities.json" } };
+    const FACILITY_LABEL_PX = 15;          // 글자 높이 (화면 픽셀)
+    const FACILITY_LABEL_GAP_PX = 3;       // 글자끼리 이만큼은 띄운다 (겹치면 덜 중요한 쪽을 숨김)
+    const FACILITY_LABELS_KEY = "subnote-facility-labels";
+    // 종류별 색·중요도(작을수록 먼저 보임)
+    const FACILITY_STYLE = {
+      "출구":         { color: "#15803d", rank: 0 },
+      "개찰구":       { color: "#1d4ed8", rank: 0 },
+      "엘리베이터":   { color: "#7c3aed", rank: 1 },
+      "에스컬레이터": { color: "#c2410c", rank: 1 },
+      "계단":         { color: "#c2410c", rank: 1 },
+      "화장실":       { color: "#0369a1", rank: 1 },
+      "연결통로":     { color: "#475569", rank: 2 },
+      "상가":         { color: "#a16207", rank: 2 },
+      "장애인편의시설": { color: "#1d4ed8", rank: 3 },
+      "경비데스크":   { color: "#334155", rank: 3 },
+      "ATM":          { color: "#334155", rank: 3 },
+      "비상구":       { color: "#16a34a", rank: 3 },
+      "소화전":       { color: "#dc2626", rank: 4 },
+      "휴대용 비상조명등": { color: "#dc2626", rank: 4 },
+      "인명구조기구함": { color: "#dc2626", rank: 4 },
+    };
+    const facilityLabelGroup = new THREE.Group();
+    const facilityDataCache = {};   // url → Promise<자료>
+    let facilityLabelsOn = (() => { try { return localStorage.getItem(FACILITY_LABELS_KEY) !== "off"; } catch (e) { return true; } })();
+    let facilityLabelsToken = 0;
+
+    // 자료의 이름을 지도에 쓸 짧은 글자로 ("엘리베이터 (북서, …)" → "엘리베이터")
+    function facilityLabelText(f) {
+      if (f.type === "화장실") {
+        if (/수유실/.test(f.name)) return "화장실·수유실";
+        if (/여자/.test(f.name)) return "여자 화장실";
+        if (/남자/.test(f.name)) return "남자 화장실";
+        return "화장실";
+      }
+      if (f.type === "장애인편의시설") return "장애인 편의시설";
+      return f.name.replace(/\s*\(.*\)\s*$/, "").trim() || f.type;
+    }
+
+    const facilityLabelTextures = {};
+    function getFacilityLabelTexture(text, color) {
+      const key = color + "|" + text;
+      if (facilityLabelTextures[key]) return facilityLabelTextures[key];
+      const font = "800 30px 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+      const probe = document.createElement("canvas").getContext("2d");
+      probe.font = font;
+      const W = Math.ceil(probe.measureText(text).width) + 20, H = 46;
+      const cv = document.createElement("canvas");
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext("2d");
+      ctx.font = font; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.lineJoin = "round"; ctx.lineWidth = 9; ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.strokeText(text, W / 2, H / 2 + 1);   // 흰 테두리: 바닥·벽 어느 색 위에서도 읽히게
+      ctx.fillStyle = color;
+      ctx.fillText(text, W / 2, H / 2 + 1);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.minFilter = THREE.LinearFilter;
+      tex.encoding = THREE.sRGBEncoding;
+      tex.userData = { w: W, h: H };
+      facilityLabelTextures[key] = tex;
+      return tex;
+    }
+
+    function loadFacilityData(url) {
+      if (!facilityDataCache[url]) {
+        facilityDataCache[url] = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .catch(err => { console.warn("시설 자료를 불러오지 못했습니다:", url, err); delete facilityDataCache[url]; return null; });
+      }
+      return facilityDataCache[url];
+    }
+
+    // 자료 한 층을 글자 객체로 바꾼다 (시설 + 소방·안전 장비)
+    function facilityItemsFromData(data) {
+      const items = (data.facilities || []).map(f => ({ type: f.type, text: facilityLabelText(f), x: f.x, z: f.z }));
+      Object.entries(data.safety || {}).forEach(([type, list]) => list.forEach(s => items.push({ type, text: type === "휴대용 비상조명등" ? "비상조명등" : type, x: s.x, z: s.z })));
+      return items.filter(it => Number.isFinite(it.x) && Number.isFinite(it.z));
+    }
+
+    // 지금 역의 층별 자료를 불러와 글자를 만든다 (모델을 불러온 뒤 호출: loadFloorGlbModel)
+    async function renderFacilityLabels() {
+      if (!scene) return;
+      if (!facilityLabelGroup.parent) scene.add(facilityLabelGroup);
+      const token = ++facilityLabelsToken;
+      const stName = currentSelectedStation ? currentSelectedStation.name : "강남역";
+      const urls = FACILITY_DATA_URLS[stName] || {};
+      const built = [];
+      // 지금 보는 층만 만든다 (다른 층 격자를 따로 불러오지 않게). 층을 바꾸면 모델 로드 뒤 다시 불린다
+      for (const [floor, url] of Object.entries(urls)) {
+        if (floor !== activeFloor) continue;
+        const data = await loadFacilityData(url);
+        if (!data) continue;
+        const g = await loadNavGrid(floor).catch(() => null);
+        const y = (g ? g.floorY : 0) + 0.3;
+        facilityItemsFromData(data).forEach(it => {
+          const st = FACILITY_STYLE[it.type] || { color: "#334155", rank: 3 };
+          const tex = getFacilityLabelTexture(it.text, st.color);
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+          sp.center.set(0.5, 0.5);
+          sp.position.set(it.x, y, it.z);
+          sp.renderOrder = 15;   // 경로선(20~)보다 아래
+          sp.userData.routeMarker = { px: tex.userData.w * FACILITY_LABEL_PX / tex.userData.h, aspect: tex.userData.h / tex.userData.w };
+          sp.userData.floor = floor;
+          sp.userData.facility = { rank: st.rank, type: it.type, text: it.text };
+          built.push(sp);
+        });
+      }
+      if (token !== facilityLabelsToken) { built.forEach(o => o.material.dispose()); return; }   // 그새 다시 불렸으면 버림
+      while (facilityLabelGroup.children.length) {
+        const o = facilityLabelGroup.children[0];
+        facilityLabelGroup.remove(o);
+        o.material.dispose();
+      }
+      built.sort((a, b) => a.userData.facility.rank - b.userData.facility.rank);   // 중요한 것부터 (겹침 판정 순서)
+      built.forEach(o => facilityLabelGroup.add(o));
+      updateRouteScale();
+    }
+
+    // 크기·보임 갱신: 지금 층·설정이 맞는 글자를 중요한 순서로 화면에 놓아 보고, 앞의 것과 겹치면 숨긴다
+    function updateFacilityLabels(worldPerPx, viewW, viewH) {
+      const list = facilityLabelGroup.children;
+      if (!list.length) return;
+      const placed = [];
+      const pad = FACILITY_LABEL_GAP_PX;
+      for (const o of list) {
+        const m = o.userData.routeMarker;
+        const w = m.px * worldPerPx;
+        o.scale.set(w, w * m.aspect, 1);
+        if (!facilityLabelsOn || o.userData.floor !== activeFloor) { o.visible = false; continue; }
+        const v = o.position.clone().project(camera);
+        if (v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2) { o.visible = false; continue; }
+        const cx = (v.x + 1) / 2 * viewW, cy = (1 - v.y) / 2 * viewH;
+        const hw = m.px / 2 + pad, hh = FACILITY_LABEL_PX / 2 + pad;
+        const r = { l: cx - hw, r: cx + hw, t: cy - hh, b: cy + hh };
+        const hit = placed.some(p => r.l < p.r && r.r > p.l && r.t < p.b && r.b > p.t);
+        o.visible = !hit;
+        if (!hit) placed.push(r);
+      }
+    }
+
+    function setFacilityLabelsOn(on) {
+      facilityLabelsOn = on;
+      try { localStorage.setItem(FACILITY_LABELS_KEY, on ? "on" : "off"); } catch (e) {}
+      const sw = document.getElementById("switch-facility-labels");
+      if (sw) sw.setAttribute("aria-checked", String(on));
+      updateRouteScale();
+    }
+    function toggleFacilityLabels() {
+      setFacilityLabelsOn(!facilityLabelsOn);
+      showToast(facilityLabelsOn ? "출구·개찰구·화장실 같은 시설 이름을 지도에 표시해요." : "시설 이름을 숨겼어요.");
+    }
+    document.getElementById("switch-facility-labels").setAttribute("aria-checked", String(facilityLabelsOn));
 
     function handleNavEditTap(pt) {
       const text = `{ floor: "${activeFloor}", x: ${pt.x.toFixed(1)}, z: ${pt.z.toFixed(1)} }`;
