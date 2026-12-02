@@ -312,8 +312,6 @@ subnote/
 │   ├── 002_photo_delete_policy.sql   # 기존 프로젝트용 추가 규칙 (사진 삭제)
 │   ├── 003_security_hardening.sql    # 기존 프로젝트용 추가 규칙 (보안 검토 반영)
 │   └── 004_delete_account.sql        # 기존 프로젝트용 회원 탈퇴 함수
-├── worker/
-│   └── subnote-proxy.js # (사용 안 함) 예전 공공데이터 API 중계 Worker 코드 사본
 ├── ai-backend/         # AI 대화 백엔드 (Vercel, 현재 OpenAI)
 │   ├── api/chat.js     # 진입점
 │   ├── lib/ai-chat.js  # OpenAI/Gemini 호출·웹 검색·응답 변환 로직
@@ -346,4 +344,3 @@ subnote/
 5. 실제 휴대폰으로 경로 찾기·층 이동·AI 길안내 확인, 걸으며 안내는 **손을 앞뒤로 흔들며 걷기·앱을 떠났다 오기·강남역 안 나침반 방향** 확인
 5-1. (결정 대기) 안드로이드 앱으로 감싸기(Capacitor + 폰의 걸음 수 센서) — 앱을 떠나 있는 동안에도 걸음을 세려면 필요
 6. 다른 역 웹 검색 속도 개선(지금 13~21초), 노선도 화면 AI 입력창, 다른 역 실내 지도
-7. 정리: 예전 공공데이터 API 키 폐기, 안 쓰는 `worker/` 중계 코드 삭제
