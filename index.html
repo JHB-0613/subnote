@@ -1711,7 +1711,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-02c</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-02d</p>
     </div>
   </div>
 
@@ -5941,6 +5941,8 @@
       document.getElementById("facility-sheet-type").textContent = `[${f.floor}] ${f.type}`;
       document.getElementById("facility-sheet-title").textContent = f.name;
       if (!facilitySheet.open) facilitySheet.show();
+      // 핀을 눌렀을 때처럼 그 시설로 확대하며 이동 (방금 연 창에 가려지지 않게 창 위 영역 가운데로)
+      if (isThreeInitialized && f.floor === activeFloor) focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());
     }
     function closeFacilitySheet() { if (facilitySheet.open) facilitySheet.close(); }
     facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; });
@@ -6237,6 +6239,15 @@
         x3d = pos.x;
         z3d = pos.z;
       }
+      // 핀 메시의 실제 위치(3D에선 바닥 높이만큼 떠 있음)를 화면 목표 지점에 맞춘다
+      const mesh = pins3DGroup.children.find(m => m.userData && m.userData.pinData && String(m.userData.pinData.id) === String(pin.id));
+      const pinWorld = mesh ? mesh.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(x3d, 0, z3d);
+      highlightPin(pin);   // 이동한 핀이 튀어나오듯 커져서 어느 핀인지 보이게
+      focusCameraOnPoint(x3d, z3d, pinWorld);
+    }
+
+    // 지도 위 한 점(x3d, z3d / 실제로 보이는 위치 world)으로 확대하며 이동한다. 핀(focusOnPin)과 시설 이름 글자(openFacilitySheet)가 같이 쓴다
+    function focusCameraOnPoint(x3d, z3d, world) {
       cancelFocusZoom();
       const start = { target: controls.target.clone(), pos: camera.position.clone(), zoom: camera.zoom };
       // 1) 도착 상태를 먼저 계산한다: 확대 배율을 적용한 뒤 핀을 가운데(창이 있으면 창 위 영역 가운데)에 맞춘 카메라
@@ -6248,10 +6259,7 @@
       camera.position.x = x3d;
       camera.position.z = z3d + (currentIndoorMode === "2D" ? 0.1 : 45);
       controls.update();
-      // 핀 메시의 실제 위치(3D에선 바닥 높이만큼 떠 있음)를 화면 목표 지점에 맞춘다
-      const mesh = pins3DGroup.children.find(m => m.userData && m.userData.pinData && String(m.userData.pinData.id) === String(pin.id));
-      const pinWorld = mesh ? mesh.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(x3d, 0, z3d);
-      shiftPinAboveOverlays(pinWorld);
+      shiftPinAboveOverlays(world);
       const end = { target: controls.target.clone(), pos: camera.position.clone(), zoom: endZoom };
       // 2) 시작 상태로 되돌린 뒤, 이동과 확대를 한 번에 부드럽게 이어서 보여준다 (순간이동처럼 보이지 않게)
       camera.zoom = start.zoom;
@@ -6259,7 +6267,6 @@
       controls.target.copy(start.target);
       camera.position.copy(start.pos);
       controls.update();
-      highlightPin(pin);   // 이동한 핀이 튀어나오듯 커져서 어느 핀인지 보이게
       glideCameraTo(start, end);
     }
 
@@ -6304,11 +6311,12 @@
       const rect = renderer.domElement.getBoundingClientRect();
       if (!rect.height) return;
       let visibleBottom = rect.bottom;
-      if (pinModal.open) {
-        // 열림 애니메이션(아래에서 올라옴) 중에도 최종 위치로 계산한다
-        const top = window.innerHeight - parseFloat(getComputedStyle(pinModal).bottom) - pinModal.offsetHeight;
+      // 열림 애니메이션(아래에서 올라옴) 중에도 최종 위치로 계산한다 (핀 창·시설 창·로그인 안내는 같은 자리의 아래쪽 창)
+      [pinModal, facilitySheet, loginSheet].forEach(d => {
+        if (!d.open) return;
+        const top = window.innerHeight - parseFloat(getComputedStyle(d).bottom) - d.offsetHeight;
         visibleBottom = Math.min(visibleBottom, top);
-      }
+      });
       const aiPanel = document.getElementById("ai-reply-panel");
       if (aiPanel.classList.contains("show")) visibleBottom = Math.min(visibleBottom, aiPanel.getBoundingClientRect().top);
       const targetY = (rect.top + Math.max(rect.top, visibleBottom)) / 2;
