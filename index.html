@@ -814,6 +814,12 @@
 
     /* 로그인 필요 안내 시트 (핀 창과 같은 자리·모양) */
     .login-required-sheet { gap: 12px; }
+    /* 시설 이름 글자를 눌렀을 때 올라오는 창 (출발·도착 지정) */
+    .facility-sheet { gap: 10px; }
+    .facility-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .facility-sheet-type { font-size: 11px; font-weight: 800; color: #64748b; }
+    .facility-sheet-title { font-size: 16px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+    .facility-sheet-note { font-size: 11px; color: #94a3b8; line-height: 1.4; }
 
     /* 계정 폼 · 마이페이지 · 커뮤니티 · 메모 */
     .account-card {
@@ -1611,6 +1617,23 @@
           <button type="button" class="btn-pin-action btn-pin-cancel" onclick="closeLoginRequiredSheet()">닫기</button>
         </div>
       </dialog>
+
+      <!-- 지도 위 시설 이름 글자(출구·개찰구·화장실 등)를 누르면 올라오는 창: 그 시설을 길안내 출발·도착으로 -->
+      <dialog class="pin-modal facility-sheet" id="facility-sheet" aria-labelledby="facility-sheet-title">
+        <div class="facility-sheet-head">
+          <div style="min-width:0;">
+            <div class="facility-sheet-type" id="facility-sheet-type"></div>
+            <h2 class="facility-sheet-title" id="facility-sheet-title"></h2>
+          </div>
+          <button type="button" aria-label="닫기" style="border:none; background:none; font-size:16px; cursor:pointer;" onclick="closeFacilitySheet()">✕</button>
+        </div>
+        <div class="pin-route-row" role="group" aria-label="길안내">
+          <span class="pin-route-label">📍 이 시설을</span>
+          <button type="button" class="pin-route-btn start" onclick="setRouteFromSheet('start')"><span class="route-dot start" aria-hidden="true"></span>출발</button>
+          <button type="button" class="pin-route-btn end" onclick="setRouteFromSheet('end')"><span class="route-dot end" aria-hidden="true"></span>도착</button>
+        </div>
+        <p class="facility-sheet-note">배치도에서 읽은 위치라 실제와 몇 m 다를 수 있어요.</p>
+      </dialog>
     </div>
 
     <!-- 3. 공통 커뮤니티 / MEMO / 마이페이지 오버레이 -->
@@ -1688,7 +1711,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-02a</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-02c</p>
     </div>
   </div>
 
@@ -2311,6 +2334,7 @@
       mainView.classList.remove("hidden");
       closeRouteMode();
       closePinModal();
+      closeFacilitySheet();
       toggleExplorePanel(false);
       toggleSubpage(null);
     }
@@ -3546,6 +3570,7 @@
       if (btnEl) btnEl.classList.add("active");
 
       closePinModal();
+      closeFacilitySheet();
       renderExplorePinsList();
       syncPinsTo3D();
       syncRouteVisibility();
@@ -5645,6 +5670,7 @@
        창 위쪽의 '출발'·'도착' 버튼을 누르면 그 자리가 길안내 지점이 되고 길안내 패널이 올라온다.
        패널을 연 채로 지도를 다시 누르면 같은 방식으로 다른 지점을 고를 수 있다 (패널의 출발·도착 줄을 누르면 예전처럼 지도 탭으로 바로 지정). */
     function sheetRoutePoint() {
+      if (facilitySheet.open && facilitySheetPoint) return { ...facilitySheetPoint };
       if (loginSheet.open && loginSheetPoint) {
         return { ...loginSheetPoint, label: "지도에서 고른 곳", ref: null };
       }
@@ -5669,6 +5695,7 @@
       if (!pt) { showToast("위치를 다시 골라 주세요"); return; }
       closePinModal();
       closeLoginRequiredSheet();
+      closeFacilitySheet();
       const wasOpen = routeModeOn;
       if (!wasOpen) openRouteMode();
       routePick[kind] = pt;
@@ -5778,8 +5805,11 @@
 
     // 자료 한 층을 글자 객체로 바꾼다 (시설 + 소방·안전 장비)
     function facilityItemsFromData(data) {
-      const items = (data.facilities || []).map(f => ({ type: f.type, text: facilityLabelText(f), x: f.x, z: f.z }));
-      Object.entries(data.safety || {}).forEach(([type, list]) => list.forEach(s => items.push({ type, text: type === "휴대용 비상조명등" ? "비상조명등" : type, x: s.x, z: s.z })));
+      const items = (data.facilities || []).map(f => ({ type: f.type, text: facilityLabelText(f), name: f.name || f.type, x: f.x, z: f.z, walkX: f.walkX, walkZ: f.walkZ }));
+      Object.entries(data.safety || {}).forEach(([type, list]) => list.forEach(s => {
+        const text = type === "휴대용 비상조명등" ? "비상조명등" : type;
+        items.push({ type, text, name: text, x: s.x, z: s.z });
+      }));
       return items.filter(it => Number.isFinite(it.x) && Number.isFinite(it.z));
     }
 
@@ -5807,7 +5837,10 @@
           sp.renderOrder = 15;   // 경로선(20~)보다 아래
           sp.userData.routeMarker = { px: tex.userData.w * FACILITY_LABEL_PX / tex.userData.h, aspect: tex.userData.h / tex.userData.w };
           sp.userData.floor = floor;
-          sp.userData.facility = { rank: st.rank, type: it.type, text: it.text };
+          // 길안내 지점: 배치도 자리가 벽·가게 안이면 가까운 걸을 수 있는 칸(walkX/walkZ)을 쓴다
+          const hasWalk = Number.isFinite(it.walkX) && Number.isFinite(it.walkZ);
+          sp.userData.facility = { rank: st.rank, type: it.type, text: it.text, name: it.name, floor, y,
+            routeX: hasWalk ? it.walkX : it.x, routeZ: hasWalk ? it.walkZ : it.z };
           built.push(sp);
         });
       }
@@ -5822,33 +5855,103 @@
       updateRouteScale();
     }
 
-    // 크기·보임 갱신: 지금 층·설정이 맞는 글자를 중요한 순서로 화면에 놓아 보고, 앞의 것과 겹치면 숨긴다
+    // 최대 확대일 때 겹친 글자를 옮겨 볼 자리 (글자 높이·폭 단위, 화면 기준 dx 오른쪽 + / dy 아래 +). 앞에서부터 처음 비는 자리에 놓는다
+    const FACILITY_NUDGE_STEPS = [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 3], [0, -3]];
+    // 지금 배율이 사용자가 확대할 수 있는 끝인가 (핀치가 끝까지 안 갈 수 있어 2% 여유)
+    function isAtMaxZoom() {
+      return !!(controls && camera && camera.zoom >= controls.maxZoom * 0.98);
+    }
+
+    // 크기·보임 갱신: 지금 층·설정이 맞는 글자를 중요한 순서로 화면에 놓아 보고, 앞의 것과 겹치면 숨긴다.
+    // 단 최대 확대일 때는 하나도 숨기지 않는다: 겹치면 위아래·옆으로 조금 비켜 놓고(Sprite.center로 화면에서만 이동),
+    // 그래도 자리가 없으면 원래 자리에 겹쳐서라도 보인다 (사용자 요청 2026-12-02: 최대로 확대하면 모든 정보가 보이게)
     function updateFacilityLabels(worldPerPx, viewW, viewH) {
       const list = facilityLabelGroup.children;
       if (!list.length) return;
       const placed = [];
       const pad = FACILITY_LABEL_GAP_PX;
+      const showAll = isAtMaxZoom();
       for (const o of list) {
         const m = o.userData.routeMarker;
         const w = m.px * worldPerPx;
         o.scale.set(w, w * m.aspect, 1);
+        o.center.set(0.5, 0.5);
+        o.userData.screenOff = null;
         if (!facilityLabelsOn || o.userData.floor !== activeFloor) { o.visible = false; continue; }
         const v = o.position.clone().project(camera);
         if (v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2) { o.visible = false; continue; }
         const cx = (v.x + 1) / 2 * viewW, cy = (1 - v.y) / 2 * viewH;
         const hw = m.px / 2 + pad, hh = FACILITY_LABEL_PX / 2 + pad;
-        const r = { l: cx - hw, r: cx + hw, t: cy - hh, b: cy + hh };
-        const hit = placed.some(p => r.l < p.r && r.r > p.l && r.t < p.b && r.b > p.t);
-        o.visible = !hit;
-        if (!hit) placed.push(r);
+        const rectAt = (dx, dy) => ({ l: cx + dx - hw, r: cx + dx + hw, t: cy + dy - hh, b: cy + dy + hh });
+        const free = r => !placed.some(p => r.l < p.r && r.r > p.l && r.t < p.b && r.b > p.t);
+        const steps = showAll ? FACILITY_NUDGE_STEPS : FACILITY_NUDGE_STEPS.slice(0, 1);
+        let spot = null;
+        for (const [sx, sy] of steps) {
+          const dx = sx * hw * 2, dy = sy * hh * 2;
+          const r = rectAt(dx, dy);
+          if (free(r)) { spot = { dx, dy, r }; break; }
+        }
+        if (!spot) {
+          if (!showAll) { o.visible = false; continue; }
+          spot = { dx: 0, dy: 0, r: rectAt(0, 0) };   // 자리가 없어도 최대 확대에서는 보인다
+        }
+        o.visible = true;
+        placed.push(spot.r);
+        if (spot.dx || spot.dy) {
+          // center는 글자 그림 안의 기준점: x를 줄이면 글자가 오른쪽으로, y를 키우면 아래로 간다
+          o.center.set(0.5 - spot.dx / m.px, 0.5 + spot.dy / FACILITY_LABEL_PX);
+          o.userData.screenOff = { dx: spot.dx, dy: spot.dy };
+        }
       }
     }
+
+    // 화면 위치(clientX, clientY)에 보이는 시설 이름 글자가 있으면 그 Sprite (여럿이면 글자 가운데가 가장 가까운 것)
+    const FACILITY_TAP_PAD_PX = 6;   // 글자보다 조금 넓게 눌러도 되게
+    function findFacilityLabelAt(clientX, clientY) {
+      if (!facilityLabelsOn || !camera || !renderer || !facilityLabelGroup.children.length) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      camera.updateMatrixWorld();
+      let best = null, bestD = Infinity;
+      for (const o of facilityLabelGroup.children) {
+        if (!o.visible || o.userData.floor !== activeFloor) continue;
+        const v = o.position.clone().project(camera);
+        const off = o.userData.screenOff || { dx: 0, dy: 0 };   // 최대 확대에서 비켜 놓은 글자
+        const cx = rect.left + (v.x + 1) / 2 * rect.width + off.dx, cy = rect.top + (1 - v.y) / 2 * rect.height + off.dy;
+        const hw = o.userData.routeMarker.px / 2 + FACILITY_TAP_PAD_PX, hh = FACILITY_LABEL_PX / 2 + FACILITY_TAP_PAD_PX;
+        if (Math.abs(clientX - cx) > hw || Math.abs(clientY - cy) > hh) continue;
+        const d = Math.hypot(clientX - cx, clientY - cy);
+        if (d < bestD) { bestD = d; best = o; }
+      }
+      return best;
+    }
+    // 시설 글자 → 길안내 지점 { floor, x, y, z, label, ref }
+    function facilityRoutePoint(o) {
+      const f = o.userData.facility;
+      return { floor: f.floor, x: f.routeX, y: f.y - 0.3, z: f.routeZ, label: f.name, ref: null };
+    }
+
+    const facilitySheet = document.getElementById("facility-sheet");
+    let facilitySheetPoint = null;   // 창에 띄운 시설의 길안내 지점
+    function openFacilitySheet(o) {
+      const f = o.userData.facility;
+      if (pinModal.open) closePinModal();
+      closeLoginRequiredSheet();
+      highlightPin(null);
+      facilitySheetPoint = facilityRoutePoint(o);
+      document.getElementById("facility-sheet-type").textContent = `[${f.floor}] ${f.type}`;
+      document.getElementById("facility-sheet-title").textContent = f.name;
+      if (!facilitySheet.open) facilitySheet.show();
+    }
+    function closeFacilitySheet() { if (facilitySheet.open) facilitySheet.close(); }
+    facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && facilitySheet.open) { e.preventDefault(); closeFacilitySheet(); } });
 
     function setFacilityLabelsOn(on) {
       facilityLabelsOn = on;
       try { localStorage.setItem(FACILITY_LABELS_KEY, on ? "on" : "off"); } catch (e) {}
       const sw = document.getElementById("switch-facility-labels");
       if (sw) sw.setAttribute("aria-checked", String(on));
+      if (!on) closeFacilitySheet();
       updateRouteScale();
     }
     function toggleFacilityLabels() {
@@ -6282,8 +6385,12 @@
           }
           if (routePick.picking) {
             // 핀을 정확히 눌렀으면 그 핀, 아니면 누른 곳 가까이(화면 ROUTE_SNAP_PX 안)에 핀·층 연결점이 있으면 그 지점으로 맞춘다
+            // 시설 이름 글자를 눌렀으면 그 시설
+            const facLabel = tappedPin ? null : findFacilityLabelAt(e.clientX, e.clientY);
+            const facPt = facLabel ? facilityRoutePoint(facLabel) : null;
             const snap = tappedPin
               ? { pt: tappedPinMesh.position, label: tappedPin.title, ref: { pinId: tappedPin.id } }   // 핀 메시는 핀 바닥 위치에 놓여 있다 (syncPinsTo3D)
+              : facPt ? { pt: facPt, label: facPt.label, ref: null }
               : findRouteSnapTarget(e.clientX, e.clientY);
             if (snap) handleRouteMapTap(snap.pt, snap.label, snap.ref);
             else if (loadedStationModel) {
@@ -6314,6 +6421,11 @@
             return;
           }
         }
+
+        // 시설 이름 글자 → 출발·도착을 고르는 작은 창 (창이 열려 있을 때 다른 글자를 누르면 그 시설로 바뀜)
+        const facLabel = findFacilityLabelAt(e.clientX, e.clientY);
+        if (facLabel) { openFacilitySheet(facLabel); return; }
+        if (facilitySheet.open) { closeFacilitySheet(); return; }   // 시설 창이 열린 채 빈 곳을 누르면 창만 닫는다
 
         highlightPin(null);   // 빈 곳을 누르면 핀 강조 해제
         if (loadedStationModel) {
@@ -6469,6 +6581,7 @@
     }
 
     function openPinDialog() {
+      closeFacilitySheet();
       if (!pinModal.open) {
         pinModal.classList.remove("settling");
         setPinSheetOffset(0);
@@ -7072,6 +7185,7 @@
     function openLoginRequiredSheet(message, point) {
       document.getElementById("login-required-desc").textContent = message || LOGIN_SHEET_DEFAULT;
       if (pinModal.open) closePinModal();
+      closeFacilitySheet();
       loginSheetPoint = point ? { floor: activeFloor, x: point.x, y: point.y, z: point.z } : null;
       document.getElementById("login-sheet-route-row").hidden = !loginSheetPoint;
       if (loginSheetPoint) {
@@ -7637,6 +7751,7 @@
     const BACK_LAYERS = [
       [() => isSubpageOpen("memo") && !memoEditor.hidden, () => closeMemoEditor()],
       [() => loginSheet.open, () => closeLoginRequiredSheet()],
+      [() => facilitySheet.open, () => closeFacilitySheet()],
       [() => pinModal.open, () => closePinModal()],
       [() => document.getElementById("ai-reply-panel").classList.contains("show"), () => closeAiReply()],
       [() => aiCapsule.classList.contains("expanded"), () => toggleAiCapsule()],
