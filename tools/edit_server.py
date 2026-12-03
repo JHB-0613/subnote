@@ -1,0 +1,184 @@
+"""sub note 위치 편집 서버.
+
+앱 파일을 그대로 보여 주면서(python -m http.server와 같음), 위치 편집 모드(?posedit=1)에서
+끌어 옮긴 시설·층 연결점 위치를 reference/ 아래 JSON 파일에 바로 저장한다.
+
+    python tools/edit_server.py          # 포트 8080
+    python tools/edit_server.py 8090     # 다른 포트 (AI 대화는 8080에서만 됨)
+
+- 같은 Wi-Fi의 휴대폰에서도 열 수 있게 모든 네트워크 주소(0.0.0.0)에서 받는다.
+  실행할 때마다 새 열쇠(key)를 만들어 주소에 붙여 보여 준다. 열쇠가 없거나 다르면 저장을 거절한다.
+- 저장할 수 있는 것: reference/ 아래 .json 파일의 x·z·walkX·walkZ 숫자 값만. 다른 파일·다른 값은 거절.
+- 저장 전 값(from)이 파일의 지금 값과 다르면(다른 기기에서 먼저 고침) 거절한다 → 앱에서 다시 불러와서 고친다.
+- 편집할 때만 켜 두고, 끝나면 Ctrl+C로 끈다 (켜 둔 동안 같은 네트워크에 앱 파일이 열려 있음).
+"""
+
+import http.server
+import json
+import math
+import os
+import secrets
+import socket
+import sys
+from functools import partial
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EDITABLE_DIR = os.path.join(ROOT, "reference")
+EDITABLE_KEYS = {"x", "z", "walkX", "walkZ"}
+MAX_BODY = 1_000_000
+MAX_ABS = 10_000          # 좌표 값 범위 (모델 좌표는 수백 m 안)
+KEY = secrets.token_urlsafe(9)
+
+
+def editable_path(rel):
+    """앱이 보낸 상대 경로 → reference/ 아래 실제 .json 파일 경로. 아니면 None."""
+    if not isinstance(rel, str) or not rel.endswith(".json") or "\\" in rel or rel.startswith("/"):
+        return None
+    full = os.path.realpath(os.path.join(ROOT, rel))
+    base = os.path.realpath(EDITABLE_DIR) + os.sep
+    if not full.startswith(base) or not os.path.isfile(full):
+        return None
+    return full
+
+
+def walk_to(doc, path):
+    """["facilities", 3] 같은 경로를 따라가 고칠 객체(dict)를 돌려준다."""
+    node = doc
+    for step in path:
+        if isinstance(node, dict) and isinstance(step, str) and step in node:
+            node = node[step]
+        elif isinstance(node, list) and isinstance(step, int) and not isinstance(step, bool) and 0 <= step < len(node):
+            node = node[step]
+        else:
+            return None
+    return node if isinstance(node, dict) else None
+
+
+def is_coord(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and abs(v) <= MAX_ABS
+
+
+def same(a, b):
+    return is_coord(a) and is_coord(b) and abs(a - b) < 1e-6
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # 편집 중에는 늘 새 파일을 받게 (저장한 위치가 다시 불러올 때 바로 보이게)
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def send_json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        if self.path not in ("/__edit/status", "/__edit/save"):
+            return self.send_json(404, {"error": "없는 주소"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > MAX_BODY:
+            return self.send_json(400, {"error": "요청 크기가 맞지 않습니다"})
+        try:
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self.send_json(400, {"error": "JSON이 아닙니다"})
+        if not isinstance(req, dict) or not secrets.compare_digest(str(req.get("key") or ""), KEY):
+            return self.send_json(403, {"error": "열쇠(key)가 맞지 않습니다. 편집 서버 창에 나온 주소로 다시 여세요"})
+        if self.path == "/__edit/status":
+            return self.send_json(200, {"ok": True})
+        return self.save(req)
+
+    def save(self, req):
+        full = editable_path(req.get("file"))
+        if not full:
+            return self.send_json(400, {"error": "저장할 수 없는 파일입니다 (reference/ 아래 .json만)"})
+        changes = req.get("changes")
+        if not isinstance(changes, list) or not changes or len(changes) > 2000:
+            return self.send_json(400, {"error": "changes가 비었습니다"})
+
+        with open(full, "r", encoding="utf-8", newline="") as f:
+            text = f.read()
+        doc = json.loads(text)
+        newline = "\r\n" if "\r\n" in text else "\n"
+        trailing = text.endswith("\n")
+
+        # 모두 검사한 뒤 한꺼번에 바꾼다 (하나라도 틀리면 파일은 그대로)
+        plan = []
+        for ch in changes:
+            if not isinstance(ch, dict) or not isinstance(ch.get("path"), list):
+                return self.send_json(400, {"error": "path가 없습니다"})
+            target = walk_to(doc, ch["path"])
+            if target is None:
+                return self.send_json(400, {"error": f"없는 항목: {ch['path']}"})
+            new = ch.get("set")
+            old = ch.get("from") or {}
+            if not isinstance(new, dict) or not new or not set(new) <= EDITABLE_KEYS or not all(is_coord(v) for v in new.values()):
+                return self.send_json(400, {"error": f"x·z·walkX·walkZ 숫자만 바꿀 수 있습니다: {ch['path']}"})
+            for k in ("x", "z"):
+                if k in old and not same(old[k], target.get(k)):
+                    return self.send_json(409, {"error": "다른 곳에서 먼저 바뀌었습니다. 새로 불러온 뒤 다시 옮겨 주세요", "path": ch["path"]})
+            plan.append((target, new))
+        for target, new in plan:
+            target.update({k: round(v, 2) for k, v in new.items()})
+
+        out = json.dumps(doc, ensure_ascii=False, indent=2).replace("\n", newline)
+        if trailing:
+            out += newline
+        tmp = full + ".tmp"
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(out)
+        os.replace(tmp, full)   # 쓰다 끊겨도 원래 파일이 깨지지 않게
+        rel = os.path.relpath(full, ROOT).replace(os.sep, "/")
+        print(f"[저장] {rel}: {len(plan)}곳")
+        return self.send_json(200, {"ok": True, "saved": len(plan), "file": rel})
+
+    def log_message(self, fmt, *args):
+        if self.command == "POST" or (args and str(args[1]).startswith(("4", "5"))):
+            super().log_message(fmt, *args)
+
+
+def lan_addresses():
+    addrs = set()
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))   # 실제로 보내지 않음: 기본 네트워크 주소만 알아낸다
+        addrs.add(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            addrs.add(info[4][0])
+    except OSError:
+        pass
+    return sorted(a for a in addrs if not a.startswith("127."))
+
+
+def main():
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+    handler = partial(Handler, directory=ROOT)
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", port), handler)
+    q = f"?posedit=1&key={KEY}"
+    print("sub note 위치 편집 서버 (끄기: Ctrl+C)")
+    print(f"  이 PC:   http://localhost:{port}/{q}")
+    for a in lan_addresses():
+        print(f"  휴대폰:  http://{a}:{port}/{q}   (같은 Wi-Fi)")
+    print("  저장 파일: reference/ 아래 .json (x·z·walkX·walkZ만)")
+    sys.stdout.flush()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

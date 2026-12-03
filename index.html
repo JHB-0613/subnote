@@ -1314,6 +1314,41 @@
       object-fit: contain;
       display: block;
     }
+    /* 위치 편집 모드 (?posedit=1) 막대: 실내 화면 왼쪽 위 (오른쪽은 2D/3D·층 버튼) */
+    .posedit-bar {
+      position: absolute;
+      top: 100px;
+      left: 14px;
+      right: 122px;   /* 오른쪽 2D/3D·층 버튼(폭 약 113px)을 가리지 않게 */
+      z-index: 70;
+      background: rgba(255, 255, 255, 0.96);
+      border: 2px solid #7c3aed;
+      border-radius: 14px;
+      padding: 8px 10px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+      font-size: 12px;
+      color: #0f172a;
+    }
+    .posedit-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    .posedit-head strong { color: #7c3aed; font-size: 13px; }
+    .posedit-head span { color: #b91c1c; font-size: 11px; font-weight: 700; }
+    .posedit-head span[data-ok="1"] { color: #15803d; }
+    .posedit-sel { margin-top: 4px; font-weight: 700; word-break: keep-all; }
+    .posedit-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+    .posedit-actions button {
+      border: 1px solid var(--border-color);
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .posedit-actions button.primary { background: #7c3aed; border-color: #7c3aed; color: #ffffff; }
+    .posedit-actions button:disabled { opacity: 0.45; cursor: default; }
+    @media (max-width: 500px) {
+      .posedit-bar { top: calc(72px + env(safe-area-inset-top, 0px)); }
+    }
   </style>
 </head>
 <body>
@@ -2487,6 +2522,7 @@
       const pins = STATION_PINS_DB["강남역"] || [];
       // 0.7: 배치도 시설도 핀처럼 항상 보낸다 (자료를 못 불러오면 빈 목록)
       const places = await getStationPlaces("강남역").catch(() => []);
+      await loadFloorConnectors();
       const startRef = routeModeOn && routePick.start && routePick.start.ref ? routePick.start.ref : {};
       return {
         schemaVersion: AI_SCHEMA_VERSION,
@@ -2748,6 +2784,7 @@
           return { floor: pin.floor, x: xz.x, y: g.floorY, z: xz.z, label: pin.title, ref: { pinId: String(pin.id) } };
         }
         if (ep.connectorId) {
+          await loadFloorConnectors();
           const c = FLOOR_CONNECTORS.find(x => x.id === ep.connectorId);
           if (!c) return null;
           const end = c.ends.find(e => e.floor === ep.floor) || c.ends.find(e => e.floor === activeFloor) || c.ends[0];
@@ -3640,7 +3677,7 @@
 
           // 경로를 보고 있었으면 이 층 구간에 카메라를 맞추고 패널(현재 층 단계·다음 층 버튼)을 갱신
           if (routeModeOn && indoorRoute) { fitCameraToRoute(); updateRoutePanel(); }
-          renderConnectorDebug();
+          loadFloorConnectors().then(() => renderConnectorDebug());   // 연결점 자료를 불러온 뒤 (?navedit=1·?posedit=1에서 보라색 글자표)
           renderFacilityLabels();   // 시설 이름 글자 (출구·개찰구·화장실 등, 자료가 있는 층만)
 
           // 층 전환 전에 예약된 핀 포커스 (카메라 초기화 뒤에 적용해야 덮어써지지 않음)
@@ -4120,29 +4157,33 @@
 
     /* --------------------------------------------------------
        층 연결점 (계단·에스컬레이터·엘리베이터). 층을 넘는 경로는 이 점들을 거쳐 간다.
+       - 자료는 reference/gangnam/connectors.json (2026-12-03 코드에서 파일로 옮김: 위치 편집 모드 ?posedit=1에서 끌어 옮겨 저장).
        - ends: 층마다 그 시설에 타고 내리는 바닥 위치 (Three.js 월드 x·z). 엘리베이터는 서는 층마다 하나씩.
        - ⚠️ 지금 값은 임시(temp: true)다: 현재 층 모델에는 계단·에스컬레이터 형상이 없어, '위아래 두 층 모두 걸을 수 있는 같은 자리'를
-         골라 넣었다. 실제 위치는 좌표 찍기 모드(주소에 ?navedit=1)로 지도를 탭해 얻은 좌표로 바꾼다. 새 실내 지도로 바꾸면 다시 찍는다.
-       - 에스컬레이터 방향(올라가기/내려가기 전용)은 아직 구분하지 않는다.
+         골라 넣었다. 새 실내 지도로 바꾸면 다시 찍는다. 에스컬레이터 방향(올라가기/내려가기 전용)은 아직 구분하지 않는다.
+       - FLOOR_CONNECTORS는 배열 하나를 계속 쓰고 내용만 바꾼다 (다른 곳이 같은 배열을 들고 있어도 최신 값). 쓰기 전에 loadFloorConnectors()를 기다린다.
     -------------------------------------------------------- */
-    const FLOOR_CONNECTORS = [
-      { id: "b1b2_esc_w", type: "에스컬레이터", name: "2호선 서쪽 에스컬레이터", temp: true,
-        ends: [{ floor: "B1", x: -11, z: -73 }, { floor: "B2", x: -11, z: -73 }] },
-      { id: "b1b2_stair_e", type: "계단", name: "2호선 동쪽 계단", temp: true,
-        ends: [{ floor: "B1", x: 15, z: -73.5 }, { floor: "B2", x: 15, z: -73.5 }] },
-      { id: "b1b2_esc_s", type: "에스컬레이터", name: "남쪽 연결 에스컬레이터", temp: true,
-        ends: [{ floor: "B1", x: -17.5, z: 60 }, { floor: "B2", x: -17.5, z: 60 }] },
-      { id: "b2b3_esc_n", type: "에스컬레이터", name: "B2–B3 에스컬레이터", temp: true,
-        ends: [{ floor: "B2", x: -18, z: 10 }, { floor: "B3", x: -18, z: 10 }] },
-      { id: "b2b3_stair_s", type: "계단", name: "B2–B3 계단", temp: true,
-        ends: [{ floor: "B2", x: -18, z: 76.5 }, { floor: "B3", x: -18, z: 76.5 }] },
-      { id: "b3b4_esc_n", type: "에스컬레이터", name: "신분당선 승강장 에스컬레이터", temp: true,
-        ends: [{ floor: "B3", x: -16, z: 19.5 }, { floor: "B4", x: -16, z: 19.5 }] },
-      { id: "b3b4_stair_s", type: "계단", name: "신분당선 승강장 계단", temp: true,
-        ends: [{ floor: "B3", x: -16, z: 85.5 }, { floor: "B4", x: -16, z: 85.5 }] },
-      { id: "elev_main", type: "엘리베이터", name: "엘리베이터", temp: true,
-        ends: [{ floor: "B1", x: -16, z: 45 }, { floor: "B2", x: -16, z: 45 }, { floor: "B3", x: -16, z: 45 }, { floor: "B4", x: -16, z: 45 }] },
-    ];
+    const FLOOR_CONNECTORS_URL = "reference/gangnam/connectors.json";
+    const FLOOR_CONNECTORS = [];
+    let floorConnectorsPromise = null;
+    function loadFloorConnectors(force) {
+      if (!floorConnectorsPromise || force) {
+        floorConnectorsPromise = fetch(FLOOR_CONNECTORS_URL, { cache: "no-cache" })
+          .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(data => {
+            const list = (data.connectors || []).filter(c => c && c.id && Array.isArray(c.ends))
+              .map(c => ({ ...c, ends: c.ends.filter(e => e && e.floor && Number.isFinite(e.x) && Number.isFinite(e.z)).map(e => ({ ...e })) }));
+            FLOOR_CONNECTORS.splice(0, FLOOR_CONNECTORS.length, ...list);
+            return FLOOR_CONNECTORS;
+          })
+          .catch(err => {
+            console.warn("층 연결점 자료를 불러오지 못했습니다:", err);
+            floorConnectorsPromise = null;   // 다음에 다시 시도 (그동안은 층 이동 없이 같은 층 경로만)
+            return FLOOR_CONNECTORS;
+          });
+      }
+      return floorConnectorsPromise;
+    }
     // 층 이동 비용(걷는 거리 m로 환산): 타는 데 드는 기본 + 한 층마다. 걷기 거리와 더해 가장 작은 조합을 고른다
     const CONNECTOR_COST = {
       "에스컬레이터": { base: 10, perFloor: 12 },
@@ -4164,6 +4205,7 @@
         if (!r.disconnected) return r;
         // 같은 층이어도 끊긴 구역이면 다른 층을 거쳐 갈 수 있다 → 아래 일반 계산
       }
+      await loadFloorConnectors();
       const floors = [...new Set([start.floor, end.floor, ...FLOOR_CONNECTORS.flatMap(c => c.ends.map(e => e.floor))])];
       const grids = {};
       await Promise.all(floors.map(async f => { grids[f] = await loadNavGrid(f); }));
@@ -5814,7 +5856,7 @@
     const navEditMode = /(?:\?|&)navedit=1(?:&|$)/.test(location.search);
 
     function renderConnectorDebug() {
-      if (!navEditMode || !scene) return;
+      if (!(navEditMode || posEditMode) || !scene) return;
       if (!connectorDebugGroup.parent) scene.add(connectorDebugGroup);
       while (connectorDebugGroup.children.length) {
         const o = connectorDebugGroup.children[0];
@@ -5823,11 +5865,293 @@
       }
       const g = getNavGrid(activeFloor);
       const y = g ? g.floorY : 0;
-      FLOOR_CONNECTORS.forEach(c => c.ends.forEach(e => {
-        connectorDebugGroup.add(createRouteLabel(`${c.type}${c.temp ? "(임시)" : ""} ${c.id}`, "#7c3aed", { x: e.x, y: y + 0.12, z: e.z }, e.floor));
+      FLOOR_CONNECTORS.forEach((c, ci) => c.ends.forEach((e, ei) => {
+        const text = posEditMode ? `${c.name || c.type}${c.temp ? " (임시)" : ""}` : `${c.type}${c.temp ? "(임시)" : ""} ${c.id}`;
+        const sp = createRouteLabel(text, "#7c3aed", { x: e.x, y: y + 0.12, z: e.z }, e.floor);
+        sp.userData.connEnd = { id: c.id, ci, ei, name: c.name || c.type, y };   // 위치 편집 모드에서 끌어 옮길 때
+        connectorDebugGroup.add(sp);
       }));
       syncRouteVisibility();
       updateRouteScale();
+    }
+
+    /* ---------- 위치 편집 모드 (주소에 ?posedit=1&key=…, 2026-12-03 사용자 요청) ----------
+       새 지도로 위치를 다시 계산한 뒤, 맞지 않는 곳만 마우스·터치로 끌어 옮기고 파일에 저장한다.
+       - 끌 수 있는 것: 시설 이름 글자(reference/<역>/<층>_facilities.json) + 보라색 층 연결점(reference/gangnam/connectors.json).
+       - 저장: 편집 서버(python tools/edit_server.py)가 reference/ 아래 JSON의 x·z(·walkX·walkZ)를 고친다. 서버가 보여 준 주소의 key가 있어야 한다.
+         같은 Wi-Fi의 휴대폰도 그 주소로 열면 터치로 옮겨 저장할 수 있다. 일반 서버·GitHub Pages에서는 옮겨 보기만 되고 저장은 안 된다.
+       - 편집 중에는 글자가 겹쳐도 모두 제자리에 보이고(updateFacilityLabels), 지도 탭은 핀 창·등록 창을 열지 않는다.
+       - walkX·walkZ(길안내 지점)는 옮긴 자리가 걸을 수 있는 칸이면 그 자리, 아니면 가장 가까운 걸을 수 있는 칸. */
+    const posEditParams = new URLSearchParams(location.search);
+    const posEditMode = posEditParams.get("posedit") === "1";
+    const posEditKey = posEditParams.get("key") || "";
+    const posEdits = new Map();     // 파일|경로 → { file, path, label, floor, from:{x,z}, set:{x,z,walkX?,walkZ?} }
+    let posEditServerOk = null;     // null 확인 중 / true 저장 가능 / false 저장 불가
+    let posEditServerNote = "편집 서버 확인 중…";
+    let posEditSelected = null;     // 고른 글자·연결점 Sprite
+    let posEditSaving = false;
+    const POS_EDIT_SELECT_TINT = "#fbbf24";
+
+    const posEditKeyOf = (file, path) => file + "|" + JSON.stringify(path);
+    const round2 = v => Math.round(v * 100) / 100;
+
+    // Sprite → 저장할 파일·자료 안 경로·이름
+    function posEditTargetOf(o) {
+      if (!o) return null;
+      if (o.userData.connEnd) {
+        const c = o.userData.connEnd;
+        return { kind: "connector", file: FLOOR_CONNECTORS_URL, path: ["connectors", c.ci, "ends", c.ei], label: c.name, floor: o.userData.floor, groundY: c.y };
+      }
+      const f = o.userData.facility;
+      if (!f || !f.url || !f.src) return null;
+      return { kind: "facility", file: f.url, path: f.src, label: f.name, floor: f.floor, groundY: f.y - 0.3 };
+    }
+
+    // 화면 위치에 있는 끌 수 있는 것 (연결점 글자표가 시설 글자보다 위에 그려지므로 먼저 본다)
+    function findPosEditTargetAt(cx, cy) {
+      if (!camera || !renderer) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      camera.updateMatrixWorld();
+      let best = null, bestD = Infinity;
+      connectorDebugGroup.children.forEach(o => {
+        if (!o.visible || !o.userData.connEnd) return;
+        const v = o.position.clone().project(camera);
+        const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height;
+        const hw = o.userData.routeMarker.px / 2 + 6, h = 34;   // 글자표는 아래 꼭짓점이 그 지점 (createRouteLabel)
+        if (cx < sx - hw || cx > sx + hw || cy < sy - h - 6 || cy > sy + 6) return;
+        const d = Math.hypot(cx - sx, cy - (sy - h / 2));
+        if (d < bestD) { bestD = d; best = o; }
+      });
+      return best || findFacilityLabelAt(cx, cy);
+    }
+
+    function posEditGroundPoint(cx, cy, y) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const rc = new THREE.Raycaster();
+      rc.setFromCamera(new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1), camera);
+      const pt = new THREE.Vector3();
+      return rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), pt) ? pt : null;
+    }
+
+    // 길안내 지점: 옮긴 자리가 걸을 수 있으면 그대로, 아니면 가까운 걸을 수 있는 칸 가운데
+    function posEditWalkPoint(floor, x, z) {
+      const g = getNavGrid(floor);
+      if (!g) return { x, z };
+      const c0 = navCellOf(g, x, z);
+      if (g.walk[c0.j * g.W + c0.i]) return { x, z };
+      const c = nearestWalkableCell(g, c0.i, c0.j);
+      if (!c) return { x, z };
+      const p = navCellCenter(g, c.i, c.j);
+      return { x: round2(p.x), z: round2(p.z) };
+    }
+
+    // 글자·연결점을 끌기: 캡처 단계에서 먼저 받아 OrbitControls(지도 이동)가 시작되지 않게 한다
+    function setupPosEditDrag() {
+      const el = renderer.domElement;
+      el.style.touchAction = "none";
+      let drag = null;
+      el.addEventListener("pointerdown", (e) => {
+        if (drag || (e.pointerType === "mouse" && e.button !== 0)) return;
+        const o = findPosEditTargetAt(e.clientX, e.clientY);
+        const t = posEditTargetOf(o);
+        if (!t) return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        const g0 = posEditGroundPoint(e.clientX, e.clientY, t.groundY);
+        drag = { o, t, id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false,
+                 startX: o.position.x, startZ: o.position.z,
+                 offX: g0 ? o.position.x - g0.x : 0, offZ: g0 ? o.position.z - g0.z : 0 };
+        controls.enabled = false;   // 터치(OrbitControls는 touchstart로 받음)도 이걸로 멈춘다
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
+        selectPosEditTarget(o);
+      }, true);
+      el.addEventListener("pointermove", (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        e.stopImmediatePropagation();
+        if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
+        drag.moved = true;
+        const g = posEditGroundPoint(e.clientX, e.clientY, drag.t.groundY);
+        if (!g) return;
+        drag.o.position.x = g.x + drag.offX;
+        drag.o.position.z = g.z + drag.offZ;
+        updatePosEditBar();
+      }, true);
+      const end = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        e.stopImmediatePropagation();
+        const d = drag;
+        drag = null;
+        controls.enabled = true;
+        if (d.moved) commitPosEdit(d.o, d.t, { x: d.startX, z: d.startZ });
+        updateRouteScale();
+        updatePosEditBar();
+      };
+      el.addEventListener("pointerup", end, true);
+      el.addEventListener("pointercancel", end, true);
+    }
+
+    // 끌기를 마친 자리를 편집 목록에 넣는다 (처음 자리로 되돌리면 목록에서 빠짐)
+    function commitPosEdit(o, t, start) {
+      const x = round2(o.position.x), z = round2(o.position.z);
+      o.position.x = x; o.position.z = z;
+      const k = posEditKeyOf(t.file, t.path);
+      const prev = posEdits.get(k);
+      const from = prev ? prev.from : { x: start.x, z: start.z };   // 파일에 들어 있는 값 (서버가 그새 바뀌었는지 확인)
+      const set = { x, z };
+      if (t.kind === "facility") {
+        const f = o.userData.facility;
+        if (f.hasWalk) {
+          const w = posEditWalkPoint(t.floor, x, z);
+          set.walkX = w.x; set.walkZ = w.z;
+        }
+        f.routeX = f.hasWalk ? set.walkX : x;
+        f.routeZ = f.hasWalk ? set.walkZ : z;
+      } else {
+        const end = FLOOR_CONNECTORS[t.path[1]] && FLOOR_CONNECTORS[t.path[1]].ends[t.path[3]];
+        if (end) { end.x = x; end.z = z; }   // 저장 전에도 경로 계산에 바로 쓰인다
+      }
+      if (Math.abs(x - from.x) < 0.005 && Math.abs(z - from.z) < 0.005) posEdits.delete(k);
+      else posEdits.set(k, { file: t.file, path: t.path, label: t.label, floor: t.floor, from, set });
+      if (routeModeOn && routePick.start && routePick.end) recomputePickedRoute();
+    }
+
+    // 층을 바꿨다 와서 글자를 새로 만들 때, 저장 전에 옮겨 둔 자리를 다시 적용 (renderFacilityLabels)
+    function applyPendingPosEdit(sp) {
+      const f = sp.userData.facility;
+      const ed = f && f.url && f.src ? posEdits.get(posEditKeyOf(f.url, f.src)) : null;
+      if (!ed) return;
+      sp.position.x = ed.set.x; sp.position.z = ed.set.z;
+      f.routeX = f.hasWalk && Number.isFinite(ed.set.walkX) ? ed.set.walkX : ed.set.x;
+      f.routeZ = f.hasWalk && Number.isFinite(ed.set.walkZ) ? ed.set.walkZ : ed.set.z;
+    }
+    // 연결점 자료를 다시 불러온 뒤 아직 저장 안 한 연결점 편집을 다시 적용
+    function reapplyConnectorEdits() {
+      posEdits.forEach(ed => {
+        if (ed.file !== FLOOR_CONNECTORS_URL) return;
+        const end = FLOOR_CONNECTORS[ed.path[1]] && FLOOR_CONNECTORS[ed.path[1]].ends[ed.path[3]];
+        if (end) { end.x = ed.set.x; end.z = ed.set.z; }
+      });
+    }
+
+    function selectPosEditTarget(o) {
+      if (posEditSelected && posEditSelected !== o && posEditSelected.material) posEditSelected.material.color.set("#ffffff");
+      posEditSelected = o || null;
+      if (posEditSelected && posEditSelected.material) posEditSelected.material.color.set(POS_EDIT_SELECT_TINT);
+      updatePosEditBar();
+    }
+
+    // 파일에서 다시 불러와 글자·연결점을 새로 그린다 (저장 후·취소 후). 저장 안 한 편집은 다시 적용된다
+    async function reloadPosEditData() {
+      Object.keys(facilityDataCache).forEach(u => delete facilityDataCache[u]);
+      Object.keys(stationPlacesPromise).forEach(k => delete stationPlacesPromise[k]);   // AI에 보내는 시설 목록도 새 위치로
+      posEditSelected = null;
+      await loadFloorConnectors(true);
+      reapplyConnectorEdits();
+      renderConnectorDebug();
+      await renderFacilityLabels();
+      updatePosEditBar();
+      if (routeModeOn && routePick.start && routePick.end) recomputePickedRoute();
+    }
+
+    async function savePosEdits() {
+      if (!posEdits.size || posEditSaving) return;
+      if (!posEditServerOk) { showToast(posEditServerNote); return; }
+      posEditSaving = true;
+      updatePosEditBar();
+      const byFile = {};
+      posEdits.forEach(ed => { (byFile[ed.file] = byFile[ed.file] || []).push({ path: ed.path, from: ed.from, set: ed.set }); });
+      let saved = 0, failed = null;
+      for (const [file, changes] of Object.entries(byFile)) {
+        try {
+          const r = await fetch("/__edit/save", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ key: posEditKey, file, changes }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) { failed = j.error || `저장하지 못했어요 (${r.status})`; break; }
+          saved += j.saved || 0;
+          [...posEdits.entries()].forEach(([k, ed]) => { if (ed.file === file) posEdits.delete(k); });
+        } catch (err) {
+          failed = "편집 서버에 연결하지 못했어요. 서버 창이 켜져 있는지 확인해 주세요";
+          break;
+        }
+      }
+      posEditSaving = false;
+      if (saved) await reloadPosEditData();
+      else updatePosEditBar();
+      showToast(failed ? `${failed}${saved ? ` (${saved}곳은 저장됨)` : ""}` : `저장했어요 (${saved}곳). 다시 열어도 이 위치로 보여요`);
+    }
+
+    async function discardPosEdits(onlySelected) {
+      if (onlySelected) {
+        const t = posEditTargetOf(posEditSelected);
+        if (!t) return;
+        posEdits.delete(posEditKeyOf(t.file, t.path));
+      } else {
+        if (!posEdits.size) return;
+        posEdits.clear();
+      }
+      await reloadPosEditData();
+      showToast(onlySelected ? "원래 위치로 되돌렸어요" : "저장하지 않은 이동을 모두 취소했어요");
+    }
+
+    function updatePosEditBar() {
+      const bar = document.getElementById("posedit-bar");
+      if (!bar) return;
+      const o = posEditSelected, t = posEditTargetOf(o);
+      const edited = t ? posEdits.has(posEditKeyOf(t.file, t.path)) : false;
+      document.getElementById("posedit-status").textContent = posEditServerNote;
+      document.getElementById("posedit-status").dataset.ok = posEditServerOk ? "1" : "0";
+      document.getElementById("posedit-sel").textContent = t
+        ? `${t.label} · ${t.floor} · x ${o.position.x.toFixed(1)}, z ${o.position.z.toFixed(1)}${edited ? " · 옮김" : ""}`
+        : "글자나 보라색 연결점을 끌어 옮기세요";
+      const save = document.getElementById("posedit-save");
+      save.textContent = posEditSaving ? "저장 중…" : `저장 (${posEdits.size})`;
+      save.disabled = !posEdits.size || posEditSaving || !posEditServerOk;
+      document.getElementById("posedit-discard").disabled = !posEdits.size || posEditSaving;
+      document.getElementById("posedit-revert").hidden = !edited;
+    }
+
+    function initPosEditMode() {
+      if (!posEditMode) return;
+      const bar = document.createElement("div");
+      bar.id = "posedit-bar";
+      bar.className = "posedit-bar";
+      const head = document.createElement("div");
+      head.className = "posedit-head";
+      const title = document.createElement("strong");
+      title.textContent = "위치 편집";
+      const status = document.createElement("span");
+      status.id = "posedit-status";
+      head.append(title, status);
+      const sel = document.createElement("div");
+      sel.id = "posedit-sel";
+      sel.className = "posedit-sel";
+      const actions = document.createElement("div");
+      actions.className = "posedit-actions";
+      const mk = (id, text, fn, cls) => {
+        const b = document.createElement("button");
+        b.id = id; b.type = "button"; b.textContent = text; b.onclick = fn;
+        if (cls) b.className = cls;
+        return b;
+      };
+      actions.append(
+        mk("posedit-revert", "이것 원래대로", () => discardPosEdits(true)),
+        mk("posedit-discard", "모두 취소", () => discardPosEdits(false)),
+        mk("posedit-save", "저장 (0)", savePosEdits, "primary"));
+      bar.append(head, sel, actions);
+      indoorView.appendChild(bar);
+      updatePosEditBar();
+      // 저장 안 한 이동이 있으면 떠나기 전에 묻는다
+      window.addEventListener("beforeunload", (e) => { if (posEdits.size) { e.preventDefault(); e.returnValue = ""; } });
+      // 편집 서버인지·열쇠가 맞는지 확인
+      fetch("/__edit/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: posEditKey }) })
+        .then(async r => {
+          if (r.ok) { posEditServerOk = true; posEditServerNote = "저장하면 파일에 바로 반영"; return; }
+          posEditServerOk = false;
+          posEditServerNote = r.status === 403 ? "열쇠(key)가 맞지 않아 저장 불가 — 서버 창의 주소로 여세요"
+            : "편집 서버가 아니라 저장 불가 — python tools/edit_server.py로 여세요";
+        })
+        .catch(() => { posEditServerOk = false; posEditServerNote = "편집 서버에 연결하지 못해 저장 불가"; })
+        .finally(updatePosEditBar);
     }
 
     /* ---------- 시설 이름 글자 (출구·개찰구·엘리베이터·화장실 등) ----------
@@ -5899,7 +6223,8 @@
 
     function loadFacilityData(url) {
       if (!facilityDataCache[url]) {
-        facilityDataCache[url] = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        facilityDataCache[url] = fetch(url, { cache: "no-cache" }).then(   // 위치 편집으로 파일이 바뀌면 바로 새 값 (HTTP 캐시 재확인)
+          r => { if (!r.ok) throw new Error(r.status); return r.json(); })
           .catch(err => { console.warn("시설 자료를 불러오지 못했습니다:", url, err); delete facilityDataCache[url]; return null; });
       }
       return facilityDataCache[url];
@@ -5909,10 +6234,11 @@
     // id는 자료 순서대로 '층-번호'(예: B1-12). AI 요청(context.places)·경로 지점(ref.placeId)이 이 id로 시설을 가리킨다
     function facilityItemsFromData(data, floor) {
       const fl = floor || data.floor || "";
-      const items = (data.facilities || []).map(f => ({ type: f.type, text: facilityLabelText(f), name: f.name || f.type, x: f.x, z: f.z, walkX: f.walkX, walkZ: f.walkZ }));
-      Object.entries(data.safety || {}).forEach(([type, list]) => list.forEach(s => {
+      // src = 자료 파일 안 위치 (위치 편집 모드가 저장할 때 씀, 예: ["facilities", 3] / ["safety", "소화전", 0])
+      const items = (data.facilities || []).map((f, k) => ({ type: f.type, text: facilityLabelText(f), name: f.name || f.type, x: f.x, z: f.z, walkX: f.walkX, walkZ: f.walkZ, src: ["facilities", k] }));
+      Object.entries(data.safety || {}).forEach(([type, list]) => list.forEach((s, k) => {
         const text = type === "휴대용 비상조명등" ? "비상조명등" : type;
-        items.push({ type, text, name: text, x: s.x, z: s.z });
+        items.push({ type, text, name: text, x: s.x, z: s.z, src: ["safety", type, k] });
       }));
       items.forEach((it, i) => { it.id = `${fl}-${i + 1}`; it.floor = fl; });
       return items.filter(it => Number.isFinite(it.x) && Number.isFinite(it.z));
@@ -5992,7 +6318,8 @@
           // 길안내 지점: 배치도 자리가 벽·가게 안이면 가까운 걸을 수 있는 칸(walkX/walkZ)을 쓴다
           const hasWalk = Number.isFinite(it.walkX) && Number.isFinite(it.walkZ);
           sp.userData.facility = { id: it.id, rank: st.rank, type: it.type, text: it.text, name: it.name, floor, y,
-            routeX: hasWalk ? it.walkX : it.x, routeZ: hasWalk ? it.walkZ : it.z };
+            routeX: hasWalk ? it.walkX : it.x, routeZ: hasWalk ? it.walkZ : it.z, hasWalk, url, src: it.src };
+          if (posEditMode) applyPendingPosEdit(sp);   // 위치 편집: 저장 전에 옮겨 둔 자리 (층을 바꿨다 와도 유지)
           built.push(sp);
         });
       }
@@ -6034,6 +6361,15 @@
       const pad = FACILITY_LABEL_GAP_PX;
       const showAll = isAtMaxZoom();
       for (const o of list) {
+        if (posEditMode) {
+          // 위치 편집: 겹쳐도 모두 제자리에 보인다 (비켜 놓으면 끌 자리와 실제 위치가 달라짐)
+          const mm = o.userData.routeMarker, ww = mm.px * worldPerPx;
+          o.scale.set(ww, ww * mm.aspect, 1);
+          o.center.set(0.5, 0.5);
+          o.userData.screenOff = null;
+          o.visible = o.userData.floor === activeFloor;
+          continue;
+        }
         const m = o.userData.routeMarker;
         const w = m.px * worldPerPx;
         o.scale.set(w, w * m.aspect, 1);
@@ -6070,7 +6406,7 @@
     // 화면 위치(clientX, clientY)에 보이는 시설 이름 글자가 있으면 그 Sprite (여럿이면 글자 가운데가 가장 가까운 것)
     const FACILITY_TAP_PAD_PX = 6;   // 글자보다 조금 넓게 눌러도 되게
     function findFacilityLabelAt(clientX, clientY) {
-      if (!facilityLabelsOn || !camera || !renderer || !facilityLabelGroup.children.length) return null;
+      if ((!facilityLabelsOn && !posEditMode) || !camera || !renderer || !facilityLabelGroup.children.length) return null;
       const rect = renderer.domElement.getBoundingClientRect();
       camera.updateMatrixWorld();
       let best = null, bestD = Infinity;
@@ -6518,6 +6854,7 @@
       const raycaster = new THREE.Raycaster();
       const mouse = new THREE.Vector2();
       let isDown = false, startClientX = 0, startClientY = 0;
+      if (posEditMode) setupPosEditDrag();   // 위치 편집: 글자·연결점을 끌어 옮김 (아래 pointerdown보다 먼저 받음)
 
       renderer.domElement.addEventListener("pointerdown", (e) => {
         isDown = true;
@@ -6536,6 +6873,9 @@
         mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(mouse, camera);
+
+        // 위치 편집 모드(?posedit=1): 경로 찾기가 꺼져 있으면 탭은 시설·연결점 고르기만 (핀 창·등록 창을 열지 않음)
+        if (posEditMode && !routeModeOn) { selectPosEditTarget(null); return; }
 
         // 좌표 찍기 모드(?navedit=1): 경로 찾기가 꺼져 있으면 탭한 곳의 층·좌표를 알려 주고 복사
         if (navEditMode && !routeModeOn && loadedStationModel) {
@@ -7980,6 +8320,8 @@
     ["click", "pointerup", "keyup", "submit"].forEach(type => document.addEventListener(type, scheduleBackGuardSync));
 
     window.addEventListener("DOMContentLoaded", () => {
+      loadFloorConnectors();   // 층 연결점 자료 (경로 찾기·AI 요청 전에 미리)
+      initPosEditMode();       // 주소에 ?posedit=1이면 위치 편집 막대
       initStations().then(() => restoreWalkSession()).catch(err => console.warn("[걸으며 안내] 이어 가기 실패:", err));
       enableFullScreenOnMobile();
     });
