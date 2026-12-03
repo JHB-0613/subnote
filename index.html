@@ -760,7 +760,7 @@
     }
 
     /* 내 핀만 보기 토글 (도구 팝오버) */
-    .tools-popover { width: 210px; }
+    .tools-popover { width: 228px; }
     .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 2px; }
     .toggle-label { display: flex; flex-direction: column; gap: 2px; }
     .toggle-label b { font-size: 12px; color: #1e293b; }
@@ -772,6 +772,23 @@
     .switch span { width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
     .switch[aria-checked="true"] { background: var(--primary-dark, #367b67); justify-content: flex-end; }
     .switch:focus-visible { outline: 2px solid #367b67; outline-offset: 2px; }
+    /* 지도에 보기 3칸 슬라이드 (시설 이름 / 함께 / 핀만). 고른 칸으로 흰 손잡이가 미끄러져 간다 */
+    .layer-mode { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px; }
+    .layer-seg { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); background: #e2e8f0; border-radius: 10px; padding: 3px; }
+    .layer-seg-thumb {
+      position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3);
+      border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.18);
+      transition: transform 0.22s ease;
+    }
+    .layer-seg[data-mode="both"] .layer-seg-thumb { transform: translateX(100%); }
+    .layer-seg[data-mode="pins"] .layer-seg-thumb { transform: translateX(200%); }
+    .layer-seg button {
+      position: relative; border: none; background: none; padding: 6px 0; font-size: 11px; font-weight: 700;
+      color: #64748b; cursor: pointer; border-radius: 8px; white-space: nowrap;
+    }
+    .layer-seg button[aria-checked="true"] { color: var(--primary-dark, #367b67); }
+    .layer-seg button:focus-visible { outline: 2px solid #367b67; outline-offset: -2px; }
+    @media (prefers-reduced-motion: reduce) { .layer-seg-thumb { transition: none; } }
 
     /* 핀 창: 등록자·즐겨찾기 줄, 읽기 전용 */
     .pin-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #64748b; }
@@ -1537,13 +1554,18 @@
             <button type="button" class="switch" id="switch-my-pins" role="switch" aria-checked="false"
                     aria-labelledby="my-pins-label" onclick="toggleMyPinsOnly()"><span></span></button>
           </div>
-          <div class="toggle-row">
+          <!-- 지도에 무엇을 보일지 3칸 슬라이드: 시설 이름만 / 시설 이름 + 핀 / 핀만 (setMapLayerMode) -->
+          <div class="layer-mode">
             <span class="toggle-label">
-              <b id="facility-labels-label">시설 이름 보기</b>
-              <small>출구·개찰구·화장실 등을 글자로 표시</small>
+              <b id="map-layers-label">지도에 보기</b>
+              <small id="map-layers-hint">시설 이름과 핀을 같이 표시</small>
             </span>
-            <button type="button" class="switch" id="switch-facility-labels" role="switch" aria-checked="true"
-                    aria-labelledby="facility-labels-label" onclick="toggleFacilityLabels()"><span></span></button>
+            <div class="layer-seg" id="map-layers-seg" role="radiogroup" aria-labelledby="map-layers-label" data-mode="both">
+              <span class="layer-seg-thumb" aria-hidden="true"></span>
+              <button type="button" role="radio" data-mode="labels" aria-checked="false" tabindex="-1" onclick="setMapLayerMode('labels', true)">시설 이름</button>
+              <button type="button" role="radio" data-mode="both" aria-checked="true" tabindex="0" onclick="setMapLayerMode('both', true)">함께</button>
+              <button type="button" role="radio" data-mode="pins" aria-checked="false" tabindex="-1" onclick="setMapLayerMode('pins', true)">핀만</button>
+            </div>
           </div>
         </div>
       </div>
@@ -1775,7 +1797,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03f</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03g</p>
     </div>
   </div>
 
@@ -6489,7 +6511,19 @@
     const FACILITY_STYLE_DEFAULT = { color: "#334155", rank: 3, minZoom: 1.75 };   // 목록에 없는 종류 = 나머지 정보
     const facilityLabelGroup = new THREE.Group();
     const facilityDataCache = {};   // url → Promise<자료>
-    let facilityLabelsOn = (() => { try { return localStorage.getItem(FACILITY_LABELS_KEY) !== "off"; } catch (e) { return true; } })();
+    // 지도에 보기 (2026-12-03 사용자 요청: 3칸 슬라이드) — "labels" 시설 이름만 / "both" 시설 이름 + 핀 / "pins" 핀만.
+    // 예전 '시설 이름 보기' 스위치를 끈 사람(subnote-facility-labels = off)은 '핀만'으로 시작한다
+    const MAP_LAYERS_KEY = "subnote-map-layers";
+    const MAP_LAYER_MODES = ["labels", "both", "pins"];
+    let mapLayerMode = (() => {
+      try {
+        const v = localStorage.getItem(MAP_LAYERS_KEY);
+        if (MAP_LAYER_MODES.includes(v)) return v;
+        return localStorage.getItem(FACILITY_LABELS_KEY) === "off" ? "pins" : "both";
+      } catch (e) { return "both"; }
+    })();
+    let facilityLabelsOn = mapLayerMode !== "pins";
+    function pinsLayerOn() { return mapLayerMode !== "labels"; }
     let facilityLabelsToken = 0;
 
     // 자료의 이름을 지도에 쓸 짧은 글자로 ("엘리베이터 (북서, …)" → "엘리베이터")
@@ -6789,19 +6823,46 @@
     facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && facilitySheet.open) { e.preventDefault(); closeFacilitySheet(); } });
 
-    function setFacilityLabelsOn(on) {
-      facilityLabelsOn = on;
-      try { localStorage.setItem(FACILITY_LABELS_KEY, on ? "on" : "off"); } catch (e) {}
-      const sw = document.getElementById("switch-facility-labels");
-      if (sw) sw.setAttribute("aria-checked", String(on));
-      if (!on) closeFacilitySheet();
+    const MAP_LAYER_TEXT = {
+      labels: { hint: "출구·개찰구·화장실 등 시설 이름만 표시", toast: "시설 이름만 보여요. 핀은 숨겼어요." },
+      both:   { hint: "시설 이름과 핀을 같이 표시", toast: "시설 이름과 핀을 같이 보여요." },
+      pins:   { hint: "등록된 핀만 표시", toast: "핀만 보여요. 시설 이름은 숨겼어요." },
+    };
+    function renderMapLayerSeg() {
+      const seg = document.getElementById("map-layers-seg");
+      if (!seg) return;
+      seg.dataset.mode = mapLayerMode;
+      seg.querySelectorAll("button[data-mode]").forEach(b => {
+        const on = b.dataset.mode === mapLayerMode;
+        b.setAttribute("aria-checked", String(on));
+        b.tabIndex = on ? 0 : -1;
+      });
+      document.getElementById("map-layers-hint").textContent = MAP_LAYER_TEXT[mapLayerMode].hint;
+    }
+    function setMapLayerMode(mode, announce) {
+      if (!MAP_LAYER_MODES.includes(mode)) return;
+      const changed = mode !== mapLayerMode;
+      mapLayerMode = mode;
+      facilityLabelsOn = mode !== "pins";
+      try { localStorage.setItem(MAP_LAYERS_KEY, mode); } catch (e) {}
+      renderMapLayerSeg();
+      if (!facilityLabelsOn) closeFacilitySheet();
+      // 핀을 숨기면 보던 핀 창도 닫는다 (등록 중인 임시 핀은 항상 보이므로 등록 창은 그대로)
+      if (!pinsLayerOn() && pinModal.open && currentEditingPin && currentEditingPin.id !== DRAFT_PIN_ID) closePinModal();
+      syncPinsTo3D();
       updateRouteScale();
+      if (announce && changed) showToast(MAP_LAYER_TEXT[mode].toast);
     }
-    function toggleFacilityLabels() {
-      setFacilityLabelsOn(!facilityLabelsOn);
-      showToast(facilityLabelsOn ? "출구·개찰구·화장실 같은 시설 이름을 지도에 표시해요." : "시설 이름을 숨겼어요.");
-    }
-    document.getElementById("switch-facility-labels").setAttribute("aria-checked", String(facilityLabelsOn));
+    // 방향키로 칸 옮기기 (radiogroup 기본 동작)
+    document.getElementById("map-layers-seg").addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      const next = MAP_LAYER_MODES[(MAP_LAYER_MODES.indexOf(mapLayerMode) + d + 3) % 3];
+      setMapLayerMode(next, true);
+      document.querySelector(`#map-layers-seg button[data-mode="${next}"]`).focus();
+    });
+    renderMapLayerSeg();
 
     function handleNavEditTap(pt) {
       const text = `{ floor: "${activeFloor}", x: ${pt.x.toFixed(1)}, z: ${pt.z.toFixed(1)} }`;
@@ -6826,6 +6887,7 @@
 
       pins.forEach(pin => {
         if (pin !== draftPin && !pinMatchesFilter(pin)) return;   // 탐색 패널의 상황·시설 필터와 같은 기준 (임시 핀은 항상 보임)
+        if (pin !== draftPin && !pinsLayerOn()) return;           // 지도에 보기 = '시설 이름'이면 핀을 그리지 않는다
 
         let x3d, z3d;
         if (pin.realX3d !== undefined && pin.realZ3d !== undefined) {
@@ -7071,6 +7133,11 @@
     }
 
     function focusOnPin(pin) {
+      // 핀을 숨긴 상태('시설 이름'만)에서 목록·AI 등으로 핀을 찾아가면 핀이 보이게 '함께'로 바꾼다
+      if (!pinsLayerOn() && pin && pin.id !== DRAFT_PIN_ID) {
+        setMapLayerMode("both", false);
+        showToast("핀을 보여 드리려고 '시설 이름과 핀 함께 보기'로 바꿨어요.");
+      }
       let x3d, z3d;
       if (pin.realX3d !== undefined && pin.realZ3d !== undefined) {
         x3d = pin.realX3d;
