@@ -1349,7 +1349,10 @@
     .posedit-head strong { color: #7c3aed; font-size: 13px; }
     .posedit-head span { color: #b91c1c; font-size: 11px; font-weight: 700; }
     .posedit-head span[data-ok="1"] { color: #15803d; }
-    .posedit-head .posedit-zoom { color: #475569; margin-left: auto; }
+    .posedit-zoom { margin-top: 4px; padding: 3px 8px; border-radius: 8px; background: #ede9fe; color: #4c1d95; font-size: 12px; font-weight: 700; }
+    .posedit-zoom b { font-size: 16px; font-variant-numeric: tabular-nums; }
+    .posedit-rule { margin-top: 2px; color: #475569; font-size: 11px; font-weight: 600; }
+    .posedit-rule[data-hidden="1"] { color: #b91c1c; }
     .posedit-sel { margin-top: 4px; font-weight: 700; word-break: keep-all; }
     .posedit-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
     .posedit-actions button {
@@ -6310,8 +6313,7 @@
       const o = posEditSelected, t = posEditTargetOf(o);
       const edited = t ? posEdits.has(posEditKeyOf(t.file, t.path)) : false;
       document.getElementById("posedit-status").textContent = posEditServerNote;
-      const zoomEl = document.getElementById("posedit-zoom");
-      if (zoomEl && camera) zoomEl.textContent = `배율 ${currentIndoorMode} ${camera.zoom.toFixed(2)}`;
+      updatePosEditZoom();
       document.getElementById("posedit-status").dataset.ok = posEditServerOk ? "1" : "0";
       document.getElementById("posedit-sel").textContent = t
         ? `${t.label} · ${t.floor} · x ${o.position.x.toFixed(1)}, z ${o.position.z.toFixed(1)}${edited ? " · 옮김" : ""}`
@@ -6321,6 +6323,28 @@
       save.disabled = !posEdits.size || posEditSaving || !posEditServerOk;
       document.getElementById("posedit-discard").disabled = !posEdits.size || posEditSaving;
       document.getElementById("posedit-revert").hidden = !edited;
+    }
+
+    // 위치 편집 막대의 배율 줄: 지금 배율(camera.zoom, 처음 1) + 확대 한계 + 규칙 때문에 숨는(편집 중엔 흐린) 글자 수,
+    // 고른 글자가 있으면 그 종류의 확대 배율 규칙(FACILITY_STYLE minZoom·maxZoom)과 지금 보이는지 (규칙 숫자 정할 때 참고)
+    let posEditRuleHidden = 0;
+    function updatePosEditZoom() {
+      const zoomEl = document.getElementById("posedit-zoom");
+      if (!zoomEl || !camera) return;
+      zoomEl.textContent = "";
+      const b = document.createElement("b");
+      b.textContent = `${camera.zoom.toFixed(2)}배`;
+      const lim = controls ? ` (${controls.minZoom.toFixed(1)}~${controls.maxZoom.toFixed(1)})` : "";
+      zoomEl.append("🔍 ", b, ` · ${currentIndoorMode}${lim}`,
+        posEditRuleHidden ? ` · 규칙으로 숨는 글자 ${posEditRuleHidden}개(흐리게)` : "");
+      const ruleEl = document.getElementById("posedit-rule");
+      if (!ruleEl) return;
+      const fac = posEditSelected && posEditSelected.userData.facility;
+      ruleEl.hidden = !fac;
+      if (!fac) return;
+      const ok = facilityZoomRuleOk(fac.type);
+      ruleEl.dataset.hidden = ok ? "0" : "1";
+      ruleEl.textContent = `${fac.type} 보임 규칙: ${facilityZoomRuleText(fac.type)} → 지금 ${ok ? "보임" : "숨김"}`;
     }
 
     function initPosEditMode() {
@@ -6334,10 +6358,14 @@
       title.textContent = "위치 편집";
       const status = document.createElement("span");
       status.id = "posedit-status";
-      const zoom = document.createElement("span");
-      zoom.id = "posedit-zoom";
+      const zoom = document.createElement("div");
+      zoom.id = "posedit-zoom";   // 지금 확대 배율 줄 (updatePosEditZoom)
       zoom.className = "posedit-zoom";   // 지금 확대 배율 (FACILITY_STYLE의 minZoom·maxZoom 정할 때 참고)
-      head.append(title, status, zoom);
+      head.append(title, status);
+      const rule = document.createElement("div");
+      rule.id = "posedit-rule";
+      rule.className = "posedit-rule";
+      rule.hidden = true;
       const sel = document.createElement("div");
       sel.id = "posedit-sel";
       sel.className = "posedit-sel";
@@ -6353,7 +6381,7 @@
         mk("posedit-revert", "이것 원래대로", () => discardPosEdits(true)),
         mk("posedit-discard", "모두 취소", () => discardPosEdits(false)),
         mk("posedit-save", "저장 (0)", savePosEdits, "primary"));
-      bar.append(head, sel, actions);
+      bar.append(head, zoom, sel, rule, actions);
       indoorView.appendChild(bar);
       updatePosEditBar();
       // 저장 안 한 이동이 있으면 떠나기 전에 묻는다
@@ -6575,6 +6603,18 @@
       return true;
     }
 
+    // 규칙을 사람이 읽는 글로 ("2D 1.5 이상 · 3D 2.2 이상", 규칙 없으면 "항상 (겹침만 따름)") — 위치 편집 막대에 표시
+    function facilityZoomRuleText(type) {
+      const st = FACILITY_STYLE[type] || {};
+      const pick = (v, mode) => (v === undefined || v === null) ? null : (typeof v === "number" ? v : v[mode]);
+      const parts = ["2D", "3D"].map(mode => {
+        const lo = pick(st.minZoom, mode), hi = pick(st.maxZoom, mode);
+        const l = Number.isFinite(lo), h = Number.isFinite(hi);
+        return `${mode} ${l && h ? `${lo}~${hi}` : l ? `${lo} 이상` : h ? `${hi} 이하` : "항상"}`;
+      });
+      return parts.every(t => t.endsWith("항상")) ? "항상 (겹침만 따름)" : parts.join(" · ");
+    }
+
     // 최대 확대일 때 겹친 글자를 옮겨 볼 자리 (글자 높이·폭 단위, 화면 기준 dx 오른쪽 + / dy 아래 +). 앞에서부터 처음 비는 자리에 놓는다
     const FACILITY_NUDGE_STEPS = [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 3], [0, -3]];
     // 지금 배율이 사용자가 확대할 수 있는 끝인가 (핀치가 끝까지 안 갈 수 있어 2% 여유)
@@ -6586,12 +6626,9 @@
     // 단 최대 확대일 때는 하나도 숨기지 않는다: 겹치면 위아래·옆으로 조금 비켜 놓고(Sprite.center로 화면에서만 이동),
     // 그래도 자리가 없으면 원래 자리에 겹쳐서라도 보인다 (사용자 요청 2026-12-02: 최대로 확대하면 모든 정보가 보이게)
     function updateFacilityLabels(worldPerPx, viewW, viewH) {
-      if (posEditMode) {   // 위치 편집 막대의 '배율' 글자 (확대·축소할 때마다)
-        const zoomEl = document.getElementById("posedit-zoom");
-        if (zoomEl && camera) zoomEl.textContent = `배율 ${currentIndoorMode} ${camera.zoom.toFixed(2)}`;
-      }
+      let ruleHidden = 0;
       const list = facilityLabelGroup.children;
-      if (!list.length) return;
+      if (!list.length) { if (posEditMode) { posEditRuleHidden = 0; updatePosEditZoom(); } return; }
       const placed = [];
       const pad = FACILITY_LABEL_GAP_PX;
       const showAll = isAtMaxZoom();
@@ -6603,8 +6640,13 @@
           o.center.set(0.5, 0.5);
           o.userData.screenOff = null;
           o.visible = o.userData.floor === activeFloor;
+          // 확대 배율 규칙에 걸리는 글자는 숨기지 않고 흐리게 (끌 수 있고, 어느 배율부터 보이는지 바로 보임)
+          const ruleOk = facilityZoomRuleOk(o.userData.facility.type);
+          o.material.opacity = ruleOk ? 1 : 0.3;
+          if (o.visible && !ruleOk) ruleHidden++;
           continue;
         }
+        o.material.opacity = 1;
         const m = o.userData.routeMarker;
         const w = m.px * worldPerPx;
         o.scale.set(w, w * m.aspect, 1);
@@ -6637,6 +6679,7 @@
           o.userData.screenOff = { dx: spot.dx, dy: spot.dy };
         }
       }
+      if (posEditMode) { posEditRuleHidden = ruleHidden; updatePosEditZoom(); }   // 확대·축소할 때마다 배율 줄 갱신
     }
 
     // 화면 위치(clientX, clientY)에 보이는 시설 이름 글자가 있으면 그 Sprite (여럿이면 글자 가운데가 가장 가까운 것)
