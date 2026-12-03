@@ -1,0 +1,36 @@
+sub note 변경 기록 — 2026-12-04
+커밋 1개 (오래된 것부터)
+============================================================
+
+1. [00:20] 날짜별 변경 기록(changelog/)과 덧붙이기 스크립트 추가, 웹 검색 Gemini 전환 안 함 기록
+   커밋 e51daa2 · 500₩
+
+   - changelog/YYYY-MM-DD.txt: 그날 커밋의 시각·제목·설명·바뀐 파일 (2026-10-15 ~ 12-03, 커밋 172개), changelog/목록.txt: 날짜별 제목 요약
+   - tools/make_changelog.py: 커밋한 뒤 실행하면 아직 안 적힌 커밋만 그 날짜 파일·목록 끝에 덧붙임 (적힌 내용·손으로 고친 내용은 그대로, changelog/만 바꾼 커밋은 제외)
+   - README: 파일 구조에 changelog/·make_changelog.py, 남은 일에서 다른 역 웹 검색 속도는 Gemini로 바꾸지 않기로 함
+
+   바뀐 파일 (24개)
+    [수정] README.md
+    [추가] changelog/2026-10-15.txt
+    [추가] changelog/2026-10-25.txt
+    [추가] changelog/2026-10-26.txt
+    [추가] changelog/2026-10-27.txt
+    [추가] changelog/2026-10-28.txt
+    [추가] changelog/2026-11-03.txt
+    [추가] changelog/2026-11-08.txt
+    [추가] changelog/2026-11-14.txt
+    [추가] changelog/2026-11-15.txt
+    [추가] changelog/2026-11-17.txt
+    [추가] changelog/2026-11-18.txt
+    [추가] changelog/2026-11-19.txt
+    [추가] changelog/2026-11-21.txt
+    [추가] changelog/2026-11-22.txt
+    [추가] changelog/2026-11-23.txt
+    [추가] changelog/2026-11-24.txt
+    [추가] changelog/2026-11-25.txt
+    [추가] changelog/2026-11-29.txt
+    [추가] changelog/2026-12-01.txt
+    [추가] changelog/2026-12-02.txt
+    [추가] changelog/2026-12-03.txt
+    [추가] "changelog/\353\252\251\353\241\235.txt"
+    [추가] tools/make_changelog.py
