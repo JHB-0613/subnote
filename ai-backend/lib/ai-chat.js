@@ -20,7 +20,7 @@
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
-const SCHEMA_VERSION = "0.7";
+const SCHEMA_VERSION = "0.8";
 const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
@@ -701,6 +701,11 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "  replyText는 '엘리베이터에서 타르트집까지 경로를 지도에 표시했어요'처럼 출발·도착만 짧게. blocks는 짧은 paragraph 하나(+ 도착 핀이면 pins 카드, 도착 배치도 시설이면 places 카드)만 쓴다.",
     "- from(출발)을 채웠거나 [현재 상태]에 지도에서 찍은 출발 지점이 있으면 '지도에서 탭하세요'라는 말은 쓰지 않는다 (이미 경로가 그려진다). 탭 안내는 from이 null이고 찍은 출발 지점도 없을 때만.",
     "- show_indoor_route를 넣으면 focus_pin·focus_place는 넣지 않는다. intent=pin_locate. route(역 사이 경로)는 null.",
+    "- 경유지(viaIds): 가는 길에 들르는 곳을 말하면('들러서', '들렀다가', '거쳐서', '~에 갔다가 ~로') 들르는 순서대로 그곳의 id를 viaIds에 넣는다 (최대 3곳,",
+    "  배치도 시설 id·핀 id·층 연결점 id 중 맞는 것). 출발·도착은 그대로 from·to에 넣는다. 경유지가 없으면 viaIds는 null.",
+    "  예) '8번 출구 쪽 엘리베이터에서 타르트집을 들러서 10번 출구로 나가고 싶어' → fromPlaceId=거리 칸에 8번 출구가 있는 엘리베이터의 id,",
+    "  viaIds=[타르트집 핀의 id], toPlaceId=10번 출구의 id. replyText는 '엘리베이터에서 타르트집을 들러 10번 출구까지 경로를 표시했어요'처럼 짧게.",
+    "  경유지를 찾을 수 없으면 경유지 없이 경로를 넣고 replyText에 그곳은 아직 앱에 등록되지 않았다고 말한다.",
     "",
     "[B. 다른 역 질문 / 일반 질문]",
     "- 강남역 분류 체계·데이터·핀은 절대 쓰지 않는다. actions는 빈 배열이다.",
@@ -734,7 +739,8 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "",
     "[출력 규칙]",
     "- actions 항목: focus_pin은 pinId만, focus_place는 placeId만, show_category는 group(분류 체계의 group 값)과 category(시설 이름, 그룹 전체면 null)만,",
-    "  show_indoor_route는 fromPlaceId·fromPinId·fromConnectorId·fromFloor·toPlaceId·toPinId·toConnectorId 중 해당하는 것만 채우고 나머지는 null (출발·도착 각각 하나만).",
+    "  show_indoor_route는 fromPlaceId·fromPinId·fromConnectorId·fromFloor·toPlaceId·toPinId·toConnectorId 중 해당하는 것만 채우고 나머지는 null (출발·도착 각각 하나만),",
+    "  경유지는 viaIds(id 배열, 없으면 null). 다른 동작에서는 viaIds를 null로 둔다.",
     "- connectorId는 반드시 [강남역 층 연결점]의 id를 그대로 쓴다. placeId는 반드시 [강남역 배치도 시설]의 id를 그대로 쓴다.",
     "- pinId는 반드시 [강남역 시설 데이터]의 id를 그대로 쓴다. 없는 id를 만들지 않는다.",
     "- 경로 질문이 아니면 route는 null, 지도 이동이 필요 없으면 actions는 빈 배열로 둔다.",
@@ -824,13 +830,15 @@ const OPENAI_REPLY_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["type", "pinId", "placeId", "group", "category", "fromPinId", "fromConnectorId", "fromFloor", "fromPlaceId", "toPinId", "toConnectorId", "toPlaceId"],
+        required: ["type", "pinId", "placeId", "group", "category", "fromPinId", "fromConnectorId", "fromFloor", "fromPlaceId", "toPinId", "toConnectorId", "toPlaceId", "viaIds"],
         properties: {
           type: { type: "string", enum: ACTION_TYPES },
           pinId: nullableStr, placeId: nullableStr, group: nullableStr, category: nullableStr,
           // 0.6 show_indoor_route (평평하게 받아 toChatResponse가 from/to로 묶는다). 0.7: fromPlaceId·toPlaceId
           fromPinId: nullableStr, fromConnectorId: nullableStr, fromFloor: nullableStr, fromPlaceId: nullableStr,
           toPinId: nullableStr, toConnectorId: nullableStr, toPlaceId: nullableStr,
+          // 0.8 경유지: 들르는 순서대로 배치도 시설·핀·연결점 id (toChatResponse가 via 지점으로 바꾼다)
+          viaIds: { type: ["array", "null"], items: { type: "string" } },
         },
       },
     },
@@ -896,6 +904,7 @@ const GEMINI_REPLY_SCHEMA = {
           pinId: gStr, placeId: gStr, group: gStr, category: gStr,
           fromPinId: gStr, fromConnectorId: gStr, fromFloor: gStr, fromPlaceId: gStr,
           toPinId: gStr, toConnectorId: gStr, toPlaceId: gStr,
+          viaIds: { type: "ARRAY", items: { type: "STRING" }, nullable: true },
         },
       },
     },
@@ -905,10 +914,13 @@ const GEMINI_REPLY_SCHEMA = {
 // AI 출력 → 규격(ChatResponse)으로 변환. 없는 pinId는 지우고, floor는 우리 데이터에서 채운다.
 // 강남역이 아닌 질문이면 핀(actions, step.pinId)을 모두 버린다.
 // 시설 이름(괄호 앞 부분, 예: '페스타스퀘어', '10번 출구')이나 종류가 질문에 나왔는가
+// 띄어쓰기는 무시한다 ('10번출구' = '10번 출구', '타르트 집' = '타르트집')
+const noSpace = s => String(s || "").replace(/\s+/g, "");
 function placeNamedIn(message, place) {
   if (!place || !message) return false;
-  const short = place.name.replace(/\s*\(.*\)\s*$/, "").trim();
-  return (short.length >= 2 && message.includes(short)) || (place.type.length >= 2 && message.includes(place.type));
+  const short = noSpace(place.name.replace(/\s*\(.*\)\s*$/, ""));
+  const msg = noSpace(message);
+  return (short.length >= 2 && msg.includes(short)) || (place.type.length >= 2 && msg.includes(noSpace(place.type)));
 }
 
 // 이름이 위치 설명으로 자주 쓰여(예: '8번 출구 쪽 ATM') 이름만 나왔다고 그곳을 목적지로 보지 않는 종류 — 종류 이름이 함께 나올 때만
@@ -943,7 +955,7 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
   if (rawActions.length) console.log("AI raw actions", JSON.stringify(rawActions.map(a => Object.fromEntries(Object.entries(a || {}).filter(([, v]) => v !== null)))).slice(0, 600));
   const fpl = rawActions.find(a => a && a.type === "focus_place" && placeById.has(String(a.placeId)));
   // 질문에 핀 이름이 그대로 나왔으면(시설 이름은 안 나옴) 그 핀을 안내한다 (아래 경로와 같은 이유)
-  const namedPin = pins.filter(p => typeof p.title === "string" && p.title.trim().length >= 2 && message.includes(p.title.trim()))
+  const namedPin = pins.filter(p => typeof p.title === "string" && noSpace(p.title).length >= 2 && noSpace(message).includes(noSpace(p.title)))
     .sort((a, b) => b.title.length - a.title.length)[0] || null;
   let swappedToPin = false;
   if (fpl && namedPin && !placeNamedIn(message, placeById.get(String(fpl.placeId)))) {
@@ -989,10 +1001,23 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     let to = ra ? endpoint(ra.toPinId, ra.toConnectorId, null, ra.toPlaceId) : null;
     // 질문에 핀 이름(예: '타르트집')이 그대로 나왔는데 AI가 이름이 안 나온 배치도 시설(예: 상가 '페스타스퀘어')로 보냈으면 그 핀으로 바로잡는다
     // ('배치도 시설 우선' 규칙이 지나쳐 핀 대신 상가를 고른 사례, 2026-12-03)
-    if (to && to.placeId && namedPin && !placeNamedIn(message, placeById.get(to.placeId))) { to = { pinId: String(namedPin.id) }; swappedToPin = true; }
+    // 0.8 경유지: 어느 종류의 id든 실제 있는 것만, 출발·도착과 같은 곳·중복은 빼고 최대 3곳
+    const key = ep => ep ? (ep.placeId ? "p:" + ep.placeId : ep.pinId ? "n:" + ep.pinId : "c:" + ep.connectorId + "@" + (ep.floor || "")) : "";
+    const from = ra ? endpoint(ra.fromPinId, ra.fromConnectorId, ra.fromFloor, ra.fromPlaceId) : null;
+    const via = [];
+    for (const id of (ra && Array.isArray(ra.viaIds) ? ra.viaIds : [])) {
+      const ep = typeof id === "string" || typeof id === "number" ? endpoint(String(id), String(id), null, String(id)) : null;
+      if (ep && ![...via, from, to].some(o => o && key(o) === key(ep))) via.push(ep);
+      if (via.length >= 3) break;
+    }
+    const viaHasNamedPin = namedPin && via.some(v => v.pinId === String(namedPin.id));
+    // 경유지가 그 핀이면 바꾸지 않는다 ('타르트집을 들러서 10번 출구로')
+    if (to && to.placeId && namedPin && !viaHasNamedPin && !placeNamedIn(message, placeById.get(to.placeId))) { to = { pinId: String(namedPin.id) }; swappedToPin = true; }
     if (to) {
       actions = actions.filter(a => a.type !== "focus_pin" && a.type !== "focus_place");
-      actions.push({ type: "show_indoor_route", from: endpoint(ra.fromPinId, ra.fromConnectorId, ra.fromFloor, ra.fromPlaceId), to });
+      const act = { type: "show_indoor_route", from, to };
+      if (via.length) act.via = via;
+      actions.push(act);
     }
     // 질문에 배치도 시설 이름·종류(예: '소화전', 'ATM', '10번 출구')가 나왔는데 AI가 이동·경로를 하나도 안 넣었으면 그 시설을 보여 준다
     // (AI가 '표시했어요'라고만 하고 동작을 빠뜨리는 일이 반복됨, 2026-12-03 실제 시험)

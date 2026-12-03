@@ -786,6 +786,7 @@
     }
     .pin-route-label + .pin-route-btn, .pin-route-label ~ .pin-route-btn { flex: 0 0 auto; }
     .pin-route-btn.end { border-color: #e11d48; background: #fff1f2; color: #9f1239; }
+    .pin-route-btn.via { border-color: #0d9488; background: #f0fdfa; color: #115e59; }
     .pin-meta-row[hidden] { display: none; }
     .fav-btn {
       border: 1px solid #f2d58a; background: #fffaf0; color: #a16207; font-size: 11px; font-weight: 700;
@@ -910,8 +911,16 @@
     }
     .route-panel > * { flex-shrink: 0; }
     .route-panel[hidden] { display: none; }
-    .route-panel-head { display: flex; justify-content: space-between; align-items: center; }
-    .route-panel-head b { font-size: 14px; color: #1e293b; }
+    .route-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; touch-action: none; cursor: grab; }
+    .route-panel-head b { font-size: 14px; color: #1e293b; flex-shrink: 0; }
+    /* 접고 펼치기: 손잡이·머리 줄을 끌어 내리면 접힘(머리 줄 + 요약 한 줄만), 끌어 올리거나 손잡이를 누르면 펼침 */
+    .route-panel-grip { align-self: center; width: 44px; height: 14px; margin: -8px 0 -4px; cursor: grab; touch-action: none; position: relative; }
+    .route-panel-grip::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px; background: #cbd5e1; }
+    .route-panel-mini { display: none; flex: 1; min-width: 0; font-size: 12px; font-weight: 800; color: #1e40af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .route-panel.collapsed { padding-top: 10px; padding-bottom: 10px; }
+    .route-panel.collapsed > :not(.route-panel-grip):not(.route-panel-head) { display: none !important; }
+    .route-panel.collapsed .route-panel-mini { display: block; }
+    .route-panel.dragging { transition: none; }
     .route-panel-close { border: none; background: #f1f5f9; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; color: #64748b; font-size: 13px; }
     .route-points { position: relative; display: flex; flex-direction: column; gap: 6px; padding-right: 40px; }
     .route-point {
@@ -926,6 +935,13 @@
     .route-dot { flex-shrink: 0; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.12); }
     .route-dot.start { background: #2563eb; }
     .route-dot.end { background: #e11d48; }
+    .route-dot.via { background: #0d9488; }
+    /* 경유지 줄 (출발·도착 사이, updateRoutePanel이 만든다) */
+    .route-via-list { display: flex; flex-direction: column; gap: 6px; }
+    .route-via-list:empty { display: none; }
+    .route-via { display: flex; align-items: center; gap: 10px; border: 1.5px solid #99f6e4; background: #f0fdfa; border-radius: 12px; padding: 6px 6px 6px 10px; }
+    .route-via .route-point-text { flex: 1; }
+    .route-via-remove { flex-shrink: 0; border: none; background: #ccfbf1; color: #115e59; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 12px; }
     .route-swap {
       position: absolute; right: 0; top: 50%; transform: translateY(-50%);
       width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border-color); background: #fff;
@@ -1333,6 +1349,7 @@
     .posedit-head strong { color: #7c3aed; font-size: 13px; }
     .posedit-head span { color: #b91c1c; font-size: 11px; font-weight: 700; }
     .posedit-head span[data-ok="1"] { color: #15803d; }
+    .posedit-head .posedit-zoom { color: #475569; margin-left: auto; }
     .posedit-sel { margin-top: 4px; font-weight: 700; word-break: keep-all; }
     .posedit-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
     .posedit-actions button {
@@ -1529,8 +1546,11 @@
 
       <!-- 경로 찾기 패널: 지도에서 출발·도착을 탭해 고른다 (AI 없이) -->
       <section class="route-panel" id="route-panel" hidden aria-label="경로 찾기">
-        <div class="route-panel-head">
+        <!-- 손잡이·머리 줄을 아래로 끌거나 손잡이를 누르면 한 줄로 접힌다 (setupRoutePanelDrag) -->
+        <div class="route-panel-grip" id="route-panel-grip" role="button" tabindex="0" aria-label="경로 패널 접기·펼치기" aria-expanded="true"></div>
+        <div class="route-panel-head" id="route-panel-head">
           <b>경로 찾기</b>
+          <span class="route-panel-mini" id="route-panel-mini"></span>
           <button type="button" class="route-panel-close" onclick="closeRouteMode()" aria-label="경로 찾기 닫기">✕</button>
         </div>
         <p class="route-ai-note" id="route-ai-note" hidden></p>
@@ -1539,6 +1559,7 @@
             <span class="route-dot start" aria-hidden="true"></span>
             <span class="route-point-text"><small>출발</small><b id="route-start-label"></b></span>
           </button>
+          <div class="route-via-list" id="route-via-list" aria-label="경유지"></div>
           <button type="button" class="route-point" id="route-point-end" onclick="setRoutePicking('end')" aria-pressed="false">
             <span class="route-dot end" aria-hidden="true"></span>
             <span class="route-point-text"><small>도착</small><b id="route-end-label"></b></span>
@@ -1610,6 +1631,7 @@
         <div class="pin-route-row" role="group" aria-label="길안내">
           <button type="button" class="pin-route-btn start" onclick="setRouteFromSheet('start')"><span class="route-dot start" aria-hidden="true"></span>출발</button>
           <button type="button" class="pin-route-btn end" onclick="setRouteFromSheet('end')"><span class="route-dot end" aria-hidden="true"></span>도착</button>
+          <button type="button" class="pin-route-btn via" onclick="setRouteFromSheet('via')"><span class="route-dot via" aria-hidden="true"></span>경유</button>
         </div>
         <!-- 등록한 사람 + 즐겨찾기 (기존 핀을 볼 때만) -->
         <div class="pin-meta-row" id="pin-meta-row" hidden>
@@ -1644,6 +1666,7 @@
           <span class="pin-route-label">📍 [<span id="login-sheet-floor"></span>] 고른 곳</span>
           <button type="button" class="pin-route-btn start" onclick="setRouteFromSheet('start')"><span class="route-dot start" aria-hidden="true"></span>출발</button>
           <button type="button" class="pin-route-btn end" onclick="setRouteFromSheet('end')"><span class="route-dot end" aria-hidden="true"></span>도착</button>
+          <button type="button" class="pin-route-btn via" onclick="setRouteFromSheet('via')"><span class="route-dot via" aria-hidden="true"></span>경유</button>
         </div>
         <h2 id="login-required-title" style="font-size:15px; font-weight:800;">🔒 로그인 후 이용할 수 있어요</h2>
         <p id="login-required-desc" style="font-size:12px; color:#64748b; line-height:1.5;">핀을 등록하려면 로그인이 필요합니다. 로그인하면 내가 만든 핀을 저장하고 언제든 수정할 수 있어요.</p>
@@ -1666,6 +1689,7 @@
           <span class="pin-route-label">📍 이 시설을</span>
           <button type="button" class="pin-route-btn start" onclick="setRouteFromSheet('start')"><span class="route-dot start" aria-hidden="true"></span>출발</button>
           <button type="button" class="pin-route-btn end" onclick="setRouteFromSheet('end')"><span class="route-dot end" aria-hidden="true"></span>도착</button>
+          <button type="button" class="pin-route-btn via" onclick="setRouteFromSheet('via')"><span class="route-dot via" aria-hidden="true"></span>경유</button>
         </div>
         <p class="facility-sheet-note">배치도에서 읽은 위치라 실제와 몇 m 다를 수 있어요.</p>
       </dialog>
@@ -1746,7 +1770,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03a</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03b</p>
     </div>
   </div>
 
@@ -1765,7 +1789,7 @@
     // - 둘 중 하나라도 비워두면 '체험 모드': 이 브라우저(localStorage)에만 저장하는 가짜 서버로 동작한다 (UI 개발·시연용).
     const SUPABASE_URL = "https://ieoewgtbspxwtvzrvbad.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_UfH3YIaSa7FbjzUWBoxlow_uc0xLesw";   // Publishable key (공개용)
-    const AI_SCHEMA_VERSION = "0.7";
+    const AI_SCHEMA_VERSION = "0.8";
 
     /* ========================================================
        1. 토스트 알림 헬퍼
@@ -2470,6 +2494,7 @@
       const isExpanded = aiCapsule.classList.contains("expanded");
       if (isExpanded) {
         aiCapsule.classList.remove("expanded");
+        aiQueryInput.blur();   // 질문을 보내거나 접으면 휴대폰 키보드도 내린다 (켜진 채면 지도·경로 패널을 가림)
       } else {
         aiCapsule.classList.add("expanded");
         aiQueryInput.focus();
@@ -2801,10 +2826,13 @@
         }
         return null;
       };
-      let to = null, from = null;
+      let to = null, from = null, via = [];
       try {
         to = await resolveEndpoint(action.to);
         from = await resolveEndpoint(action.from);
+        // 0.8: 경유지 (예: '엘리베이터에서 타르트집 들렀다 10번 출구') — 못 찾은 것은 빼고 순서대로
+        const vias = Array.isArray(action.via) ? action.via.slice(0, ROUTE_VIA_MAX) : [];
+        for (const ep of vias) { const p = await resolveEndpoint(ep); if (p) via.push(p); }
       } catch (err) {
         console.warn("[AI 경로] 지점 확인 실패:", err);
       }
@@ -2815,6 +2843,7 @@
       closeAiReply();
       routeAiNote = typeof replyText === "string" ? replyText : "";
       routePick.end = to;
+      routePick.via = via;
       if (from) routePick.start = from;
       if (routePick.start) {
         routePick.picking = null;
@@ -3074,6 +3103,19 @@
         .filter(h => h.idx >= 0 || (h.p.type.length >= 2 && h.byType >= 0))
         .sort((a, b) => (b.exact - a.exact) || ((a.idx >= 0 ? a.idx : a.byType) - (b.idx >= 0 ? b.idx : b.byType)));
       const pinTitleHit = ((req.context && req.context.pins) || []).some(p => p.title && p.title.length >= 2 && msg.includes(p.title));
+      // 1-4) 경유지 (0.8): '들러/거쳐/경유' + 시설 둘(앞 = 출발, 뒤 = 도착) + 핀 이름 → 핀을 경유지로
+      if (/(들러|들렀|들르|거쳐|경유)/.test(msg) && pinTitleHit) {
+        const viaPin = ((req.context && req.context.pins) || []).find(p => p.title && p.title.length >= 2 && msg.includes(p.title));
+        const ordered = placeHits.filter(h => h.idx >= 0).sort((a, b) => a.idx - b.idx);
+        const fromP = ordered.length >= 2 ? ordered[0].p : null, toP = ordered.length ? ordered[ordered.length - 1].p : null;
+        if (toP && viaPin) {
+          return {
+            ...base, intent: "pin_locate", aboutStation: "강남역",
+            reply: { text: `[목업] ${fromP ? fromP.name + "에서 " : ""}${viaPin.title}을(를) 들러 ${toP.name}까지 가는 경로예요.` },
+            actions: [{ type: "show_indoor_route", from: fromP ? { placeId: fromP.id } : null, via: [{ pinId: viaPin.id }], to: { placeId: toP.id } }]
+          };
+        }
+      }
       if (placeHits.length && !pinTitleHit) {   // 핀 이름이 나오면 아래 핀 처리 (예: '엘리베이터 앞인데 타르트집')
         const exact = placeHits.filter(h => h.exact);
         const pool = exact.length ? exact : placeHits;
@@ -4444,6 +4486,12 @@
     }
 
     const ROUTE_TRANSFER_COLOR = "#ea580c";
+    // 경유지 글자표: '경유 1 · 타르트집' (이름이 길면 줄임)
+    function routeViaLabelText(v) {
+      const name = String(v.label || "").replace(/\s*\(.*\)\s*$/, "").trim();
+      const short = name.length > 12 ? name.slice(0, 11) + "…" : name;
+      return short ? `경유 ${v.index} · ${short}` : `경유 ${v.index}`;
+    }
     const connectorArrow = (fromFloor, toFloor) => FLOOR_ORDER.indexOf(toFloor) > FLOOR_ORDER.indexOf(fromFloor) ? "↓" : "↑";
 
     // 경로 장면을 다시 그린다. 층별 구간마다 경로선 + 출발·도착·층 이동 표시. 2D·3D가 같은 객체를 함께 쓴다.
@@ -4471,6 +4519,7 @@
           if (k === 0) routeGroup.add(createRouteMarker("start", first, seg.floor));
           else if (seg.entry) routeGroup.add(createRouteLabel(`${seg.entry.connector.type} ${connectorArrow(seg.entry.fromFloor, seg.floor)} ${seg.entry.fromFloor}에서`, ROUTE_TRANSFER_COLOR, first, seg.floor));
           if (k === segs.length - 1) routeGroup.add(createRouteMarker("end", last, seg.floor));
+          else if (seg.viaEnd) routeGroup.add(createRouteLabel(routeViaLabelText(seg.viaEnd), ROUTE_VIA_COLOR, last, seg.floor));   // 경유지 (다음 구간 시작과 같은 자리라 한 번만)
           else if (seg.exit) routeGroup.add(createRouteLabel(`${seg.exit.connector.type} ${connectorArrow(seg.floor, seg.exit.toFloor)} ${seg.exit.toFloor}로`, ROUTE_TRANSFER_COLOR, last, seg.floor));
         });
       } else {
@@ -4479,6 +4528,7 @@
           const pk = routePick[kind];
           if (pk) routeGroup.add(createRouteMarker(kind, { x: pk.x, y: pk.y + 0.12, z: pk.z }, pk.floor));
         }
+        routePick.via.forEach((pk, k) => routeGroup.add(createRouteLabel(routeViaLabelText({ index: k + 1, label: pk.label }), ROUTE_VIA_COLOR, { x: pk.x, y: pk.y + 0.12, z: pk.z }, pk.floor)));
       }
       renderWalkProgress();   // 걸으며 안내 중이면 지나온 부분·현재 위치 점
       syncRouteVisibility();
@@ -4546,6 +4596,7 @@
       routeBusy = false;
       routeCalcToken++;
       routePick.start = routePick.end = null;
+      routePick.via = [];
       clearRouteObjects();
     }
 
@@ -4565,13 +4616,80 @@
     const ROUTE_WALK_SPEED = 1.2;   // 걷는 속도 (m/s), 소요 시간 안내용
     const ROUTE_TRANSFER_SEC = 40;  // 층 이동 1번에 걸리는 시간(초, 어림), 소요 시간 안내용
     const ROUTE_FIT_MIN_ZOOM = 0.2; // 경로 맞춤 때 최소 배율 (OrbitControls minZoom 0.3보다 조금 더)
-    const routePick = { start: null, end: null, picking: null };   // 지점 = { floor, x, y, z, label }
+    // 지점 = { floor, x, y, z, label, ref }. via = 경유지 목록(순서대로 들른다, 최대 ROUTE_VIA_MAX곳) — 2026-12-03 사용자 요청
+    const routePick = { start: null, end: null, via: [], picking: null };
+    const ROUTE_VIA_MAX = 3;
+    const ROUTE_VIA_COLOR = "#0d9488";
     let routeModeOn = false;
     let routeError = null;          // 마지막 계산 실패 안내
     let routeBusy = false;          // 계산 중
     let routeCalcToken = 0;         // 계산이 겹치면 마지막 것만 반영
     let routeAiNote = "";           // AI가 그려 준 경로면 그 답변 한 줄 (지점을 직접 다시 고르면 지운다)
     const routePanel = document.getElementById("route-panel");
+
+    /* 경로 패널 접기 (2026-12-03 사용자 요청: 길안내 중 패널이 지도를 가린다 → 핀 창처럼 아래로 내리기).
+       손잡이(#route-panel-grip)·머리 줄을 아래로 끌면 접힘(머리 줄 + 요약 한 줄 #route-panel-mini), 위로 끌거나 손잡이를 누르면 펼침.
+       접고 펼친 뒤에는 보이는 지도 영역이 바뀌므로 경로에 화면을 다시 맞춘다 (fitCameraToRoute는 패널 위쪽 끝을 기준으로 함). */
+    let routePanelCollapsed = false;
+    const ROUTE_PANEL_DRAG_PX = 28;   // 이만큼 넘게 끌어야 접고 펼친다
+    function setRoutePanelCollapsed(on, refit = true) {
+      on = !!on;
+      if (routePanelCollapsed === on) return;
+      routePanelCollapsed = on;
+      routePanel.classList.toggle("collapsed", on);
+      document.getElementById("route-panel-grip").setAttribute("aria-expanded", on ? "false" : "true");
+      updateRoutePanelMini();
+      if (refit && indoorRoute) requestAnimationFrame(() => fitCameraToRoute());
+    }
+    // 접혔을 때 보이는 한 줄: 걸으며 안내 상태 > 요약(거리·시간) > 지금 할 일
+    function updateRoutePanelMini() {
+      const el = document.getElementById("route-panel-mini");
+      if (!el) return;
+      const walkStatus = document.getElementById("route-walk-status");
+      const summary = document.getElementById("route-summary");
+      let text = "";
+      if (walkNav.started && walkStatus && walkStatus.textContent) text = walkStatus.textContent;
+      else if (summary && summary.textContent) text = summary.textContent;
+      else if (routePick.picking) text = routePick.picking === "start" ? "지도에서 출발지를 탭하세요" : "지도에서 도착지를 탭하세요";
+      el.textContent = text;
+    }
+    (function setupRoutePanelDrag() {
+      const grip = document.getElementById("route-panel-grip");
+      const head = document.getElementById("route-panel-head");
+      let drag = null;
+      const down = (e) => {
+        if (e.target.closest("button")) return;   // 닫기(✕) 버튼은 그대로
+        drag = { id: e.pointerId, y0: e.clientY, dy: 0, onGrip: e.currentTarget === grip };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        routePanel.classList.add("dragging");
+      };
+      const move = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        drag.dy = e.clientY - drag.y0;
+        // 끄는 동안 손가락을 따라 살짝 움직인다 (접힌 상태는 위로만, 펼친 상태는 아래로만)
+        const dy = routePanelCollapsed ? Math.min(0, drag.dy) : Math.max(0, drag.dy);
+        routePanel.style.transform = `translateY(${Math.round(dy * 0.5)}px)`;
+      };
+      const up = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const { dy, onGrip } = drag;
+        drag = null;
+        routePanel.classList.remove("dragging");
+        routePanel.style.transform = "";
+        if (dy > ROUTE_PANEL_DRAG_PX) setRoutePanelCollapsed(true);
+        else if (dy < -ROUTE_PANEL_DRAG_PX) setRoutePanelCollapsed(false);
+        else if (Math.abs(dy) < 6 && (onGrip || routePanelCollapsed)) setRoutePanelCollapsed(!routePanelCollapsed);   // 누르기: 손잡이는 접기·펼치기, 접힌 머리 줄은 펼치기
+      };
+      [grip, head].forEach(el => {
+        el.addEventListener("pointerdown", down);
+        el.addEventListener("pointermove", move);
+        el.addEventListener("pointerup", up);
+        el.addEventListener("pointercancel", up);
+      });
+      grip.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setRoutePanelCollapsed(!routePanelCollapsed); }
+      });
+    })();
 
     function toggleRouteMode(force) {
       const on = force !== undefined ? force : !routeModeOn;
@@ -4586,6 +4704,7 @@
       if (!routePick.start) routePick.picking = "start";
       else if (!routePick.end) routePick.picking = "end";
       routePanel.hidden = false;
+      setRoutePanelCollapsed(false, false);   // 새로 열면 펼친 상태로
       document.getElementById("btn-tool-route").classList.add("active");
       updateRoutePanel();
     }
@@ -4605,6 +4724,7 @@
 
     function swapRoutePoints() {
       [routePick.start, routePick.end] = [routePick.end, routePick.start];
+      routePick.via.reverse();   // 거꾸로 가면 경유 순서도 거꾸로
       recomputePickedRoute();
     }
 
@@ -4650,6 +4770,40 @@
       return best;
     }
 
+    function removeRouteVia(k) {
+      routePick.via.splice(k, 1);
+      routeAiNote = "";
+      recomputePickedRoute();
+    }
+
+    // 출발 → 경유지들 → 도착을 다리(leg)마다 planIndoorRoute로 계산해 이어 붙인다.
+    // 다리 경계 구간에 viaEnd(그 다리의 마지막 구간: 경유지 도착) / viaStart(다음 다리 첫 구간: 경유지 출발) = { index, label }을 단다.
+    async function planRouteWithVia(start, via, end) {
+      const pts = [start, ...via, end];
+      const segments = [];
+      let length = 0, transfers = 0;
+      for (let k = 0; k + 1 < pts.length; k++) {
+        let r = await planIndoorRoute(pts[k], pts[k + 1]);
+        // 경유지가 앞 지점과 같은 자리면(예: 10번 출구 옆 화장실) 오류가 아니라 0m 구간
+        if (r.error && /같아요/.test(r.error) && pts.length > 2) {
+          const a = pts[k];
+          r = { segments: [{ floor: a.floor, points: [{ x: a.x, y: a.y, z: a.z }], length: 0 }], length: 0, transfers: 0 };
+        }
+        if (r.error) {
+          if (pts.length === 2) return r;
+          const a = k === 0 ? "출발" : `경유 ${k}`, b = k + 1 === pts.length - 1 ? "도착" : `경유 ${k + 1}`;
+          return { error: `${a} → ${b}: ${r.error}` };
+        }
+        const segs = r.segments.map(sg => ({ ...sg }));
+        if (k > 0) segs[0].viaStart = { index: k, label: pts[k].label };
+        if (k + 1 < pts.length - 1) segs[segs.length - 1].viaEnd = { index: k + 1, label: pts[k + 1].label };
+        segments.push(...segs);
+        length += r.length;
+        transfers += r.transfers || 0;
+      }
+      return { segments, length, transfers };
+    }
+
     async function recomputePickedRoute() {
       const token = ++routeCalcToken;
       resetWalkNav();   // 경로가 바뀌면 걸으며 안내도 처음부터
@@ -4661,7 +4815,7 @@
         renderIndoorRoute();
         updateRoutePanel();
         let r;
-        try { r = await planIndoorRoute(start, end); }
+        try { r = await planRouteWithVia(start, routePick.via, end); }
         catch (err) { console.warn("[경로] 계산 실패:", err); r = { error: "지도를 불러오지 못해 경로를 계산하지 못했어요." }; }
         if (token !== routeCalcToken) return;   // 그사이 다른 지점을 골랐다
         routeBusy = false;
@@ -4689,8 +4843,15 @@
       // 걸으며 안내 중이고 지금 층 구간을 걷고 있었으면 현재 위치도 다음 층 구간 처음으로
       const ws = walkNav.started && walkSeg();
       if (ws && ws.floor === activeFloor && ws.exit) advanceWalkToNextSegment();
-      const seg = routeSegmentOn(activeFloor);
+      const seg = routeExitSegmentOn(activeFloor);
       if (seg && seg.exit) goToRouteFloor(seg.exit.toFloor);
+    }
+    // 이 층에서 다른 층으로 옮겨 가는 구간 (걷는 중이면 지금 걷는 구간 우선)
+    function routeExitSegmentOn(floor) {
+      if (!indoorRoute) return null;
+      const ws = walkNav.started && walkSeg();
+      if (ws && ws.floor === floor) return ws.exit ? ws : null;
+      return indoorRoute.segments.find(sg => sg.floor === floor && sg.exit) || null;
     }
 
     // 경로(지금 보는 층 구간) 전체가 '패널 위로 보이는 지도 영역'에 들어오게 카메라 중심·배율을 맞춘다 (2D·3D 모두, 0.7초 동안 부드럽게).
@@ -4702,7 +4863,8 @@
       if (!rect.height) return;
       cancelFocusZoom();
       const start = { target: controls.target.clone(), pos: camera.position.clone(), zoom: camera.zoom };
-      const pts = seg.points.map(p => new THREE.Vector3(p.x, p.y, p.z));
+      // 경유지가 있으면 한 층에 구간이 여럿일 수 있다 → 그 층 구간을 모두 화면에
+      const pts = indoorRoute.segments.filter(sg => sg.floor === activeFloor).flatMap(sg => sg.points).map(p => new THREE.Vector3(p.x, p.y, p.z));
       const center = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
 
       // 1) 보는 방향은 그대로 두고 경로 가운데를 바라보게
@@ -4776,6 +4938,30 @@
       note.hidden = !routeAiNote;
       setRow("start", routeAiNote && !routePick.start ? "지금 계신 곳을 지도에서 탭하세요" : "지도에서 출발지를 탭하세요 (층을 바꿔도 돼요)");
       setRow("end", "지도에서 도착지를 탭하세요 (층을 바꿔도 돼요)");
+      // 경유지 줄 (핀·시설 창의 '경유' 또는 AI 길안내로 생긴다). ✕로 빼면 다시 계산
+      const viaList = document.getElementById("route-via-list");
+      viaList.replaceChildren(...routePick.via.map((pk, k) => {
+        const row = document.createElement("div");
+        row.className = "route-via";
+        const dot = document.createElement("span");
+        dot.className = "route-dot via";
+        dot.setAttribute("aria-hidden", "true");
+        const text = document.createElement("span");
+        text.className = "route-point-text";
+        const sm = document.createElement("small");
+        sm.textContent = `경유 ${k + 1}`;
+        const b = document.createElement("b");
+        b.textContent = `${pk.label} · ${pk.floor}`;
+        text.append(sm, b);
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "route-via-remove";
+        rm.textContent = "✕";
+        rm.setAttribute("aria-label", `경유 ${k + 1} 빼기`);
+        rm.onclick = () => removeRouteVia(k);
+        row.append(dot, text, rm);
+        return row;
+      }));
 
       const summary = document.getElementById("route-summary");
       summary.classList.toggle("error", !!routeError);
@@ -4785,7 +4971,8 @@
         const m = Math.round(indoorRoute.length);
         const t = indoorRoute.transfers || 0;
         const min = Math.max(1, Math.round((indoorRoute.length / ROUTE_WALK_SPEED + t * ROUTE_TRANSFER_SEC) / 60));
-        summary.textContent = `약 ${m}m · 약 ${min}분` + (t ? ` · 층 이동 ${t}번` : "");
+        const v = routePick.via.length;
+        summary.textContent = `약 ${m}m · 약 ${min}분` + (v ? ` · 경유 ${v}곳` : "") + (t ? ` · 층 이동 ${t}번` : "");
       } else summary.textContent = "";
       summary.hidden = !summary.textContent;
 
@@ -4800,13 +4987,16 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "route-step" + (seg.floor === activeFloor ? " current" : "");
-          const from = k === 0 ? "출발" : `${seg.entry ? seg.entry.connector.type : "연결 통로"}`;
-          const to = k === indoorRoute.segments.length - 1 ? "도착" : `${seg.exit ? seg.exit.connector.type : "연결 통로"}`;
+          const from = k === 0 ? "출발" : seg.viaStart ? routeViaLabelText(seg.viaStart) : `${seg.entry ? seg.entry.connector.type : "연결 통로"}`;
+          const to = k === indoorRoute.segments.length - 1 ? "도착" : seg.viaEnd ? routeViaLabelText(seg.viaEnd) : `${seg.exit ? seg.exit.connector.type : "연결 통로"}`;
           const fl = document.createElement("b");
           fl.textContent = seg.floor;
           const tx = document.createElement("span");
           // 출발·도착이 연결점 바로 앞이라 이 층에서 걷지 않으면(1m 미만) '바로 이용'으로
-          tx.textContent = seg.length < 1 ? (k === 0 ? `출발 · 바로 ${to} 이용` : `${from}에서 내리면 바로 도착`) : `${from} → ${to} · ${Math.round(seg.length)}m`;
+          tx.textContent = seg.length < 1
+            ? (seg.viaStart || seg.viaEnd ? `${from} · 바로 옆이 ${to}`   // 경유지가 앞·뒤 지점과 같은 자리
+              : k === 0 ? `출발 · 바로 ${to} 이용` : `${from}에서 내리면 바로 도착`)
+            : `${from} → ${to} · ${Math.round(seg.length)}m`;
           btn.append(fl, tx);
           btn.onclick = () => goToRouteFloor(seg.floor);
           li.appendChild(btn);
@@ -4814,10 +5004,11 @@
         });
       }
       const nextBtn = document.getElementById("route-next-floor");
-      const cur = routeSegmentOn(activeFloor);
+      const cur = routeExitSegmentOn(activeFloor);
       nextBtn.hidden = !(multi && cur && cur.exit);
       if (!nextBtn.hidden) nextBtn.textContent = `${cur.exit.connector.type} 타고 ${cur.exit.toFloor}로 이동 ▶`;
       updateWalkPanel();
+      updateRoutePanelMini();
     }
 
     /* ---------- 걸으며 안내 (보행 추측 항법 1단계) ----------
@@ -4970,6 +5161,15 @@
 
     function updateWalkEndState(seg, L) {
       const atEnd = walkNav.segDist >= L - 0.01;
+      if (atEnd && seg.viaEnd && walkNav.segIndex < indoorRoute.segments.length - 1) {
+        // 경유지에 닿았다: 같은 자리에서 다음 구간이 시작되므로 바로 이어 간다 (층을 옮기지 않음)
+        walkNav.segIndex++;
+        walkNav.segDist = 0;
+        walkNav.atConnector = false;
+        walkNav.arrived = false;
+        showToast(`${routeViaLabelText(seg.viaEnd)}에 도착했어요`);
+        return;
+      }
       walkNav.atConnector = atEnd && !!seg.exit && walkNav.segIndex < indoorRoute.segments.length - 1;
       const arrivedNow = atEnd && walkNav.segIndex === indoorRoute.segments.length - 1;
       if (arrivedNow && !walkNav.arrived) {
@@ -5359,7 +5559,7 @@
         const pick = pt => ({ floor: pt.floor, x: pt.x, y: pt.y, z: pt.z, label: pt.label, ref: pt.ref || null });
         sessionStorage.setItem(WALK_SESSION_KEY, JSON.stringify({
           v: 1, savedAt: Date.now(), hiddenAt: walkNav.hiddenAt || null, pace: walkNav.pace || null,
-          start: pick(routePick.start), end: pick(routePick.end),
+          start: pick(routePick.start), end: pick(routePick.end), via: routePick.via.map(pick),
           walk: { on: walkNav.on, steps: walkNav.steps, movingSteps: walkNav.movingSteps, segIndex: walkNav.segIndex, segDist: walkNav.segDist, atConnector: walkNav.atConnector, arrived: walkNav.arrived },
         }));
       } catch (err) {}
@@ -5434,6 +5634,7 @@
       openRouteMode();
       routePick.start = saved.start;
       routePick.end = saved.end;
+      routePick.via = Array.isArray(saved.via) ? saved.via.slice(0, ROUTE_VIA_MAX) : [];
       routePick.picking = null;
       await recomputePickedRoute();   // (안에서 걸음 상태를 비우므로 아래에서 다시 넣는다)
       if (!indoorRoute) { showToast("이전 길안내를 이어 가지 못했어요. 경로를 다시 골라 주세요"); return; }
@@ -5807,6 +6008,7 @@
       }
       status.hidden = !status.textContent;
       note.hidden = !note.textContent;
+      updateRoutePanelMini();   // 접힌 패널의 한 줄도 걸음·남은 거리로
     }
 
     /* ---------- 핀 창에서 출발·도착 고르기 ----------
@@ -5842,6 +6044,15 @@
       closeFacilitySheet();
       const wasOpen = routeModeOn;
       if (!wasOpen) openRouteMode();
+      if (kind === "via") {
+        if (routePick.via.length >= ROUTE_VIA_MAX) { showToast(`경유지는 ${ROUTE_VIA_MAX}곳까지 넣을 수 있어요`); return; }
+        routePick.via.push(pt);
+        routePick.picking = null;
+        routeAiNote = "";
+        if (!routePick.start || !routePick.end) showToast(`경유지로 넣었어요. 출발·도착도 핀이나 지도를 눌러 골라 주세요`);
+        recomputePickedRoute();
+        return;
+      }
       routePick[kind] = pt;
       routePick.picking = null;   // 다음 지점도 핀·지도를 눌러 창에서 고르게 (패널 줄을 누르면 지도 탭으로 바로 지정)
       routeAiNote = "";
@@ -6099,6 +6310,8 @@
       const o = posEditSelected, t = posEditTargetOf(o);
       const edited = t ? posEdits.has(posEditKeyOf(t.file, t.path)) : false;
       document.getElementById("posedit-status").textContent = posEditServerNote;
+      const zoomEl = document.getElementById("posedit-zoom");
+      if (zoomEl && camera) zoomEl.textContent = `배율 ${currentIndoorMode} ${camera.zoom.toFixed(2)}`;
       document.getElementById("posedit-status").dataset.ok = posEditServerOk ? "1" : "0";
       document.getElementById("posedit-sel").textContent = t
         ? `${t.label} · ${t.floor} · x ${o.position.x.toFixed(1)}, z ${o.position.z.toFixed(1)}${edited ? " · 옮김" : ""}`
@@ -6121,7 +6334,10 @@
       title.textContent = "위치 편집";
       const status = document.createElement("span");
       status.id = "posedit-status";
-      head.append(title, status);
+      const zoom = document.createElement("span");
+      zoom.id = "posedit-zoom";
+      zoom.className = "posedit-zoom";   // 지금 확대 배율 (FACILITY_STYLE의 minZoom·maxZoom 정할 때 참고)
+      head.append(title, status, zoom);
       const sel = document.createElement("div");
       sel.id = "posedit-sel";
       sel.className = "posedit-sel";
@@ -6163,6 +6379,10 @@
     const FACILITY_LABEL_GAP_PX = 3;       // 글자끼리 이만큼은 띄운다 (겹치면 덜 중요한 쪽을 숨김)
     const FACILITY_LABELS_KEY = "subnote-facility-labels";
     // 종류별 색·중요도(작을수록 먼저 보임)
+    // 확대 배율 규칙 (2026-12-03 사용자 요청): minZoom = 이 배율보다 덜 확대하면 숨김, maxZoom = 이 배율보다 더 확대하면 숨김.
+    //   숫자 하나면 2D·3D 같은 값, { "2D": 1.5, "3D": 2.5 }처럼 따로 줄 수 있다. 없으면 규칙 없음(겹침 규칙만).
+    //   배율: 처음 화면 = 1, 축소 끝 0.3, 확대 끝 2D 2.5 · 3D 4 (3D는 같은 배율이라도 더 넓게 보인다).
+    //   지금 배율은 위치 편집 모드(?posedit=1) 막대에 나온다. 이 규칙은 겹침 규칙보다 먼저이고, 최대 확대('모두 보임')에서도 지킨다.
     const FACILITY_STYLE = {
       "출구":         { color: "#15803d", rank: 0 },
       "개찰구":       { color: "#1d4ed8", rank: 0 },
@@ -6176,9 +6396,9 @@
       "경비데스크":   { color: "#334155", rank: 3 },
       "ATM":          { color: "#334155", rank: 3 },
       "비상구":       { color: "#16a34a", rank: 3 },
-      "소화전":       { color: "#dc2626", rank: 4 },
-      "휴대용 비상조명등": { color: "#dc2626", rank: 4 },
-      "인명구조기구함": { color: "#dc2626", rank: 4 },
+      "소화전":       { color: "#dc2626", rank: 4, minZoom: { "2D": 1.5, "3D": 2.2 } },
+      "휴대용 비상조명등": { color: "#dc2626", rank: 4, minZoom: { "2D": 1.5, "3D": 2.2 } },
+      "인명구조기구함": { color: "#dc2626", rank: 4, minZoom: { "2D": 1.5, "3D": 2.2 } },
     };
     const facilityLabelGroup = new THREE.Group();
     const facilityDataCache = {};   // url → Promise<자료>
@@ -6344,6 +6564,17 @@
       }
     }
 
+    // 종류별 확대 배율 규칙(FACILITY_STYLE의 minZoom·maxZoom)에 맞는가
+    function facilityZoomRuleOk(type) {
+      const st = FACILITY_STYLE[type];
+      if (!st || !camera) return true;
+      const pick = v => (v === undefined || v === null) ? null : (typeof v === "number" ? v : v[currentIndoorMode]);
+      const lo = pick(st.minZoom), hi = pick(st.maxZoom);
+      if (Number.isFinite(lo) && camera.zoom < lo - 1e-6) return false;
+      if (Number.isFinite(hi) && camera.zoom > hi + 1e-6) return false;
+      return true;
+    }
+
     // 최대 확대일 때 겹친 글자를 옮겨 볼 자리 (글자 높이·폭 단위, 화면 기준 dx 오른쪽 + / dy 아래 +). 앞에서부터 처음 비는 자리에 놓는다
     const FACILITY_NUDGE_STEPS = [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 3], [0, -3]];
     // 지금 배율이 사용자가 확대할 수 있는 끝인가 (핀치가 끝까지 안 갈 수 있어 2% 여유)
@@ -6355,6 +6586,10 @@
     // 단 최대 확대일 때는 하나도 숨기지 않는다: 겹치면 위아래·옆으로 조금 비켜 놓고(Sprite.center로 화면에서만 이동),
     // 그래도 자리가 없으면 원래 자리에 겹쳐서라도 보인다 (사용자 요청 2026-12-02: 최대로 확대하면 모든 정보가 보이게)
     function updateFacilityLabels(worldPerPx, viewW, viewH) {
+      if (posEditMode) {   // 위치 편집 막대의 '배율' 글자 (확대·축소할 때마다)
+        const zoomEl = document.getElementById("posedit-zoom");
+        if (zoomEl && camera) zoomEl.textContent = `배율 ${currentIndoorMode} ${camera.zoom.toFixed(2)}`;
+      }
       const list = facilityLabelGroup.children;
       if (!list.length) return;
       const placed = [];
@@ -6376,6 +6611,7 @@
         o.center.set(0.5, 0.5);
         o.userData.screenOff = null;
         if (!facilityLabelsOn || o.userData.floor !== activeFloor) { o.visible = false; continue; }
+        if (!facilityZoomRuleOk(o.userData.facility.type)) { o.visible = false; continue; }   // 확대 배율 규칙
         const v = o.position.clone().project(camera);
         if (v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2) { o.visible = false; continue; }
         const cx = (v.x + 1) / 2 * viewW, cy = (1 - v.y) / 2 * viewH;
@@ -8299,9 +8535,23 @@
       if (backDepth > target) goBackSilently(backDepth - target);
     }
 
+    // 글자 입력 칸에 커서가 있으면(= 휴대폰 키보드가 떠 있을 수 있음) 뒤로가기는 키보드만 내린다.
+    // 2026-12-03 사용자 시험: AI에 질문한 뒤 키보드를 내리려고 뒤로가기 → 맨 위 창(경로 찾기)이 닫혀 길안내가 끝나 버렸다.
+    // 빠진 history 항목은 다음 탭 때 syncBackGuard가 다시 채운다 (popstate 안에서는 pushState하지 않는다)
+    function blurTypingField() {
+      const el = document.activeElement;
+      if (!el || el === document.body) return false;
+      const typing = el.isContentEditable || el.tagName === "TEXTAREA" ||
+        (el.tagName === "INPUT" && !["button", "checkbox", "radio", "range", "file", "submit", "reset", "color"].includes(el.type));
+      if (!typing) return false;
+      el.blur();
+      return true;
+    }
+
     window.addEventListener("popstate", (e) => {
       if (ignoreBackPops > 0) { ignoreBackPops--; return; }
       backDepth = (e.state && e.state.subnoteDepth) || 0;
+      if (blurTypingField()) return;   // 키보드만 내리고 창·패널은 그대로
       const top = BACK_LAYERS.find(([isOpen]) => isOpen());
       if (top) {
         top[1]();
