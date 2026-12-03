@@ -199,3 +199,31 @@ $$;
 
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- 8) 닉네임(이름) 중복 금지 (대소문자·앞뒤 공백 무시). 기존 프로젝트는 005_unique_nickname.sql ------------
+-- 1) 저장하는 이름의 앞뒤 공백을 없앤다 (규칙과 화면 표시를 맞추려고). 이미 있는 값도 정리
+update public.profiles set nickname = btrim(nickname) where nickname <> btrim(nickname);
+
+-- 2) 고유 규칙: 서버가 마지막으로 막는다 (동시에 가입해도 하나만 성공)
+create unique index if not exists profiles_nickname_unique
+  on public.profiles (lower(btrim(nickname)));
+
+-- 3) 이 이름을 쓸 수 있는지 미리 확인 (가입 전·이름 수정 전에 앱이 부른다).
+--    로그인한 사람은 자기 이름은 '사용 가능'으로 본다. 프로필(닉네임)은 원래 누구나 읽을 수 있어 새로 드러나는 정보는 없다
+create or replace function public.nickname_available(name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select char_length(btrim(coalesce(name, ''))) between 1 and 20
+     and not exists (
+       select 1 from public.profiles p
+       where lower(btrim(p.nickname)) = lower(btrim(name))
+         and p.id is distinct from auth.uid()
+     );
+$$;
+
+revoke all on function public.nickname_available(text) from public;
+grant execute on function public.nickname_available(text) to anon, authenticated;
