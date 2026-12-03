@@ -6411,23 +6411,27 @@
     //   숫자 하나면 2D·3D 같은 값, { "2D": 1.5, "3D": 2.5 }처럼 따로 줄 수 있다. 없으면 규칙 없음(겹침 규칙만).
     //   배율: 처음 화면 = 1, 축소 끝 0.3, 확대 끝 2D 2.5 · 3D 4 (3D는 같은 배율이라도 더 넓게 보인다).
     //   지금 배율은 위치 편집 모드(?posedit=1) 막대에 나온다. 이 규칙은 겹침 규칙보다 먼저이고, 최대 확대('모두 보임')에서도 지킨다.
+    // 확대 배율 규칙 (2026-12-03 사용자 지정, 2D·3D 같은 값. 처음 화면 = 1배, 최대 축소 0.3배):
+    //   최대 축소부터 출구 → 0.5배 엘리베이터·에스컬레이터 → 1배 개찰구·화장실·상가·구역 이름(연결통로) → 1.75배 나머지 모두
+    //   규칙 안에서도 화면에서 겹치면 rank 순으로 숨고, 최대 확대에서는 규칙에 맞는 것이 모두 보인다
     const FACILITY_STYLE = {
       "출구":         { color: "#15803d", rank: 0 },
-      "개찰구":       { color: "#1d4ed8", rank: 0 },
-      "엘리베이터":   { color: "#7c3aed", rank: 1 },
-      "에스컬레이터": { color: "#c2410c", rank: 1 },
-      "계단":         { color: "#c2410c", rank: 1 },
-      "화장실":       { color: "#0369a1", rank: 1 },
-      "연결통로":     { color: "#475569", rank: 2 },
-      "상가":         { color: "#a16207", rank: 2 },
-      "장애인편의시설": { color: "#1d4ed8", rank: 3 },
-      "경비데스크":   { color: "#334155", rank: 3 },
-      "ATM":          { color: "#334155", rank: 3 },
-      "비상구":       { color: "#16a34a", rank: 3 },
-      "소화전":       { color: "#dc2626", rank: 4, minZoom: { "2D": 1.5, "3D": 2.2 } },
-      "휴대용 비상조명등": { color: "#dc2626", rank: 4, minZoom: { "2D": 1.5, "3D": 2.2 } },
-      "인명구조기구함": { color: "#dc2626", rank: 4, minZoom: { "2D": 1.5, "3D": 2.2 } },
+      "엘리베이터":   { color: "#7c3aed", rank: 1, minZoom: 0.5 },
+      "에스컬레이터": { color: "#c2410c", rank: 1, minZoom: 0.5 },
+      "개찰구":       { color: "#1d4ed8", rank: 2, minZoom: 1 },
+      "화장실":       { color: "#0369a1", rank: 2, minZoom: 1 },
+      "상가":         { color: "#a16207", rank: 2, minZoom: 1 },
+      "연결통로":     { color: "#475569", rank: 2, minZoom: 1 },
+      "계단":         { color: "#c2410c", rank: 3, minZoom: 1.75 },
+      "장애인편의시설": { color: "#1d4ed8", rank: 3, minZoom: 1.75 },
+      "경비데스크":   { color: "#334155", rank: 3, minZoom: 1.75 },
+      "ATM":          { color: "#334155", rank: 3, minZoom: 1.75 },
+      "비상구":       { color: "#16a34a", rank: 3, minZoom: 1.75 },
+      "소화전":       { color: "#dc2626", rank: 4, minZoom: 1.75 },
+      "휴대용 비상조명등": { color: "#dc2626", rank: 4, minZoom: 1.75 },
+      "인명구조기구함": { color: "#dc2626", rank: 4, minZoom: 1.75 },
     };
+    const FACILITY_STYLE_DEFAULT = { color: "#334155", rank: 3, minZoom: 1.75 };   // 목록에 없는 종류 = 나머지 정보
     const facilityLabelGroup = new THREE.Group();
     const facilityDataCache = {};   // url → Promise<자료>
     let facilityLabelsOn = (() => { try { return localStorage.getItem(FACILITY_LABELS_KEY) !== "off"; } catch (e) { return true; } })();
@@ -6555,7 +6559,7 @@
         const g = await loadNavGrid(floor).catch(() => null);
         const y = (g ? g.floorY : 0) + 0.3;
         facilityItemsFromData(data, floor).forEach(it => {
-          const st = FACILITY_STYLE[it.type] || { color: "#334155", rank: 3 };
+          const st = FACILITY_STYLE[it.type] || FACILITY_STYLE_DEFAULT;
           const tex = getFacilityLabelTexture(it.text, st.color);
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
           sp.center.set(0.5, 0.5);
@@ -6594,8 +6598,8 @@
 
     // 종류별 확대 배율 규칙(FACILITY_STYLE의 minZoom·maxZoom)에 맞는가
     function facilityZoomRuleOk(type) {
-      const st = FACILITY_STYLE[type];
-      if (!st || !camera) return true;
+      const st = FACILITY_STYLE[type] || FACILITY_STYLE_DEFAULT;
+      if (!camera) return true;
       const pick = v => (v === undefined || v === null) ? null : (typeof v === "number" ? v : v[currentIndoorMode]);
       const lo = pick(st.minZoom), hi = pick(st.maxZoom);
       if (Number.isFinite(lo) && camera.zoom < lo - 1e-6) return false;
@@ -6605,14 +6609,15 @@
 
     // 규칙을 사람이 읽는 글로 ("2D 1.5 이상 · 3D 2.2 이상", 규칙 없으면 "항상 (겹침만 따름)") — 위치 편집 막대에 표시
     function facilityZoomRuleText(type) {
-      const st = FACILITY_STYLE[type] || {};
+      const st = FACILITY_STYLE[type] || FACILITY_STYLE_DEFAULT;
       const pick = (v, mode) => (v === undefined || v === null) ? null : (typeof v === "number" ? v : v[mode]);
       const parts = ["2D", "3D"].map(mode => {
         const lo = pick(st.minZoom, mode), hi = pick(st.maxZoom, mode);
         const l = Number.isFinite(lo), h = Number.isFinite(hi);
-        return `${mode} ${l && h ? `${lo}~${hi}` : l ? `${lo} 이상` : h ? `${hi} 이하` : "항상"}`;
+        return l && h ? `${lo}~${hi}배` : l ? `${lo}배 이상` : h ? `${hi}배 이하` : "항상";
       });
-      return parts.every(t => t.endsWith("항상")) ? "항상 (겹침만 따름)" : parts.join(" · ");
+      if (parts[0] === parts[1]) return parts[0] === "항상" ? "항상 (겹침만 따름)" : parts[0];   // 2D·3D가 같으면 한 번만
+      return `2D ${parts[0]} · 3D ${parts[1]}`;
     }
 
     // 최대 확대일 때 겹친 글자를 옮겨 볼 자리 (글자 높이·폭 단위, 화면 기준 dx 오른쪽 + / dy 아래 +). 앞에서부터 처음 비는 자리에 놓는다
