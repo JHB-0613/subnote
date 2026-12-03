@@ -1773,7 +1773,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03c</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03d</p>
     </div>
   </div>
 
@@ -2484,7 +2484,7 @@
 
     function zoom3D(delta) {
       if (!camera) return;
-      camera.zoom = Math.min(Math.max(camera.zoom + delta, 0.3), 3.5);
+      camera.zoom = Math.min(Math.max(camera.zoom + delta, INDOOR_MIN_ZOOM), 3.5);
       camera.updateProjectionMatrix();
       if (controls) controls.update();
       update2DPinsScaling();
@@ -3311,16 +3311,10 @@
       controls.target.set(targetX, targetY, targetZ);
       camera.lookAt(targetX, targetY, targetZ);
 
-      controls.enableRotate = false;
       controls.enablePan = true;
       controls.enableZoom = true;
       controls.screenSpacePanning = true;
-
-      controls.minZoom = 0.3;
-      controls.maxZoom = 2.5;
-
-      controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
-      controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+      applyControlsForMode("2D");
 
       controls.update();
       update2DPinsScaling();
@@ -3362,21 +3356,9 @@
       controls.target.set(centerX, centerY, centerZ);
       camera.lookAt(centerX, centerY, centerZ);
 
-      controls.enableRotate = true;
       controls.enablePan = true;
       controls.enableZoom = true;
-      controls.minZoom = 0.3;
-      controls.maxZoom = 4.0;
-
-      controls.mouseButtons = {
-        LEFT: THREE.MOUSE.PAN,
-        MIDDLE: THREE.MOUSE.DOLLY,
-        RIGHT: THREE.MOUSE.ROTATE
-      };
-      controls.touches = {
-        ONE: THREE.TOUCH.PAN,
-        TWO: THREE.TOUCH.DOLLY_ROTATE
-      };
+      applyControlsForMode("3D");
 
       controls.update();
       renderer.render(scene, camera);
@@ -3479,33 +3461,7 @@
           controls.enabled = true;
           controls.target.copy(currentTarget);
 
-          if (targetMode === "3D") {
-            controls.enableRotate = true;
-            controls.minZoom = 0.3;
-            controls.maxZoom = 4.0;
-            controls.mouseButtons = {
-              LEFT: THREE.MOUSE.PAN,
-              MIDDLE: THREE.MOUSE.DOLLY,
-              RIGHT: THREE.MOUSE.ROTATE
-            };
-            controls.touches = {
-              ONE: THREE.TOUCH.PAN,
-              TWO: THREE.TOUCH.DOLLY_ROTATE
-            };
-          } else {
-            controls.enableRotate = false;
-            controls.minZoom = 0.3;
-            controls.maxZoom = 2.5;
-            controls.mouseButtons = {
-              LEFT: THREE.MOUSE.PAN,
-              MIDDLE: THREE.MOUSE.DOLLY,
-              RIGHT: THREE.MOUSE.PAN
-            };
-            controls.touches = {
-              ONE: THREE.TOUCH.PAN,
-              TWO: THREE.TOUCH.DOLLY_PAN
-            };
-          }
+          applyControlsForMode(targetMode === "3D" ? "3D" : "2D");
 
           controls.update();
           update2DPinsScaling();
@@ -3516,6 +3472,22 @@
       }
 
       cameraAnimFrameId = requestAnimationFrame(step);
+    }
+
+    // 2D·3D별 조작 규칙 (축소 한계·회전). 2026-12-03 사용자 요청: 0.45배까지만 축소, 2D도 좌우 회전.
+    // 2D는 위에서 내려다보는 각도(phi)를 TOPDOWN_PHI로 묶어 좌우(방위각)로만 돈다:
+    // 마우스 오른쪽 끌기 / 두 손가락을 함께 좌우로 끌기 (3D와 같은 조작). 2D 핀 아이콘은 update2DPinsScaling에서 화면에 똑바로 세운다
+    const INDOOR_MIN_ZOOM = 0.45;
+    const INDOOR_MAX_ZOOM = { "2D": 2.5, "3D": 4.0 };
+    const TOPDOWN_PHI = 0.001;   // 정수직 탑뷰 (짐벌 락 방지 미세값, transitionCamera와 같음)
+    function applyControlsForMode(mode) {
+      controls.enableRotate = true;
+      controls.minZoom = INDOOR_MIN_ZOOM;
+      controls.maxZoom = INDOOR_MAX_ZOOM[mode];
+      controls.minPolarAngle = mode === "2D" ? TOPDOWN_PHI : 0;
+      controls.maxPolarAngle = mode === "2D" ? TOPDOWN_PHI : Math.PI;
+      controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+      controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     }
 
     function clampTopDownPan() {
@@ -3586,10 +3558,13 @@
         : null;
       if (target && pinPopStart === null) pinPopStart = performance.now();
       const pop = getPinPopFactor();
+      // 2D를 돌려도 바닥에 눕힌 핀 아이콘이 화면에서 똑바로 서게 카메라 방위각만큼 같이 돌린다
+      const azimuth = (controls && currentIndoorMode === "2D") ? Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z) : 0;
       pins3DGroup.children.forEach(pinMesh => {
         const is2D = !!(pinMesh.userData && pinMesh.userData.is2DPin);
         const s = (is2D && currentIndoorMode === "2D" ? safeScale : 1) * (pinMesh === target ? pop : 1);
         pinMesh.scale.set(s, s, s);
+        if (is2D) pinMesh.rotation.set(-Math.PI / 2, 0, azimuth);
         if (is2D) pinMesh.renderOrder = pinMesh === target ? 30 : 25;   // 강조 핀을 다른 핀 위에 그린다
       });
       updateRouteScale();   // 경로선 굵기도 같은 때 맞춘다 (줌·2D↔3D 전환 중)
@@ -4618,7 +4593,7 @@
        경로 찾기 중에는 지도 탭이 핀 등록·로그인 안내를 열지 않는다 (setup3DInteraction). 뒤로가기로 닫힌다 (BACK_LAYERS). */
     const ROUTE_WALK_SPEED = 1.2;   // 걷는 속도 (m/s), 소요 시간 안내용
     const ROUTE_TRANSFER_SEC = 40;  // 층 이동 1번에 걸리는 시간(초, 어림), 소요 시간 안내용
-    const ROUTE_FIT_MIN_ZOOM = 0.2; // 경로 맞춤 때 최소 배율 (OrbitControls minZoom 0.3보다 조금 더)
+    const ROUTE_FIT_MIN_ZOOM = 0.2; // 경로 맞춤 때 최소 배율 (사용자 축소 한계 INDOOR_MIN_ZOOM 0.45보다 더)
     // 지점 = { floor, x, y, z, label, ref }. via = 경유지 목록(순서대로 들른다, 최대 ROUTE_VIA_MAX곳) — 2026-12-03 사용자 요청
     const routePick = { start: null, end: null, via: [], picking: null };
     const ROUTE_VIA_MAX = 3;
@@ -6334,7 +6309,7 @@
       zoomEl.textContent = "";
       const b = document.createElement("b");
       b.textContent = `${camera.zoom.toFixed(2)}배`;
-      const lim = controls ? ` (${controls.minZoom.toFixed(1)}~${controls.maxZoom.toFixed(1)})` : "";
+      const lim = controls ? ` (${+controls.minZoom.toFixed(2)}~${+controls.maxZoom.toFixed(2)})` : "";
       zoomEl.append("🔍 ", b, ` · ${currentIndoorMode}${lim}`,
         posEditRuleHidden ? ` · 규칙으로 숨는 글자 ${posEditRuleHidden}개(흐리게)` : "");
       const ruleEl = document.getElementById("posedit-rule");
@@ -7038,8 +7013,13 @@
       camera.zoom = endZoom;
       camera.updateProjectionMatrix();
       controls.target.set(x3d, 0, z3d);
-      camera.position.x = x3d;
-      camera.position.z = z3d + (currentIndoorMode === "2D" ? 0.1 : 45);
+      if (currentIndoorMode === "2D") {   // 2D: 돌려 놓은 방향 그대로 (카메라와 회전 중심의 수평 차이 유지)
+        camera.position.x = x3d + (start.pos.x - start.target.x);
+        camera.position.z = z3d + (start.pos.z - start.target.z);
+      } else {
+        camera.position.x = x3d;
+        camera.position.z = z3d + 45;
+      }
       controls.update();
       shiftPinAboveOverlays(world);
       const end = { target: controls.target.clone(), pos: camera.position.clone(), zoom: endZoom };
