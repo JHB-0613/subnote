@@ -1711,7 +1711,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-02d</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03a</p>
     </div>
   </div>
 
@@ -1730,7 +1730,7 @@
     // - 둘 중 하나라도 비워두면 '체험 모드': 이 브라우저(localStorage)에만 저장하는 가짜 서버로 동작한다 (UI 개발·시연용).
     const SUPABASE_URL = "https://ieoewgtbspxwtvzrvbad.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_UfH3YIaSa7FbjzUWBoxlow_uc0xLesw";   // Publishable key (공개용)
-    const AI_SCHEMA_VERSION = "0.6";
+    const AI_SCHEMA_VERSION = "0.7";
 
     /* ========================================================
        1. 토스트 알림 헬퍼
@@ -2335,6 +2335,7 @@
       closeRouteMode();
       closePinModal();
       closeFacilitySheet();
+      pendingFocusPlace = null;
       toggleExplorePanel(false);
       toggleSubpage(null);
     }
@@ -2448,6 +2449,7 @@
     ======================================================== */
     const aiHistory = [];           // [{ role: "user"|"assistant", text }]
     let pendingFocusPin = null;     // 층 전환 후 포커스할 핀 (loadFloorGlbModel에서 소비)
+    let pendingFocusPlace = null;   // 층 전환 후 이동할 배치도 시설 { id, openSheet } (renderFacilityLabels 끝에서 소비)
     const AI_HISTORY_LIMIT = 10;
     let aiRequestSeq = 0;           // 늦게 도착한 이전 응답 무시용
 
@@ -2461,7 +2463,7 @@
       const seq = ++aiRequestSeq;
       showAiLoading();
       try {
-        const request = buildAiRequest(query);
+        const request = await buildAiRequest(query);
         const raw = await requestAiChat(request);
         if (seq !== aiRequestSeq) return;
         const res = normalizeAiResponse(raw);
@@ -2478,11 +2480,14 @@
     }
 
     // 현재 앱 상태를 규격의 ChatRequest로 만든다
-    function buildAiRequest(message) {
+    async function buildAiRequest(message) {
       const stationName = currentSelectedStation ? currentSelectedStation.name : null;
       const inIndoor = !indoorView.classList.contains("hidden");
       // 핀은 강남역 데이터만 있다. 어느 화면에서 묻든 강남역 질문에 쓸 수 있게 항상 보낸다.
       const pins = STATION_PINS_DB["강남역"] || [];
+      // 0.7: 배치도 시설도 핀처럼 항상 보낸다 (자료를 못 불러오면 빈 목록)
+      const places = await getStationPlaces("강남역").catch(() => []);
+      const startRef = routeModeOn && routePick.start && routePick.start.ref ? routePick.start.ref : {};
       return {
         schemaVersion: AI_SCHEMA_VERSION,
         message,
@@ -2498,11 +2503,14 @@
           })),
           // 0.6: 층 연결점(계단·에스컬레이터·엘리베이터). 실내 길안내의 출발·도착 기준점 (좌표는 보내지 않는다)
           connectors: FLOOR_CONNECTORS.map(c => ({ id: c.id, type: c.type, name: c.name || c.type, floors: c.ends.map(e => e.floor) })),
+          // 0.7: 배치도 시설 (출구·개찰구·화장실 등). 좌표 대신 가까운 출구·개찰구 이름(near)
+          places: places.map(p => ({ id: p.id, type: p.type, name: p.name, floor: p.floor, near: p.near })),
           // 0.6: 경로 찾기에서 이미 지도에 찍어 둔 출발 지점(현재 위치)
           routeStart: routeModeOn && routePick.start ? {
             floor: routePick.start.floor, label: routePick.start.label,
-            pinId: routePick.start.ref && routePick.start.ref.pinId ? String(routePick.start.ref.pinId) : null,
-            connectorId: routePick.start.ref && routePick.start.ref.connectorId ? routePick.start.ref.connectorId : null,
+            pinId: startRef.pinId ? String(startRef.pinId) : null,
+            connectorId: startRef.connectorId || null,
+            placeId: startRef.placeId || null,
           } : null
         }
       };
@@ -2552,7 +2560,7 @@
       };
     }
 
-    const AI_BLOCK_TYPES = ["paragraph", "steps", "bullets", "table", "callout", "pins"];
+    const AI_BLOCK_TYPES = ["paragraph", "steps", "bullets", "table", "callout", "pins", "places"];
 
     // 글 안의 **굵게**만 <strong>으로, 나머지는 모두 textContent로 넣는다 (HTML 주입 없음)
     function appendInlineText(el, text) {
@@ -2650,6 +2658,27 @@
           });
           if (!cards.children.length) return;
           wrap.appendChild(cards);
+        } else if (b.type === "places" && Array.isArray(b.placeIds)) {
+          // 0.7 배치도 시설 카드: 종류 색 글자 배지 + 이름·층. 누르면 지도에서 그 시설로 가 시설 창(출발·도착)을 연다
+          const cards = makeEl("div", "ai-pin-cards");
+          b.placeIds.forEach(id => {
+            const pl = findPlaceById(id);
+            if (!pl) return;
+            const card = makeEl("button", "ai-pin-card");
+            const st = FACILITY_STYLE[pl.type] || { color: "#334155" };
+            const badge = styledEl("span", `flex:0 0 auto; min-width:40px; height:40px; padding:0 6px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; background:${st.color};`, pl.type.length > 4 ? pl.type.slice(0, 4) : pl.type);
+            card.appendChild(badge);
+            const body = makeEl("div", "");
+            body.appendChild(makeEl("div", "pc-title", pl.name));
+            body.appendChild(makeEl("div", "pc-meta", `${pl.floor} · ${pl.type}`));
+            if (pl.near) body.appendChild(makeEl("div", "pc-desc", pl.near));
+            card.appendChild(body);
+            card.appendChild(makeEl("span", "pc-go", "›"));
+            card.onclick = (ev) => { ev.stopPropagation(); goToAiPlace(pl.id); };
+            cards.appendChild(card);
+          });
+          if (!cards.children.length) return;
+          wrap.appendChild(cards);
         } else {
           return;   // 비었거나 모르는 블록
         }
@@ -2688,6 +2717,9 @@
         startAiIndoorRoute(route, replyText).then(ok => { if (!ok) applyAiActions(actions.filter(a => a !== route), replyText); });
         return;
       }
+      // 0.7 focus_place: 배치도 시설로 이동 (핀 필터와 무관)
+      const place = actions.find(a => a.type === "focus_place" && findPlaceById(a.placeId));
+      if (place && !actions.some(a => a.type === "focus_pin" && findPinById(a.pinId))) { focusAiPlace(place.placeId, false); return; }
       const focus = actions.find(a => a.type === "focus_pin" && findPinById(a.pinId));
       const show = actions.find(a => a.type === "show_category" && isValidAiCategoryAction(a));
       // show_category: 지도·탐색 패널을 그 상황/시설만 보이게 거른다.
@@ -2721,6 +2753,14 @@
           const end = c.ends.find(e => e.floor === ep.floor) || c.ends.find(e => e.floor === activeFloor) || c.ends[0];
           const g = await loadNavGrid(end.floor);
           return { floor: end.floor, x: end.x, y: g.floorY, z: end.z, label: c.name || c.type, ref: { connectorId: c.id } };
+        }
+        if (ep.placeId) {
+          // 0.7 배치도 시설: 벽·가게 안이면 가까운 걸을 수 있는 칸(routeX/routeZ)
+          await getStationPlaces("강남역");
+          const pl = findPlaceById(ep.placeId);
+          if (!pl) return null;
+          const g = await loadNavGrid(pl.floor);
+          return { floor: pl.floor, x: pl.routeX, y: g.floorY, z: pl.routeZ, label: pl.name, ref: { placeId: pl.id } };
         }
         return null;
       };
@@ -2786,6 +2826,33 @@
         return;
       }
       if (isThreeInitialized) focusOnPin(pin);
+    }
+
+    // 0.7 배치도 시설로 이동. openSheet면 시설 창(출발·도착 버튼)까지 연다 (AI 답변의 시설 카드를 눌렀을 때)
+    function goToAiPlace(placeId) {
+      if (!indoorView.classList.contains("hidden")) closeAiReply();
+      focusAiPlace(placeId, true);
+    }
+
+    function focusAiPlace(placeId, openSheet) {
+      const pl = findPlaceById(placeId);
+      if (!pl) return;
+      if (indoorView.classList.contains("hidden")) {
+        showToast(`'${pl.name}'은(는) ${pl.floor}층에 있습니다. 실내 지도에서 확인하세요.`);
+        return;
+      }
+      const o = pl.floor === activeFloor ? findPlaceSprite(pl.id) : null;
+      if (o && isThreeInitialized) {
+        if (openSheet) openFacilitySheet(o);
+        else focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());
+        return;
+      }
+      // 다른 층이거나 글자가 아직 안 만들어졌으면 예약 → renderFacilityLabels 끝에서 이동
+      pendingFocusPlace = { id: pl.id, openSheet: !!openSheet };
+      if (pl.floor !== activeFloor) {
+        const btn = Array.from(document.querySelectorAll(".floor-btn")).find(b => b.innerText.trim() === pl.floor);
+        selectFloor(pl.floor, btn);
+      }
     }
 
     function showAiLoading() {
@@ -2958,6 +3025,41 @@
 
       // 1-2) 강남역 실내 길안내 (0.6): '가는 길/어떻게 가' + 핀 → show_indoor_route. '엘리베이터 앞' 같은 현재 위치는 연결점으로
       const wantsWay = /(어떻게 가|가는 길|길 알려|데려가|가려면)/.test(msg);
+      // 1-3) 배치도 시설 (0.7): 시설 이름(예: '10번 출구')이나 종류(예: '개찰구')가 나오면 그 시설.
+      //      길을 물으면 show_indoor_route (시설이 둘이면 앞이 출발), 아니면 focus_place + 시설 카드
+      const places = (req.context && req.context.places) || [];
+      const placeHits = places
+        .map(p => {
+          const short = p.name.replace(/\s*\(.*\)\s*$/, "").trim();
+          const idx = msg.indexOf(p.name) >= 0 ? msg.indexOf(p.name) : (short.length >= 2 ? msg.indexOf(short) : -1);
+          return { p, idx, exact: msg.includes(p.name) || msg.includes(short), byType: idx < 0 ? msg.indexOf(p.type) : -1 };
+        })
+        .filter(h => h.idx >= 0 || (h.p.type.length >= 2 && h.byType >= 0))
+        .sort((a, b) => (b.exact - a.exact) || ((a.idx >= 0 ? a.idx : a.byType) - (b.idx >= 0 ? b.idx : b.byType)));
+      const pinTitleHit = ((req.context && req.context.pins) || []).some(p => p.title && p.title.length >= 2 && msg.includes(p.title));
+      if (placeHits.length && !pinTitleHit) {   // 핀 이름이 나오면 아래 핀 처리 (예: '엘리베이터 앞인데 타르트집')
+        const exact = placeHits.filter(h => h.exact);
+        const pool = exact.length ? exact : placeHits;
+        const toHit = wantsWay && pool.length >= 2 ? pool.slice().sort((a, b) => b.idx - a.idx)[0] : pool[0];
+        const fromHit = wantsWay && pool.length >= 2 ? pool.find(h => h !== toHit && h.p.name !== toHit.p.name) : null;
+        const to = toHit.p;
+        if (wantsWay) {
+          return {
+            ...base, intent: "pin_locate", aboutStation: "강남역",
+            reply: { text: fromHit ? `[목업] ${fromHit.p.name}에서 ${to.name}까지 경로를 표시했어요.` : `[목업] ${to.floor} '${to.name}'까지 경로를 그려 드릴게요. 지금 계신 곳을 지도에서 탭해 주세요.` },
+            actions: [{ type: "show_indoor_route", from: fromHit ? { placeId: fromHit.p.id } : null, to: { placeId: to.id } }]
+          };
+        }
+        const same = places.filter(p => p.type === to.type && p.id !== to.id).slice(0, 3);
+        return {
+          ...base, intent: "pin_locate", aboutStation: "강남역",
+          reply: { text: `[목업] ${to.floor} '${to.name}'입니다.`, blocks: [
+            { type: "paragraph", text: `[목업] **${to.floor} ${to.name}**${to.near ? ` (${to.near})` : ""}입니다.` },
+            { type: "places", placeIds: [to.id, ...same.map(p => p.id)] }
+          ] },
+          actions: [{ type: "focus_place", placeId: to.id, floor: to.floor }]
+        };
+      }
       // 2) 시설 질문: 카테고리 단어 또는 핀 제목과 매칭
       const pins = (req.context && req.context.pins) || [];
       const floor = req.context && req.context.indoor ? req.context.indoor.activeFloor : null;
@@ -5803,14 +5905,64 @@
       return facilityDataCache[url];
     }
 
-    // 자료 한 층을 글자 객체로 바꾼다 (시설 + 소방·안전 장비)
-    function facilityItemsFromData(data) {
+    // 자료 한 층을 글자 객체로 바꾼다 (시설 + 소방·안전 장비).
+    // id는 자료 순서대로 '층-번호'(예: B1-12). AI 요청(context.places)·경로 지점(ref.placeId)이 이 id로 시설을 가리킨다
+    function facilityItemsFromData(data, floor) {
+      const fl = floor || data.floor || "";
       const items = (data.facilities || []).map(f => ({ type: f.type, text: facilityLabelText(f), name: f.name || f.type, x: f.x, z: f.z, walkX: f.walkX, walkZ: f.walkZ }));
       Object.entries(data.safety || {}).forEach(([type, list]) => list.forEach(s => {
         const text = type === "휴대용 비상조명등" ? "비상조명등" : type;
         items.push({ type, text, name: text, x: s.x, z: s.z });
       }));
+      items.forEach((it, i) => { it.id = `${fl}-${i + 1}`; it.floor = fl; });
       return items.filter(it => Number.isFinite(it.x) && Number.isFinite(it.z));
+    }
+
+    /* ---------- AI가 아는 배치도 시설 (규격 0.7 context.places) ----------
+       시설 자료를 역 단위로 모아 AI 요청에 보내고(좌표 대신 가까운 출구·개찰구 이름 near), AI가 준 placeId를
+       지도 위치·길안내 지점으로 바꾼다. 글자 Sprite가 없는 층(아직 안 본 층)도 자료에서 바로 찾는다. */
+    const PLACE_NEAR_TYPES = ["출구", "개찰구", "연결통로", "상가"];   // near 기준이 되는 이름 있는 곳
+    const PLACE_NEAR_MAX_M = 30;
+    const PLACE_NEAR_COUNT = 3;
+    const stationPlacesPromise = {};   // 역 → Promise<시설 목록>
+    const stationPlacesList = {};      // 역 → 시설 목록 (불러온 뒤 동기로 찾기용)
+    function getStationPlaces(stName) {
+      if (!stationPlacesPromise[stName]) {
+        stationPlacesPromise[stName] = (async () => {
+          const urls = FACILITY_DATA_URLS[stName] || {};
+          const list = [];
+          for (const [floor, url] of Object.entries(urls)) {
+            const data = await loadFacilityData(url);
+            if (data) facilityItemsFromData(data, floor).forEach(it => list.push(it));
+          }
+          // near: 가까운 출구·개찰구·연결통로·상가 최대 PLACE_NEAR_COUNT곳과 거리 (예: '신분당선 연결통로 4m · 5·6·7번 출구 11m · 2·3·4번 출구 18m').
+          // 하나만 주면 '3번 출구에서 가까운 엘리베이터'를 AI가 못 고른다 (2026-12-03 실제 AI 시험: 먼 북서쪽 엘리베이터를 고름)
+          list.forEach(it => {
+            const hasWalk = Number.isFinite(it.walkX) && Number.isFinite(it.walkZ);
+            it.routeX = hasWalk ? it.walkX : it.x;
+            it.routeZ = hasWalk ? it.walkZ : it.z;
+            const all = list
+              .filter(o => o !== it && o.floor === it.floor && PLACE_NEAR_TYPES.includes(o.type) && o.name !== it.name)
+              .map(o => ({ o, d: Math.hypot(o.x - it.x, o.z - it.z) }))
+              .sort((a, b) => a.d - b.d);
+            const near = all.filter(n => n.d <= PLACE_NEAR_MAX_M).slice(0, PLACE_NEAR_COUNT);
+            // 가장 가까운 출구는 멀어도 항상 넣는다 ('8번 출구 쪽 ATM'처럼 출구로 묻는 경우가 많아서)
+            const exit = it.type === "출구" ? null : all.find(n => n.o.type === "출구");
+            if (exit && !near.includes(exit)) near.push(exit);
+            it.near = near.length ? near.map(n => `${n.o.name} ${Math.max(1, Math.round(n.d))}m`).join(" · ") : null;
+          });
+          if (!list.length) delete stationPlacesPromise[stName];   // 불러오기 실패면 다음에 다시
+          stationPlacesList[stName] = list;
+          return list;
+        })();
+      }
+      return stationPlacesPromise[stName];
+    }
+    function findPlaceById(placeId) {
+      return (stationPlacesList["강남역"] || []).find(p => p.id === String(placeId)) || null;   // AI가 다루는 시설은 강남역 자료뿐
+    }
+    function findPlaceSprite(placeId) {
+      return facilityLabelGroup.children.find(o => o.userData.facility && o.userData.facility.id === String(placeId)) || null;
     }
 
     // 지금 역의 층별 자료를 불러와 글자를 만든다 (모델을 불러온 뒤 호출: loadFloorGlbModel)
@@ -5828,7 +5980,7 @@
         if (!data) continue;
         const g = await loadNavGrid(floor).catch(() => null);
         const y = (g ? g.floorY : 0) + 0.3;
-        facilityItemsFromData(data).forEach(it => {
+        facilityItemsFromData(data, floor).forEach(it => {
           const st = FACILITY_STYLE[it.type] || { color: "#334155", rank: 3 };
           const tex = getFacilityLabelTexture(it.text, st.color);
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
@@ -5839,7 +5991,7 @@
           sp.userData.floor = floor;
           // 길안내 지점: 배치도 자리가 벽·가게 안이면 가까운 걸을 수 있는 칸(walkX/walkZ)을 쓴다
           const hasWalk = Number.isFinite(it.walkX) && Number.isFinite(it.walkZ);
-          sp.userData.facility = { rank: st.rank, type: it.type, text: it.text, name: it.name, floor, y,
+          sp.userData.facility = { id: it.id, rank: st.rank, type: it.type, text: it.text, name: it.name, floor, y,
             routeX: hasWalk ? it.walkX : it.x, routeZ: hasWalk ? it.walkZ : it.z };
           built.push(sp);
         });
@@ -5853,6 +6005,16 @@
       built.sort((a, b) => a.userData.facility.rank - b.userData.facility.rank);   // 중요한 것부터 (겹침 판정 순서)
       built.forEach(o => facilityLabelGroup.add(o));
       updateRouteScale();
+      // AI가 다른 층 시설로 보내 달라고 했으면 글자가 생긴 지금 이동한다 (focusAiPlace)
+      if (pendingFocusPlace) {
+        const o = findPlaceSprite(pendingFocusPlace.id);
+        if (o && o.userData.floor === activeFloor) {
+          const p = pendingFocusPlace;
+          pendingFocusPlace = null;
+          if (p.openSheet) openFacilitySheet(o);
+          else focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());
+        }
+      }
     }
 
     // 최대 확대일 때 겹친 글자를 옮겨 볼 자리 (글자 높이·폭 단위, 화면 기준 dx 오른쪽 + / dy 아래 +). 앞에서부터 처음 비는 자리에 놓는다
@@ -5927,7 +6089,7 @@
     // 시설 글자 → 길안내 지점 { floor, x, y, z, label, ref }
     function facilityRoutePoint(o) {
       const f = o.userData.facility;
-      return { floor: f.floor, x: f.routeX, y: f.y - 0.3, z: f.routeZ, label: f.name, ref: null };
+      return { floor: f.floor, x: f.routeX, y: f.y - 0.3, z: f.routeZ, label: f.name, ref: f.id ? { placeId: f.id } : null };
     }
 
     const facilitySheet = document.getElementById("facility-sheet");
@@ -6398,7 +6560,7 @@
             const facPt = facLabel ? facilityRoutePoint(facLabel) : null;
             const snap = tappedPin
               ? { pt: tappedPinMesh.position, label: tappedPin.title, ref: { pinId: tappedPin.id } }   // 핀 메시는 핀 바닥 위치에 놓여 있다 (syncPinsTo3D)
-              : facPt ? { pt: facPt, label: facPt.label, ref: null }
+              : facPt ? { pt: facPt, label: facPt.label, ref: facPt.ref }
               : findRouteSnapTarget(e.clientX, e.clientY);
             if (snap) handleRouteMapTap(snap.pt, snap.label, snap.ref);
             else if (loadedStationModel) {
