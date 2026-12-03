@@ -1773,7 +1773,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03d</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03e</p>
     </div>
   </div>
 
@@ -3474,9 +3474,10 @@
       cameraAnimFrameId = requestAnimationFrame(step);
     }
 
-    // 2D·3D별 조작 규칙 (축소 한계·회전). 2026-12-03 사용자 요청: 0.45배까지만 축소, 2D도 좌우 회전.
-    // 2D는 위에서 내려다보는 각도(phi)를 TOPDOWN_PHI로 묶어 좌우(방위각)로만 돈다:
-    // 마우스 오른쪽 끌기 / 두 손가락을 함께 좌우로 끌기 (3D와 같은 조작). 2D 핀 아이콘은 update2DPinsScaling에서 화면에 똑바로 세운다
+    // 2D·3D별 조작 규칙 (축소 한계·회전). 2026-12-03 사용자 요청: 0.45배까지만 축소, 2D도 회전.
+    // 2D는 위에서 내려다보는 각도(phi)를 TOPDOWN_PHI로 묶어 방위각으로만 돈다: 마우스 오른쪽 끌기(좌우),
+    // 터치는 setup2DTouchGesture의 두 손가락 비틀기(지도 앱 방식). 3D는 그대로 두 손가락을 함께 좌우로 끌기.
+    // 2D 핀 아이콘은 update2DPinsScaling에서 화면에 똑바로 세운다
     const INDOOR_MIN_ZOOM = 0.45;
     const INDOOR_MAX_ZOOM = { "2D": 2.5, "3D": 4.0 };
     const TOPDOWN_PHI = 0.001;   // 정수직 탑뷰 (짐벌 락 방지 미세값, transitionCamera와 같음)
@@ -3487,7 +3488,83 @@
       controls.minPolarAngle = mode === "2D" ? TOPDOWN_PHI : 0;
       controls.maxPolarAngle = mode === "2D" ? TOPDOWN_PHI : Math.PI;
       controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
-      controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+      // 2D 두 손가락은 setup2DTouchGesture가 가로채므로 OrbitControls에는 오지 않는다 (DOLLY_PAN은 혹시 모를 때의 기본)
+      controls.touches = { ONE: THREE.TOUCH.PAN, TWO: mode === "2D" ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE };
+    }
+
+    // 2D 두 손가락 조작 (2026-12-03 사용자 요청: 2D는 3D와 다르게, 두 손가락을 올려놓고 한 손가락을 돌리면 회전).
+    // 지도 앱처럼 처음 두 손가락이 짚은 바닥 지점이 계속 그 손가락 아래에 오게 맞춘다:
+    // 손가락 사이 각도 변화 = 회전, 거리 변화 = 확대·축소, 가운데 이동 = 지도 이동.
+    // 한 손가락을 고정하고 다른 손가락만 돌리면 고정한 손가락 자리를 중심으로 돈다.
+    // OrbitControls(r128)는 터치를 touchstart/touchmove로 받으므로, 같은 캔버스에 캡처 단계로 먼저 받아 막는다
+    const touchGesture = { on: false, endedAt: 0 };   // 두 손가락 이상이 닿은 동안 on (지도 탭 판정에서 무시)
+    function setup2DTouchGesture() {
+      const el = renderer.domElement;
+      let g = null;
+      const Y_AXIS = new THREE.Vector3(0, 1, 0);
+      const ray = new THREE.Raycaster();
+      const groundAt = (rect, x, y, h) => {
+        camera.updateMatrixWorld();
+        ray.setFromCamera(new THREE.Vector2((x - rect.left) / rect.width * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1), camera);
+        return ray.ray.intersectPlane(new THREE.Plane(Y_AXIS, -h), new THREE.Vector3());
+      };
+      const findTouch = (list, id) => { for (const t of list) if (t.identifier === id) return t; return null; };
+      const finish = () => {
+        if (!g) return;
+        g = null;
+        controls.enabled = true;
+        touchGesture.endedAt = performance.now();
+      };
+      el.addEventListener("touchstart", (e) => {
+        if (e.touches.length >= 2) touchGesture.on = true;
+        if (g || e.touches.length !== 2 || currentIndoorMode !== "2D" || isCameraTransitioning || !controls.enabled) return;
+        const rect = el.getBoundingClientRect();
+        const a = e.touches[0], b = e.touches[1], h = controls.target.y;
+        const p1 = groundAt(rect, a.clientX, a.clientY, h), p2 = groundAt(rect, b.clientX, b.clientY, h);
+        if (!p1 || !p2) return;
+        cancelFocusZoom();
+        g = { rect, h, id1: a.identifier, id2: b.identifier,
+              d0: { x: b.clientX - a.clientX, y: b.clientY - a.clientY },
+              pm: p1.add(p2).multiplyScalar(0.5),
+              zoom0: camera.zoom, target0: controls.target.clone(), offset0: camera.position.clone().sub(controls.target) };
+        controls.enabled = false;   // OrbitControls가 이 두 손가락으로 이동·확대하지 않게
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, { capture: true, passive: false });
+      el.addEventListener("touchmove", (e) => {
+        if (!g) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const a = findTouch(e.touches, g.id1), b = findTouch(e.touches, g.id2);
+        if (!a || !b) return;
+        const d = { x: b.clientX - a.clientX, y: b.clientY - a.clientY };
+        const len0 = Math.hypot(g.d0.x, g.d0.y), len = Math.hypot(d.x, d.y);
+        if (len0 < 1 || len < 1) return;
+        // 화면에서 손가락 사이 선이 돈 각도 (화면 y는 아래가 +라 시계 방향이 +)
+        const turn = Math.atan2(d.y, d.x) - Math.atan2(g.d0.y, g.d0.x);
+        camera.zoom = THREE.MathUtils.clamp(g.zoom0 * len / len0, controls.minZoom, controls.maxZoom);
+        camera.updateProjectionMatrix();
+        // 지도가 손가락과 같은 방향으로 돌게 카메라는 반대로 (위에서 내려다볼 때 Y축 + 회전 = 반시계)
+        const offset = g.offset0.clone().applyAxisAngle(Y_AXIS, turn);
+        controls.target.copy(g.target0);
+        camera.position.copy(g.target0).add(offset);
+        camera.lookAt(g.target0);
+        // 처음 두 손가락 가운데가 짚은 바닥 지점을 지금 두 손가락 가운데 아래로
+        const now = groundAt(g.rect, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, g.h);
+        if (now) {
+          const off = g.pm.clone().sub(now);
+          off.y = 0;
+          controls.target.add(off);
+          camera.position.add(off);
+        }
+        controls.update();   // change 이벤트 → 이동 범위 제한·핀 크기·방향·글자 갱신
+      }, { capture: true, passive: false });
+      const onEnd = (e) => {
+        if (e.touches.length < 2) finish();
+        if (e.touches.length === 0) { touchGesture.on = false; touchGesture.endedAt = performance.now(); }
+      };
+      el.addEventListener("touchend", onEnd, { capture: true });
+      el.addEventListener("touchcancel", onEnd, { capture: true });
     }
 
     function clampTopDownPan() {
@@ -7119,6 +7196,7 @@
       const mouse = new THREE.Vector2();
       let isDown = false, startClientX = 0, startClientY = 0;
       if (posEditMode) setupPosEditDrag();   // 위치 편집: 글자·연결점을 끌어 옮김 (아래 pointerdown보다 먼저 받음)
+      setup2DTouchGesture();   // 2D 두 손가락 비틀기 회전·확대·이동
 
       renderer.domElement.addEventListener("pointerdown", (e) => {
         isDown = true;
@@ -7132,6 +7210,8 @@
         isDown = false;
         if (pinSheetClosedByThisTap) return;   // 이 탭은 펼쳐진 핀 창을 닫는 데 썼다 (아래 document 캡처 처리)
         if (Math.hypot(e.clientX - startClientX, e.clientY - startClientY) > 6) return;
+        // 두 손가락 조작 중·직후에 손가락을 떼는 것은 탭이 아니다 (가만히 짚고 있던 손가락)
+        if (touchGesture.on || performance.now() - touchGesture.endedAt < 350) return;
 
         const rect = renderer.domElement.getBoundingClientRect();
         mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
