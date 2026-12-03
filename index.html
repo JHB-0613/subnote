@@ -848,6 +848,8 @@
     .account-card h3 { font-size: 16px; font-weight: 800; color: #0f172a; }
     .account-card p.hint { font-size: 11px; color: #94a3b8; line-height: 1.5; }
     .account-error { font-size: 12px; color: #b91c1c; min-height: 16px; }
+    .nickname-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; }
+    .nickname-form[hidden] { display: none; }
     .link-btn { border: none; background: none; color: #367b67; font-size: 12px; font-weight: 700; cursor: pointer; padding: 2px 0; text-align: left; }
     .stat-row { display: flex; gap: 8px; }
     .stat-row div { flex: 1; background: #f6faf8; border-radius: 14px; padding: 10px; text-align: center; }
@@ -1797,7 +1799,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03g</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03h</p>
     </div>
   </div>
 
@@ -7832,6 +7834,14 @@
           check(await sb.storage.from("photos").upload(path, blob, { contentType: "image/jpeg", upsert: false }));
           return sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
         },
+        // 닉네임 바꾸기: profiles가 기준(커뮤니티·핀 등록자 이름). RLS '본인만 수정' + update(nickname) 권한만 있다.
+        // 0개 행이면(권한·세션 문제) 오류. 가입 때 넣은 user_metadata.nickname도 맞춰 둔다(프로필을 못 읽을 때 대신 쓰는 값)
+        async updateNickname(userId, nickname) {
+          const rows = check(await sb.from("profiles").update({ nickname }).eq("id", userId).select("nickname"));
+          if (!rows || !rows.length) throw new Error("이름을 바꿀 권한이 없어요. 다시 로그인해 주세요.");
+          try { await sb.auth.updateUser({ data: { nickname } }); } catch (e) { console.warn("[계정] user_metadata 닉네임 갱신 실패:", e); }
+          return rows[0].nickname;
+        },
         // 회원 탈퇴: ① 내 사진 폴더를 비우고(SQL로는 Storage 파일을 못 지움) ② 서버 함수로 계정 삭제
         //   → 계정이 지워지면 DB가 프로필·핀·즐겨찾기·메모를 함께 지운다 (supabase/004_delete_account.sql)
         async deleteAccount(userId) {
@@ -7934,6 +7944,7 @@
         async deleteMemo(id) { const u = need(); db.memos = db.memos.filter(x => !(x.id === id && x.owner_id === u.id)); save(); },
         async uploadPhoto(dataUrl) { return dataUrl; },   // 체험 모드는 사진을 data URL 그대로 저장
         async deletePhoto() {},
+        async updateNickname(_userId, nickname) { const u = need(); u.nickname = nickname; save(); emit(); return nickname; },
         // 회원 탈퇴: 서버와 같은 결과가 되도록 내 핀(+그 핀의 즐겨찾기·메모 연결)·즐겨찾기·메모·계정을 지운다
         async deleteAccount() {
           const u = need();
@@ -8267,6 +8278,48 @@
       return form;
     }
 
+    // 마이페이지 이름(닉네임) 수정 칸. 저장하면 서버 profiles를 바꾸고, 내 핀의 등록자 이름도 다시 불러온다
+    function buildNicknameForm(onDone) {
+      const form = document.createElement("form");
+      form.className = "nickname-form";
+      const input = makeInput("text", "nickname", "nickname", { maxLength: 20, placeholder: "커뮤니티에 보일 이름 (1~20자)" });
+      input.setAttribute("aria-label", "새 이름");
+      const err = styledEl("div", "", "");
+      err.className = "account-error";
+      err.setAttribute("role", "alert");
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.className = "btn-pin-action btn-pin-save";
+      save.textContent = "저장";
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "btn-pin-action btn-pin-cancel";
+      cancel.textContent = "취소";
+      cancel.onclick = () => { err.textContent = ""; onDone(); };
+      form.append(input, styledEl("div", "display:flex; gap:8px;", [cancel, save]), err);
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        err.textContent = "";
+        const name = input.value.trim().replace(/\s+/g, " ");
+        if (!name) { err.textContent = "이름을 입력해 주세요."; return; }
+        if (name.length > 20) { err.textContent = "이름은 20자까지 쓸 수 있어요."; return; }
+        if (!currentUser) { err.textContent = "로그인이 필요해요."; return; }
+        if (name === currentUser.nickname) { onDone(); return; }
+        save.disabled = cancel.disabled = true;
+        try {
+          const saved = await Backend.updateNickname(currentUser.id, name);
+          await applyAuthUser({ ...currentUser, nickname: saved || name });   // 머리글·마이페이지 다시 그림
+          reloadPins().catch(() => {});   // 내 핀·커뮤니티의 등록자 이름
+          showToast("이름을 바꿨어요.");
+        } catch (ex) {
+          console.warn("[계정] 이름 수정 실패:", ex);
+          err.textContent = friendlyError(ex);
+          save.disabled = cancel.disabled = false;
+        }
+      };
+      return form;
+    }
+
     function renderMypage() {
       const box = document.getElementById("mypage-content");
       document.getElementById("mypage-heading").textContent = currentUser ? "마이페이지" : (authFormMode === "signup" ? "회원가입" : "로그인");
@@ -8276,10 +8329,27 @@
       card.className = "account-card";
       const avatar = styledEl("div", "width:44px; height:44px; border-radius:50%; background:#e4f6ef; color:#367b67; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:800; flex-shrink:0;",
         (currentUser.nickname || "?").slice(0, 1));
-      const who = styledEl("div", "min-width:0;", [
-        styledEl("b", "font-size:15px; color:#0f172a;", currentUser.nickname),
+      // 이름(닉네임) 줄: '이름 수정'을 누르면 그 자리에 입력 칸이 펼쳐진다 (2026-12-03 사용자 요청)
+      const nameRow = styledEl("div", "display:flex; align-items:center; gap:8px; flex-wrap:wrap;", [
+        styledEl("b", "font-size:15px; color:#0f172a; overflow-wrap:anywhere;", currentUser.nickname),
+      ]);
+      const editNameBtn = document.createElement("button");
+      editNameBtn.type = "button";
+      editNameBtn.className = "link-btn";
+      editNameBtn.textContent = "✏️ 이름 수정";
+      editNameBtn.setAttribute("aria-expanded", "false");
+      nameRow.append(editNameBtn);
+      const who = styledEl("div", "min-width:0; flex:1;", [
+        nameRow,
         styledEl("p", "font-size:11px; color:#94a3b8; margin-top:2px; overflow-wrap:anywhere;", `아이디 ${displayAccountId(currentUser.email)}`),
       ]);
+      const nameForm = buildNicknameForm(() => { nameForm.hidden = true; editNameBtn.setAttribute("aria-expanded", "false"); });
+      nameForm.hidden = true;
+      editNameBtn.onclick = () => {
+        nameForm.hidden = !nameForm.hidden;
+        editNameBtn.setAttribute("aria-expanded", String(!nameForm.hidden));
+        if (!nameForm.hidden) { const inp = nameForm.querySelector("input"); inp.value = currentUser.nickname; inp.focus(); inp.select(); }
+      };
       const myPinCount = getGangnamPins().filter(isMyPin).length;
       const memoCount = styledEl("b", "", "…");
       const stats = document.createElement("div");
@@ -8302,7 +8372,7 @@
         }
         catch (e) { showToast(friendlyError(e)); logout.disabled = false; }
       };
-      card.append(styledEl("div", "display:flex; align-items:center; gap:12px;", [avatar, who]), stats);
+      card.append(styledEl("div", "display:flex; align-items:center; gap:12px;", [avatar, who]), nameForm, stats);
       if (Backend.demo) {
         const note = styledEl("p", "", "⚠️ 체험 모드: 이 브라우저에만 저장돼요 (서버 연결 전).");
         note.className = "demo-badge";
