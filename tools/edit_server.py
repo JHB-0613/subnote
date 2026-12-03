@@ -161,10 +161,32 @@ def lan_addresses():
     return sorted(a for a in addrs if not a.startswith("127."))
 
 
+class DualStackServer(http.server.ThreadingHTTPServer):
+    """IPv6(::)와 IPv4를 같이 받는다. 브라우저는 localhost를 IPv6(::1)로 먼저 찾기 때문에,
+    IPv4만 받으면 같은 포트의 다른 서버(python -m http.server는 IPv6도 받음)로 요청이 가 버린다 → 저장이 501로 실패.
+    둘 다 받으면 다른 서버가 이미 포트를 쓰고 있을 때 켜지지 않고 바로 알려 준다."""
+    address_family = socket.AF_INET6
+    allow_reuse_address = False   # Windows에서 True면 이미 쓰는 포트에도 붙어 버린다
+
+    def server_bind(self):
+        try:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        except (AttributeError, OSError):
+            pass
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):   # Windows: 다른 프로그램과 포트를 나눠 쓰지 않게
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
     handler = partial(Handler, directory=ROOT)
-    server = http.server.ThreadingHTTPServer(("0.0.0.0", port), handler)
+    try:
+        server = DualStackServer(("::", port), handler)
+    except OSError as err:
+        print(f"{port} 포트를 이미 다른 서버가 쓰고 있습니다 ({err}).")
+        print("  python -m http.server 같은 다른 서버 창을 Ctrl+C로 끈 뒤 다시 실행하세요.")
+        sys.exit(1)
     q = f"?posedit=1&key={KEY}"
     print("sub note 위치 편집 서버 (끄기: Ctrl+C)")
     print(f"  이 PC:   http://localhost:{port}/{q}")
