@@ -820,6 +820,7 @@
     .facility-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
     .facility-sheet-type { font-size: 11px; font-weight: 800; color: #64748b; }
     .facility-sheet-title { font-size: 16px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+    .facility-sheet-desc { font-size: 12px; color: #334155; line-height: 1.5; max-height: 6.2em; overflow-y: auto; }
     .facility-sheet-note { font-size: 11px; color: #94a3b8; line-height: 1.4; }
 
     /* 계정 폼 · 마이페이지 · 커뮤니티 · 메모 */
@@ -1694,6 +1695,7 @@
           <button type="button" class="pin-route-btn end" onclick="setRouteFromSheet('end')"><span class="route-dot end" aria-hidden="true"></span>도착</button>
           <button type="button" class="pin-route-btn via" onclick="setRouteFromSheet('via')"><span class="route-dot via" aria-hidden="true"></span>경유</button>
         </div>
+        <p class="facility-sheet-desc" id="facility-sheet-desc" hidden></p>
         <p class="facility-sheet-note">배치도에서 읽은 위치라 실제와 몇 m 다를 수 있어요.</p>
       </dialog>
     </div>
@@ -1773,7 +1775,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03e</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03f</p>
     </div>
   </div>
 
@@ -1792,7 +1794,7 @@
     // - 둘 중 하나라도 비워두면 '체험 모드': 이 브라우저(localStorage)에만 저장하는 가짜 서버로 동작한다 (UI 개발·시연용).
     const SUPABASE_URL = "https://ieoewgtbspxwtvzrvbad.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_UfH3YIaSa7FbjzUWBoxlow_uc0xLesw";   // Publishable key (공개용)
-    const AI_SCHEMA_VERSION = "0.8";
+    const AI_SCHEMA_VERSION = "0.9";
 
     /* ========================================================
        1. 토스트 알림 헬퍼
@@ -2568,7 +2570,7 @@
           // 0.6: 층 연결점(계단·에스컬레이터·엘리베이터). 실내 길안내의 출발·도착 기준점 (좌표는 보내지 않는다)
           connectors: FLOOR_CONNECTORS.map(c => ({ id: c.id, type: c.type, name: c.name || c.type, floors: c.ends.map(e => e.floor) })),
           // 0.7: 배치도 시설 (출구·개찰구·화장실 등). 좌표 대신 가까운 출구·개찰구 이름(near)
-          places: places.map(p => ({ id: p.id, type: p.type, name: p.name, floor: p.floor, near: p.near })),
+          places: places.map(p => ({ id: p.id, type: p.type, name: p.name, floor: p.floor, near: p.near, ...(p.desc ? { desc: p.desc } : {}) })),
           // 0.6: 경로 찾기에서 이미 지도에 찍어 둔 출발 지점(현재 위치)
           routeStart: routeModeOn && routePick.start ? {
             floor: routePick.start.floor, label: routePick.start.label,
@@ -6454,7 +6456,7 @@
        reference/gangnam/B1_facilities.json(지하도상가 배치도에서 읽은 위치)을 불러와 핀이 아니라 글자로 지도에 띄운다.
        글자는 화면에서 늘 같은 크기(updateRouteScale), 겹치면 중요한 것만 남긴다(updateFacilityLabels).
        지도 표시 설정의 '시설 이름 보기'로 끄고 켠다 (localStorage subnote-facility-labels). 지금은 B1 자료만 있다. */
-    const FACILITY_DATA_URLS = { "강남역": { B1: "reference/gangnam/B1_facilities.json" } };
+    const FACILITY_DATA_URLS = { "강남역": { B1: "reference/gangnam/B1_facilities.json", B2: "reference/gangnam/B2_facilities.json" } };
     const FACILITY_LABEL_PX = 15;          // 글자 높이 (화면 픽셀)
     const FACILITY_LABEL_GAP_PX = 3;       // 글자끼리 이만큼은 띄운다 (겹치면 덜 중요한 쪽을 숨김)
     const FACILITY_LABELS_KEY = "subnote-facility-labels";
@@ -6468,6 +6470,7 @@
     //   규칙 안에서도 화면에서 겹치면 rank 순으로 숨고, 최대 확대에서는 규칙에 맞는 것이 모두 보인다
     const FACILITY_STYLE = {
       "출구":         { color: "#15803d", rank: 0 },
+      "승강장":       { color: "#059669", rank: 0 },   // B2 2호선 승강장 (교대·역삼 방면), 출구처럼 항상
       "엘리베이터":   { color: "#7c3aed", rank: 1, minZoom: 0.5 },
       "에스컬레이터": { color: "#c2410c", rank: 1, minZoom: 0.5 },
       "개찰구":       { color: "#1d4ed8", rank: 2, minZoom: 1 },
@@ -6539,7 +6542,7 @@
     function facilityItemsFromData(data, floor) {
       const fl = floor || data.floor || "";
       // src = 자료 파일 안 위치 (위치 편집 모드가 저장할 때 씀, 예: ["facilities", 3] / ["safety", "소화전", 0])
-      const items = (data.facilities || []).map((f, k) => ({ type: f.type, text: facilityLabelText(f), name: f.name || f.type, x: f.x, z: f.z, walkX: f.walkX, walkZ: f.walkZ, src: ["facilities", k] }));
+      const items = (data.facilities || []).map((f, k) => ({ type: f.type, text: facilityLabelText(f), name: f.name || f.type, desc: typeof f.desc === "string" ? f.desc : null, x: f.x, z: f.z, walkX: f.walkX, walkZ: f.walkZ, src: ["facilities", k] }));
       Object.entries(data.safety || {}).forEach(([type, list]) => list.forEach((s, k) => {
         const text = type === "휴대용 비상조명등" ? "비상조명등" : type;
         items.push({ type, text, name: text, x: s.x, z: s.z, src: ["safety", type, k] });
@@ -6551,7 +6554,7 @@
     /* ---------- AI가 아는 배치도 시설 (규격 0.7 context.places) ----------
        시설 자료를 역 단위로 모아 AI 요청에 보내고(좌표 대신 가까운 출구·개찰구 이름 near), AI가 준 placeId를
        지도 위치·길안내 지점으로 바꾼다. 글자 Sprite가 없는 층(아직 안 본 층)도 자료에서 바로 찾는다. */
-    const PLACE_NEAR_TYPES = ["출구", "개찰구", "연결통로", "상가"];   // near 기준이 되는 이름 있는 곳
+    const PLACE_NEAR_TYPES = ["출구", "개찰구", "연결통로", "상가", "승강장"];   // near 기준이 되는 이름 있는 곳
     const PLACE_NEAR_MAX_M = 30;
     const PLACE_NEAR_COUNT = 3;
     const stationPlacesPromise = {};   // 역 → Promise<시설 목록>
@@ -6621,7 +6624,7 @@
           sp.userData.floor = floor;
           // 길안내 지점: 배치도 자리가 벽·가게 안이면 가까운 걸을 수 있는 칸(walkX/walkZ)을 쓴다
           const hasWalk = Number.isFinite(it.walkX) && Number.isFinite(it.walkZ);
-          sp.userData.facility = { id: it.id, rank: st.rank, type: it.type, text: it.text, name: it.name, floor, y,
+          sp.userData.facility = { id: it.id, rank: st.rank, type: it.type, text: it.text, name: it.name, desc: it.desc || null, floor, y,
             routeX: hasWalk ? it.walkX : it.x, routeZ: hasWalk ? it.walkZ : it.z, hasWalk, url, src: it.src };
           if (posEditMode) applyPendingPosEdit(sp);   // 위치 편집: 저장 전에 옮겨 둔 자리 (층을 바꿨다 와도 유지)
           built.push(sp);
@@ -6774,6 +6777,10 @@
       facilitySheetPoint = facilityRoutePoint(o);
       document.getElementById("facility-sheet-type").textContent = `[${f.floor}] ${f.type}`;
       document.getElementById("facility-sheet-title").textContent = f.name;
+      // 설명 (예: 2호선 승강장의 '이 방면으로 가는 역')
+      const descEl = document.getElementById("facility-sheet-desc");
+      descEl.textContent = f.desc || "";
+      descEl.hidden = !f.desc;
       if (!facilitySheet.open) facilitySheet.show();
       // 핀을 눌렀을 때처럼 그 시설로 확대하며 이동 (방금 연 창에 가려지지 않게 창 위 영역 가운데로)
       if (isThreeInitialized && f.floor === activeFloor) focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());

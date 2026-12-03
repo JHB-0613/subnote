@@ -20,7 +20,7 @@
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
-const SCHEMA_VERSION = "0.8";
+const SCHEMA_VERSION = "0.9";
 const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
@@ -574,6 +574,7 @@ function readPlaces(ctx) {
       id: p.id.slice(0, 40), type: p.type.slice(0, 20), name: p.name.slice(0, 80),
       floor: /^B[0-9]+$/.test(p.floor) ? p.floor : "",
       near: typeof p.near === "string" ? p.near.slice(0, 80) : null,
+      desc: typeof p.desc === "string" ? p.desc.slice(0, 600) : null,   // 0.9 설명 (예: 2호선 승강장의 방면별 역 목록)
     }));
 }
 
@@ -592,7 +593,7 @@ function formatPlaces(places) {
   const out = [];
   for (const [type, list] of byType) {
     out.push(`· ${type} (${list.length}개)`);
-    list.forEach(p => out.push(`    - id=${p.id} | ${p.floor} | ${p.name}${p.near ? " | " + p.near : ""}`));
+    list.forEach(p => out.push(`    - id=${p.id} | ${p.floor} | ${p.name}${p.near ? " | " + p.near : ""}${p.desc ? " | 설명: " + p.desc : ""}`));
   }
   return out.join("\n");
 }
@@ -669,7 +670,7 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "5) 강남역 비상시 질문: 생명·안전이 걸리면 119 신고와 가까운 역무원·비상전화 이용을 가장 먼저 짧게 안내한 뒤 핀 위치를 알려준다. 속도가 중요하므로 needsWebSearch=false.",
     "",
     "[A-1. 강남역 배치도 시설] (강남역 질문에만 적용. 위 핀 절차보다 먼저 본다)",
-    "- [강남역 배치도 시설]은 역 지하도상가 배치도에서 읽은 실제 위치다(지금은 B1만). 출구·개찰구·2호선 계단·엘리베이터·에스컬레이터·화장실·연결통로·상가·ATM·경비데스크·비상구·장애인 편의시설·소화전·휴대용 비상조명등·인명구조기구함이 있다.",
+    "- [강남역 배치도 시설]은 역 지하도상가 배치도에서 읽은 실제 위치다(B1 전체 + B2는 2호선 승강장 2곳). 출구·개찰구·2호선 계단·엘리베이터·에스컬레이터·화장실·연결통로·상가·ATM·경비데스크·비상구·장애인 편의시설·소화전·휴대용 비상조명등·인명구조기구함·승강장이 있다.",
     "- 질문한 시설이 이 목록에 있으면 이것을 우선 쓴다: actions에 focus_place(placeId) 하나, blocks에 places(placeIds) 카드. intent=pin_locate. 같은 시설의 핀도 있으면 pins 카드를 함께 보여줄 수 있지만 focus는 focus_place 하나만.",
     "  단, 사용자가 말한 이름이 핀 제목과 맞으면(예: '타르트집') 그 핀을 쓴다. 상가(페스타스퀘어 등)는 그 이름이나 '상가'를 말했을 때만 쓴다.",
     "  분류 체계의 이름과 달라도 같은 시설이면 쓴다 (출입구→출구, ATM기→ATM, 휴대용 비상손전등→휴대용 비상조명등). 목록에 없는 시설(AED·자판기·물품보관함 등)은 위 핀 절차를 따른다.",
@@ -700,12 +701,23 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "- 걷는 방향·거리는 앱이 지도에서 계산해 보여준다. replyText·blocks에 '직진', '왼쪽으로', 'OO m'처럼 방향·거리를 지어내지 않는다.",
     "  replyText는 '엘리베이터에서 타르트집까지 경로를 지도에 표시했어요'처럼 출발·도착만 짧게. blocks는 짧은 paragraph 하나(+ 도착 핀이면 pins 카드, 도착 배치도 시설이면 places 카드)만 쓴다.",
     "- from(출발)을 채웠거나 [현재 상태]에 지도에서 찍은 출발 지점이 있으면 '지도에서 탭하세요'라는 말은 쓰지 않는다 (이미 경로가 그려진다). 탭 안내는 from이 null이고 찍은 출발 지점도 없을 때만.",
-    "- show_indoor_route를 넣으면 focus_pin·focus_place는 넣지 않는다. intent=pin_locate. route(역 사이 경로)는 null.",
+    "- show_indoor_route를 넣으면 focus_pin·focus_place는 넣지 않는다. intent=pin_locate. route(역 사이 경로)는 null (단, 아래 A-3은 예외).",
     "- 경유지(viaIds): 가는 길에 들르는 곳을 말하면('들러서', '들렀다가', '거쳐서', '~에 갔다가 ~로') 들르는 순서대로 그곳의 id를 viaIds에 넣는다 (최대 3곳,",
     "  배치도 시설 id·핀 id·층 연결점 id 중 맞는 것). 출발·도착은 그대로 from·to에 넣는다. 경유지가 없으면 viaIds는 null.",
     "  예) '8번 출구 쪽 엘리베이터에서 타르트집을 들러서 10번 출구로 나가고 싶어' → fromPlaceId=거리 칸에 8번 출구가 있는 엘리베이터의 id,",
     "  viaIds=[타르트집 핀의 id], toPlaceId=10번 출구의 id. replyText는 '엘리베이터에서 타르트집을 들러 10번 출구까지 경로를 표시했어요'처럼 짧게.",
     "  경유지를 찾을 수 없으면 경유지 없이 경로를 넣고 replyText에 그곳은 아직 앱에 등록되지 않았다고 말한다.",
+    "",
+    "[A-3. 강남역에서 2호선을 타고 다른 역으로 가기] (규격 0.9)",
+    "- 강남역에서(또는 출발역을 말하지 않고 강남역 화면에서) 2호선 역으로 가는 법·어느 쪽을 타는지 물으면(예: '잠실 가려면?', '홍대입구역 어떻게 가?', '2호선 시청 방향 어디서 타?'):",
+    "  aboutStation='강남역'. [강남역 배치도 시설]의 승강장(종류=승강장) 중 설명 칸의 역 목록에 목적지가 있는 승강장을 고른다 (목록 = 그 방면이 더 가까운 역, 괄호 = 강남역부터 정거장 수).",
+    "- actions에 show_indoor_route 하나: toPlaceId=그 승강장 id, 출발은 A-2와 같다(현재 위치를 말했으면 from, 아니면 null). 이 경우에는 route도 함께 채운다:",
+    "  intent=route_plan, route.from='강남', route.to=목적지, steps=[ride(line='2호선', from='강남', to=목적지, text='2호선 ○○ 방면 강남 → 목적지 (N정거장)')]. 다른 노선으로 갈아타야 하면 갈아타는 역까지 2호선 방면을 같은 방법으로 고르고 transfer·ride를 잇는다.",
+    "- replyText 첫 문장에 반드시 방면을 쓴다: 예) '2호선 **역삼 방면**(외선순환) 승강장에서 타세요. 잠실까지 6정거장이에요. 승강장까지 경로를 지도에 표시했어요.'",
+    "  방면·정거장 수는 설명 칸 그대로 쓰고 지어내지 않는다. 승강장 설명에 없는 역(신분당선 등 다른 노선)은 2호선 승강장으로 보내지 않는다 (신분당선 승강장은 아직 자료에 없다).",
+    "- 출발역이 강남역이 아닌 경로(예: '교대역에서 잠실')는 승강장을 쓰지 않고 [경로 계획]만.",
+    "- ⚠️ 목적지가 승강장 설명 목록에 없으면 2호선 승강장으로 보내지 않는다. 예) '판교 가려면?' → 판교는 신분당선 역이고 강남역에 신분당선이 있으므로",
+    "  '강남역에서 신분당선(광교 방면)을 타면 판교까지 바로 가요'처럼 [경로 계획]만 쓰고 show_indoor_route·places 카드는 넣지 않는다 (신분당선 승강장 위치는 아직 앱 자료에 없다).",
     "",
     "[B. 다른 역 질문 / 일반 질문]",
     "- 강남역 분류 체계·데이터·핀은 절대 쓰지 않는다. actions는 빈 배열이다.",
@@ -930,6 +942,25 @@ const PLACE_NEAR_ONLY = new Set(["출구", "개찰구", "연결통로", "상가"
 const PLACE_ID_RE = /\s*\(?\bB\d+-\d+\b\)?/g;
 function stripPlaceIds(s) { return typeof s === "string" ? s.replace(PLACE_ID_RE, "").replace(/\s+([,.)])/g, "$1") : s; }
 
+// 0.9: 질문에 나온 2호선 역 이름으로 승강장을 고른다 (승강장 설명(desc)의 '역삼(1), 선릉(2)…' 목록).
+// '삼성빌딩'처럼 역 이름이 다른 낱말 안에 든 경우는 빼려고 이름 바로 뒤 글자가 조사·'역' 등일 때만 센다.
+// 두 방면의 역이 함께 나오면(예: '잠실 가는데 교대 방면 맞아?') 판단하지 않는다 (null)
+const STATION_NAME_NEXT = /^(?:$|[^가-힣]|[역까로으에방가행은는이을를쪽갈도])/;
+function platformForMessage(message, allPlaces) {
+  const msg = noSpace(message);
+  const hits = new Map();   // 승강장 id → 가장 긴 역 이름
+  for (const p of allPlaces) {
+    if (p.type !== "승강장" || !p.desc) continue;
+    for (const m of p.desc.matchAll(/([가-힣0-9]{2,})\((\d+)\)/g)) {
+      const name = m[1];
+      let at = msg.indexOf(name);
+      while (at >= 0 && !STATION_NAME_NEXT.test(msg.slice(at + name.length))) at = msg.indexOf(name, at + 1);
+      if (at >= 0 && (!hits.has(p.id) || hits.get(p.id).name.length < name.length)) hits.set(p.id, { place: p, name, stops: Number(m[2]), followedByStation: msg.startsWith("역", at + name.length) });
+    }
+  }
+  return hits.size === 1 ? [...hits.values()][0] : null;
+}
+
 function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = [], message = "") {
   const pins = isGangnam(out.aboutStation) ? allPins : [];
   const byId = new Map(pins.map(p => [String(p.id), p]));
@@ -1031,7 +1062,59 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     }
   }
 
+  // 0.9 강남역 2호선으로 다른 역 가기: 질문의 역이 한 방면에만 있으면 그 승강장까지 경로 (AI가 빼먹었거나 반대 방면을 골랐을 때 바로잡음).
+  // 출발역이 강남역이 아닌 경로(route.from이 다른 역)는 건드리지 않는다
+  let platformFix = null;
+  const routeFromGangnam = route && /^강남(역)?$/.test(route.from.trim());
+  const fromOtherStation = route && route.from && !routeFromGangnam;
+  if (!fromOtherStation && (isGangnam(out.aboutStation) || routeFromGangnam)) {
+    const hit = platformForMessage(message, allPlaces);
+    const tripWords = /2호선|방면|가려면|가는\s*(길|법|방법)|가고\s*싶|갈래|어떻게\s*가|타야|어느\s*쪽|갈아타|몇\s*정거장/.test(message);
+    if (hit && (out.intent === "route_plan" || hit.followedByStation || tripWords)) {
+      const cur = actions.find(a => a.type === "show_indoor_route");
+      const curPlace = cur && cur.to && cur.to.placeId ? allPlaces.find(p => p.id === cur.to.placeId) : null;
+      if (!cur) {
+        actions = actions.filter(a => a.type !== "focus_pin" && a.type !== "focus_place");
+        actions.push({ type: "show_indoor_route", from: null, to: { placeId: hit.place.id } });
+        platformFix = hit;
+      } else if (curPlace && curPlace.type === "승강장" && curPlace.id !== hit.place.id) {
+        cur.to = { placeId: hit.place.id };
+        platformFix = hit;
+      }
+      if (platformFix) console.log("AI platform fix", hit.place.id, hit.name);
+    }
+    // 질문에 2호선 역(승강장 설명의 역)도 '승강장·방면·2호선' 같은 말도 없는데 AI가 2호선 승강장으로 경로를 그렸으면 뺀다
+    // ('판교 가려면?' → 신분당선인데 2호선 역삼 방면 승강장으로 보낸 사례, 2026-12-03 실제 시험)
+    if (!hit && !/승강장|방면|2호선|타는\s*곳/.test(message)) {
+      const bad = actions.find(a => a.type === "show_indoor_route" && a.to && a.to.placeId
+        && (allPlaces.find(p => p.id === a.to.placeId) || {}).type === "승강장");
+      if (bad) {
+        console.log("AI platform drop", bad.to.placeId);
+        actions = actions.filter(a => a !== bad);
+        if (Array.isArray(out.blocks)) out.blocks = out.blocks.filter(b => !(b && b.type === "places"));
+      }
+    }
+  }
+
   const reply = { text: typeof out.replyText === "string" && out.replyText ? stripPlaceIds(stripMarkdown(out.replyText)) : "답변이 비어 있습니다." };
+  // 승강장을 바로잡았으면 답변 첫머리에 방면을 넣는다 (AI 글이 반대 방면이거나 방면이 없을 수 있어서)
+  if (platformFix) {
+    const dirOf = p => p.name.replace(/\s*\(.*\)\s*$/, "").replace(/\s*승강장$/, "");   // '역삼 방면'
+    const dir = dirOf(platformFix.place);
+    const circle = (platformFix.place.desc.match(/2호선\s*(내선순환|외선순환)/) || [])[1];
+    const other = allPlaces.find(p => p.type === "승강장" && p.id !== platformFix.place.id);
+    if (!reply.text.includes(dir) || (other && reply.text.includes(dirOf(other)))) {
+      reply.text = `2호선 ${dir}${circle ? `(${circle})` : ""} 승강장에서 타세요. ${platformFix.name}까지 ${platformFix.stops}정거장이에요.`;
+      out.blocks = null;   // 반대 방면을 말한 블록이 남지 않게 (아래에서 요약 문단·승강장 카드를 다시 만든다)
+    }
+    // 역 사이 경로 단계 글에 남은 반대 방면도 바꾼다 ('홍대입구역 어떻게 가?' → AI가 역삼 방면이라 쓴 단계, 2026-12-03 실제 시험)
+    if (route && other) {
+      const oDir = dirOf(other), oCircle = (other.desc && other.desc.match(/2호선\s*(내선순환|외선순환)/) || [])[1];
+      const fix = t => typeof t !== "string" ? t
+        : t.split(oDir).join(dir).split(oDir.replace(/\s+/g, "")).join(dir).split(oCircle || " ").join(circle || oCircle || "");
+      route.steps.forEach(st => { for (const k of ["text", "line", "to", "from"]) if (st[k]) st[k] = fix(st[k]); });
+    }
+  }
   let blocks = sanitizeBlocks(out.blocks, byId, placeById).map(b => ({
     ...b,
     ...(b.text ? { text: stripPlaceIds(b.text) } : {}),
@@ -1054,7 +1137,7 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
       : { ...b, placeIds: b.placeIds.filter(id => placeById.get(id).type === mainPlace.type) })
       .filter(b => b.type !== "places" || b.placeIds.length);
   }
-  blocks = ensurePlaceCards(blocks, actions, places, reply.text);
+  blocks = ensurePlaceCards(blocks, actions, platformFix ? allPlaces : places, reply.text);
   // 119 안내가 있는데 비상 상자가 없으면, 첫 문단을 비상 상자로 바꿔 눈에 띄게 한다
   if (/119/.test(reply.text) && !blocks.some(b => b.type === "callout" && b.tone === "emergency")) {
     const i = blocks.findIndex(b => b.type === "paragraph" && /119/.test(b.text));
