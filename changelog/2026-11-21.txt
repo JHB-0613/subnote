@@ -1,0 +1,47 @@
+sub note 변경 기록 — 2026-11-21
+커밋 3개 (오래된 것부터)
+============================================================
+
+1. [17:17] CLAUDE.md 줄 수·파일 구조 갱신, 인계서 섹션 삭제, AGENTS.md·.gitignore 추가
+   커밋 dcc1456 · 500₩
+
+   - index.html 줄 수와 <style>/<script> 범위를 현재 값으로 수정
+   - 파일 구조에 AGENTS.md, .gitignore, .claude/ 추가
+   - 함수 표에 탐색 패널 함수와 openPinDialog·closePinModal 추가
+   - 저장소에 없는 인계서(project_handover_document.md) 관련 내용 삭제
+   - AGENTS.md: CLAUDE.md 사본 추가 (Codex 일괄 치환 오류 수정)
+   - .gitignore: Claude Code 개인 설정 파일 제외
+
+   바뀐 파일 (3개)
+    [추가] .gitignore
+    [추가] AGENTS.md
+    [수정] CLAUDE.md
+
+------------------------------------------------------------
+
+2. [17:24] README에 AI 대화·핀 분류 장 추가, 실행 포트·파일 구조·base_ 핀 설명 수정
+   커밋 ef9b3ec · 500₩
+
+   - 6장 AI 대화 안내, 5장 핀 분류 체계(층→상황→시설), 핀 id 규칙 표 추가
+   - 기술 스택에 Cloudflare Worker, Vercel·Gemini, 빌드 도구 없음 추가
+   - 실행 가이드: Worker CORS 때문에 8080 포트 필수 안내, 클론 주소 기입
+   - 파일 구조에 restarea_3d.glb, schemas/, worker/, ai-backend/, CLAUDE.md, AGENTS.md 추가
+   - base_ 핀을 2호선 기본 핀으로 바로잡고 층별 표에 반영
+   - PWA 오프라인 캐시 없음 명시, 근거 없는 좌표 오차 문구 삭제
+
+   바뀐 파일 (1개)
+    [수정] README.md
+
+------------------------------------------------------------
+
+3. [17:28] CLAUDE.md·AGENTS.md를 저장소에서 빼고 로컬 전용으로 .gitignore에 추가
+   커밋 99028b1 · 500₩
+
+   - git rm --cached로 추적만 해제 (로컬 파일은 유지)
+   - README 파일 구조에서 두 파일 항목 삭제
+
+   바뀐 파일 (4개)
+    [수정] .gitignore
+    [삭제] AGENTS.md
+    [삭제] CLAUDE.md
+    [수정] README.md

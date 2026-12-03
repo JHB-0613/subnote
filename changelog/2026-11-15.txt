@@ -1,0 +1,86 @@
+sub note 변경 기록 — 2026-11-15
+커밋 3개 (오래된 것부터)
+============================================================
+
+1. [20:33] AI 대화 통신 규격 v0.1 정의 및 프론트 클라이언트·목업 응답 추가
+   커밋 d288450 · 500₩
+
+   - schemas/ai-chat.v0.json: 요청(message, history, context.pins 등)과
+     응답(intent, reply.text, route.steps, actions) JSON Schema와 예시 추가.
+     필드는 추가만, 모르는 필드·action type은 무시, 필수는 reply.text만
+   - index.html:
+     - AI_CHAT_URL / AI_SCHEMA_VERSION 상수 추가 (비어 있으면 mockAiChat 사용)
+     - handleAiSubmit을 요청 생성 → 호출 → 정규화 → 렌더 → 지도 제어 흐름으로 교체
+     - AI 답변 패널(#ai-reply-panel): 답변 글, 경로 단계, 핀 바로가기 버튼
+     - focus_pin 처리: 다른 층이면 층 전환 후 포커스
+     - loadFloorGlbModel: 모델 로드 후 카메라 초기화가 핀 포커스를 덮어쓰던
+       문제를 pendingFocusPin 예약으로 해결
+   - CLAUDE.md: AI 대화 구조와 규격 사용법 정리
+
+   바뀐 파일 (3개)
+    [수정] CLAUDE.md
+    [수정] index.html
+    [추가] schemas/ai-chat.v0.json
+
+------------------------------------------------------------
+
+2. [22:34] AI 대화를 Gemini(Vercel 서울 리전)에 연결하고 웹 검색·강남역 핀 구분 추가
+   커밋 b684067 · 500₩
+
+   - ai-backend/: Vercel 함수(POST /api/chat, 리전 icn1) 신설
+     - Cloudflare Worker에서는 한국 요청이 홍콩(HKG) 경유로 판정돼 Gemini가
+       "User location is not supported"로 거절 → AI 호출을 서울 리전으로 이전
+     - 기본 모델 gemini-3.8-flash, thinkingLevel low, 호출당 15초 + 1회 재시도
+     - 2단계 처리: 1단계 JSON 스키마 강제(aboutStation·needsWebSearch·intent·
+       route·actions), needsWebSearch면 2단계 Google 검색 그라운딩으로 답변 교체
+       (검색 도구와 responseSchema를 같이 주면 검색을 건너뛰어 분리)
+     - aboutStation이 강남역일 때만 핀(actions, step.pinId) 허용
+     - 출처(reply.sources)와 Google 검색 제안(reply.searchSuggestionHtml) 반환
+   - index.html: AI_CHAT_URL을 Vercel 주소로 연결, 규격 0.2,
+     답변 패널에 출처 링크와 검색 제안(Shadow DOM) 표시
+   - schemas/ai-chat.v0.json: 0.2 (aboutStation, reply.sources,
+     reply.searchSuggestionHtml 추가, 기존 필드 유지)
+   - worker/subnote-proxy.js: 공공데이터 중계 Worker 코드 사본 (AI 기능 없음)
+   - CLAUDE.md: AI 백엔드 구조·환경변수·주의 사항 정리
+
+   바뀐 파일 (9개)
+    [수정] CLAUDE.md
+    [추가] ai-backend/.gitignore
+    [추가] ai-backend/api/chat.js
+    [추가] ai-backend/lib/ai-chat.js
+    [추가] ai-backend/package.json
+    [추가] ai-backend/vercel.json
+    [수정] index.html
+    [수정] schemas/ai-chat.v0.json
+    [추가] worker/subnote-proxy.js
+
+------------------------------------------------------------
+
+3. [23:55] 강남역 핀을 층→상황→시설로 분류하고 AI가 이 분류로 시설을 찾도록 연결
+   커밋 6d4316b · 500₩
+
+   - index.html: 핀 분류 체계 도입
+     - PIN_CATEGORY_GROUPS: 비상시·이동·탑승·편의시설·상가·음식·표·금융·기타
+       6개 그룹, 22개 시설 카테고리 (AED, 소화전, 개찰구, 계단, 자판기 등)
+     - 탐색 패널을 층 → 상황 → 시설 칩 필터로 변경 (핀 개수 표시),
+       지도 핀도 같은 필터(pinMatchesFilter) 적용
+     - 기존 핀·공공데이터 핀을 새 카테고리로 이전 (충전소→충전기, 편의점→상가,
+       휴식→벤치, 에스컬레이터·ATM기·물품보관함·표사는 곳 분리),
+       예전 이름은 normalizeCategory로 자동 변환
+     - 전용 아이콘이 없는 카테고리는 그룹 색 이모지 배지(2D)·그룹 색 핀(3D)
+     - AI 요청에 분류 체계(categoryGroups)와 핀 그룹을 담고, 강남역 핀은
+       화면과 무관하게 항상 전송. show_category 처리와 "모아보기" 버튼 추가
+   - ai-backend/lib/ai-chat.js:
+     - 지침에 분류 체계와 상황>시설별 핀 목록(핀 없는 시설 표시)을 넣고
+       질문을 상황·시설로 바꿔 현재 층 우선으로 핀을 찾는 절차 추가
+     - show_category 명령 (분류에 있는 그룹/시설만, 비면 안내 핀의 시설로)
+     - 강남역(핀) / 다른 역(웹 검색) 경로 분리. 다른 역의 시설·역 정보 질문은
+       AI가 빼먹어도 서버가 강제로 검색 (추측 답변 방지)
+   - schemas/ai-chat.v0.json: 0.3 (categoryGroups, pins[].group, show_category)
+   - CLAUDE.md: 분류 체계와 AI 처리 경로 정리
+
+   바뀐 파일 (4개)
+    [수정] CLAUDE.md
+    [수정] ai-backend/lib/ai-chat.js
+    [수정] index.html
+    [수정] schemas/ai-chat.v0.json

@@ -1,0 +1,247 @@
+sub note 변경 기록 — 2026-10-27
+커밋 28개 (오래된 것부터)
+============================================================
+
+1. [11:55] Update index.html
+   커밋 24a2196 · 500₩
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+2. [17:29] update
+   커밋 93e1849 · PlayerBaek
+
+   바뀐 파일 (4개)
+    [수정] gangnam_B1.glb
+    [수정] gangnam_B2.glb
+    [수정] gangnam_B3.glb
+    [수정] gangnam_B4.glb
+
+------------------------------------------------------------
+
+3. [17:34] Update index.html
+   커밋 8079533 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+4. [17:41] Update index.html
+   커밋 4a09e85 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+5. [17:47] Update index.html
+   커밋 f9f977a · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+6. [18:23] Update index.html
+   커밋 918a90b · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+7. [18:42] Update index.html
+   커밋 843a4c7 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+8. [18:52] Update index.html
+   커밋 347d758 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+9. [19:24] update
+   커밋 f4cfc60 · PlayerBaek
+
+   바뀐 파일 (12개)
+    [추가] Pins/Charging.png
+    [추가] Pins/Elevator.png
+    [추가] Pins/RestArea.png
+    [추가] Pins/Restroom.png
+    [추가] Pins/Store.png
+    [추가] Pins/Trash.png
+    [수정] index.html
+    [추가] logo/subnote.png
+    [이름 변경] gangnam_B1.glb → models/gangnam/gangnam_B1.glb
+    [이름 변경] gangnam_B2.glb → models/gangnam/gangnam_B2.glb
+    [이름 변경] gangnam_B3.glb → models/gangnam/gangnam_B3.glb
+    [이름 변경] gangnam_B4.glb → models/gangnam/gangnam_B4.glb
+
+------------------------------------------------------------
+
+10. [19:28] Update index.html
+   커밋 b29bf56 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+11. [19:35] upload
+   커밋 61b09fd · PlayerBaek
+
+   바뀐 파일 (2개)
+    [추가] Pins/trashcan_3d.glb
+    [수정] index.html
+
+------------------------------------------------------------
+
+12. [19:41] Update index.html
+   커밋 35675f5 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+13. [19:43] Update trashcan_3d.glb
+   커밋 db0b997 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] Pins/trashcan_3d.glb
+
+------------------------------------------------------------
+
+14. [19:46] Update index.html
+   커밋 ede1c2f · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+15. [19:58] Update index.html
+   커밋 65ab564 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+16. [20:01] Update index.html
+   커밋 bd44c65 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+17. [20:10] upload
+   커밋 99d6e79 · PlayerBaek
+
+   바뀐 파일 (2개)
+    [추가] Pins/elevator_3d.glb
+    [수정] index.html
+
+------------------------------------------------------------
+
+18. [20:18] Update index.html
+   커밋 23d1263 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+19. [20:51] Update elevator_3d.glb
+   커밋 318132f · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] Pins/elevator_3d.glb
+
+------------------------------------------------------------
+
+20. [20:58] Update index.html
+   커밋 b5a4c62 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+21. [21:03] Update index.html
+   커밋 d536842 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] index.html
+
+------------------------------------------------------------
+
+22. [21:28] update
+   커밋 305a684 · PlayerBaek
+
+   바뀐 파일 (6개)
+    [추가] Pins/charging_3d.glb
+    [추가] Pins/restarea_3d.glb
+    [추가] Pins/restroom_3d.glb
+    [추가] Pins/store_3d.glb
+    [수정] Pins/trashcan_3d.glb
+    [수정] index.html
+
+------------------------------------------------------------
+
+23. [21:33] update
+   커밋 8e36880 · PlayerBaek
+
+   바뀐 파일 (2개)
+    [수정] Pins/elevator_3d.glb
+    [수정] index.html
+
+------------------------------------------------------------
+
+24. [21:36] Update elevator_3d.glb
+   커밋 0b4b528 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [수정] Pins/elevator_3d.glb
+
+------------------------------------------------------------
+
+25. [21:38] Delete elevator_3d.glb
+   커밋 a6eb95a · PlayerBaek
+
+   바뀐 파일 (1개)
+    [삭제] Pins/elevator_3d.glb
+
+------------------------------------------------------------
+
+26. [21:39] Create elevater_3d.glb
+   커밋 4edbd74 · PlayerBaek
+
+   바뀐 파일 (1개)
+    [추가] Pins/elevater_3d.glb
+
+------------------------------------------------------------
+
+27. [21:47] Add files via upload
+   커밋 7ceaa2e · 500₩
+
+   바뀐 파일 (1개)
+    [추가] elevator_3d.glb
+
+------------------------------------------------------------
+
+28. [21:50] Add files via upload
+   커밋 e20c6e1 · 500₩
+
+   바뀐 파일 (1개)
+    [추가] Pins/elevator_3d.glb

@@ -1,0 +1,18 @@
+sub note 변경 기록 — 2026-11-14
+커밋 1개 (오래된 것부터)
+============================================================
+
+1. [16:14] 공공데이터 API 키를 Cloudflare Worker 프록시로 이전
+   커밋 69344a8 · 500₩
+
+   - index.html: 하드코딩된 API_KEY 제거, <script> 상단 PROXY_URL 상수 추가,
+     fetchAndGenerateApiPins가 ${PROXY_URL}/facility/{op}를 호출하도록 변경
+   - README.md: 평문 키 삭제, 프록시 구조와 키 교체 방법 문서화
+   - CLAUDE.md: 프로젝트 작업 가이드 추가 (프록시·CORS 허용 Origin 포함)
+   - .claude/launch.json: 로컬 미리보기 서버(python http.server 8080) 설정
+
+   바뀐 파일 (4개)
+    [추가] .claude/launch.json
+    [추가] CLAUDE.md
+    [수정] README.md
+    [수정] index.html

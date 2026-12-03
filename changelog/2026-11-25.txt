@@ -1,0 +1,10 @@
+sub note 변경 기록 — 2026-11-25
+커밋 1개 (오래된 것부터)
+============================================================
+
+1. [23:30] update
+   커밋 e89ee2d · 500₩
+
+   바뀐 파일 (2개)
+    [추가] .claude/agents/planner.md
+    [추가] .claude/agents/security-reviewer.md

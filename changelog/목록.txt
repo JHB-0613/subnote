@@ -1,0 +1,220 @@
+sub note 날짜별 변경 기록 목록
+
+날짜별 자세한 내용은 같은 폴더의 YYYY-MM-DD.txt 파일을 연다.
+덧붙이기: 커밋한 뒤 python tools/make_changelog.py (새 커밋만 추가, 적힌 내용은 그대로)
+
+============================================================
+
+2026-12-03  (커밋 14개)
+  - AI가 B1 배치도 시설(출구·개찰구·화장실 등 87곳)을 알아듣게 함 (규격 0.7)
+  - 시설·층 연결점 위치를 지도에서 끌어 옮겨 파일에 저장하는 위치 편집 모드 추가
+  - 편집 서버가 IPv4·IPv6를 함께 받고, 8080을 다른 서버가 쓰면 켜지지 않게 수정
+  - 위치 편집 모드로 12번·1번 출구와 B1 엘리베이터 연결점 위치 조정
+  - 경유지 길안내(AI 규격 0.8), 경로 패널 접기, 시설 글자 확대 배율 규칙, 키보드 뒤로가기 수정
+  - 위치 편집 모드에 지금 확대 배율·고른 글자의 배율 규칙 표시, 규칙에 걸린 글자는 흐리게
+  - 시설 글자 확대 배율 기준 지정, 2호선 개찰구 안 엘리베이터 2곳 위치 조정
+  - 앱 버전 2026-12-03c, B1 출구 이름 정리(7번·2번 출구)와 출구·남쪽 엘리베이터 위치 조정
+  - 실내 지도 축소 한계 0.45배, 2D 탑뷰도 좌우 회전, 앱 버전 2026-12-03d
+  - 2D 지도 두 손가락 비틀기 회전(지도 앱 방식), 앱 버전 2026-12-03e
+  - B2 2호선 승강장(교대·역삼 방면)과 AI 방면 안내(규격 0.9), 2호선 B1↔B2 연결점, 앱 버전 2026-12-03f
+  - 지도에 보기 3칸 슬라이드(시설 이름 / 함께 / 핀만), 앱 버전 2026-12-03g
+  - 마이페이지에서 이름(닉네임) 수정, 앱 버전 2026-12-03h
+  - 이름(닉네임) 중복 금지, 앱 버전 2026-12-03i
+
+2026-12-02  (커밋 6개)
+  - 안 쓰는 Cloudflare Worker 중계 코드(worker/subnote-proxy.js) 삭제, README 정리
+  - 강남역 지하도상가 배치도와 B1 시설 위치 자료(reference/gangnam) 추가
+  - 강남역 배치도를 개찰구가 들어간 판으로 교체, 개찰구·2호선 계단·엘리베이터 위치 추가
+  - B1 지도에 배치도 시설 위치를 이름 글자로 표시 (출구·개찰구·엘리베이터·화장실 등)
+  - 시설 이름 글자를 눌러 출발·도착 지정, 최대 확대에서 모든 글자 표시
+  - 시설 이름 글자를 누르면 핀처럼 확대·가운데 정렬
+
+2026-12-01  (커밋 11개)
+  - 걸으며 안내 1단계: 걸음 수로 경로선 위 현재 위치를 옮기기
+  - 걸음 판정 개선: 폰을 들고 걸어도 세고, 흔들기만 하면 세지 않게
+  - 걸으며 안내 2단계: 나침반 방향 부채꼴과 반대 방향 안내
+  - 나침반 방향 보정: 앱 지도와 실제 북쪽의 각도(22°)와 서울 자기 편각(-9°) 반영
+  - 걸으며 안내 3단계: 보폭 보정을 마이페이지 설정으로
+  - 핀 창에서 길안내 출발·도착 고르기, 걸음 센서 10초 기록(진단용)
+  - 내 핀도 먼저 보기 화면으로 열고 '수정하기'로 수정, 강남구청역에서 실내 지도가 켜지던 문제 수정
+  - 손을 앞뒤로 흔들며 걸어도 걸음을 세도록 리듬 계수기 추가
+  - 앱을 잠깐 떠났다 와도 걸으며 안내 유지, 못 센 걸음 어림 반영
+  - README 진행 현황 최신화: 걸음 감지 상태, 최근 기능, 안드로이드 앱 감싸기 결정 대기
+  - README 저장소 주소를 maptest에서 subnote로 변경 (GitHub 저장소 이름 변경 반영)
+
+2026-11-29  (커밋 8개)
+  - AI 백엔드를 OpenAI로 전환할 수 있게 웹 검색 추가, 응답 속도 조정
+  - README에 현재 AI 공급자(OpenAI)·Vercel 별도 배포 절차·비용 안내 반영
+  - 강남역 실내 경로 찾기 추가: 지도에서 출발·도착 탭, 건물을 피하는 경로선 2D/3D 표시
+  - 앱 버전을 2026-11-29a로 올림 (실내 경로 찾기 배포 확인용)
+  - 실내 경로: 층을 넘는 경로(계단·에스컬레이터·엘리베이터)와 핀·연결점 근처 탭 맞춤
+  - AI 실내 길안내 연동 (규격 0.6): 현재 위치·목적지를 말하면 지도에 경로선
+  - 규격 파일 ai-chat.v0.json 줄바꿈을 원래대로(LF) 되돌림 (내용 변경 없음)
+  - README를 현재 코드에 맞게 정리하고 진행 현황·남은 일 장 추가
+
+2026-11-25  (커밋 1개)
+  - update
+
+2026-11-24  (커밋 2개)
+  - 핀 목록·핀 사진 주석을 서버 저장(Supabase) 방식에 맞게 수정
+  - README에 앱 아이콘·휴대폰 뒤로가기·서비스 워커 캐시 우회 내용 반영
+
+2026-11-23  (커밋 9개)
+  - 핀 이동을 부드럽게, 아이디 가입, 메모 + 버튼, 회원 탈퇴 추가
+  - 앱 아이콘을 정사각형으로 만들고 manifest·아이폰·탭 아이콘 연결
+  - manifest 주소에 버전을 붙여 휴대폰이 새 아이콘을 받게 함
+  - 휴대폰 뒤로가기 키로 열린 창·패널을 하나씩 닫기
+  - 뒤로가기를 화면 단위로 한 단계씩, 첫 화면에서는 종료 확인
+  - 뒤로가기를 CloseWatcher로 처리해 조작 전 종료·종료 버튼 문제 해결
+  - 종료 확인 창 대신 뒤로가기 두 번으로 앱 종료
+  - 뒤로가기를 history 항목 방식으로 되돌리고 두 번 눌러 종료
+  - 설치한 앱이 예전 코드로 열리지 않게 서비스 워커 캐시 우회, 앱 버전 표시
+
+2026-11-22  (커밋 8개)
+  - AI 대화에서 길안내와 무관한 질문을 막고 다시 질문하도록 안내 (규격 0.5)
+  - 핀 이동 시 AI 답변 창 닫기, 선택 핀 튀어나옴 효과, 핀 정보 창 끌어내려 닫기, 핀 가운데 정렬
+  - 핀 정보 창 peek 상태·목업 안 고정, 새 핀 등록 시 임시 핀 표시, 핀 이동 시 화면 확대
+  - 새 핀 등록 시 카테고리를 '카테고리 선택 없음'으로 시작 (고르지 않으면 '기타'로 저장)
+  - 핀 정보 창을 끈 만큼만 움직이게 하고 올림 20%·내림 60% 기준으로 끝까지 이동
+  - 모바일에서 지도 탭으로 핀 생성·수정 창이 열리지 않던 문제 수정
+  - 강남역 핀을 모두 비우고 공공데이터 API 자동 핀 생성 제거
+  - 로그인·핀 저장(Supabase), 내 핀만 보기, 즐겨찾기, 커뮤니티, 메모 기능 추가
+
+2026-11-21  (커밋 3개)
+  - CLAUDE.md 줄 수·파일 구조 갱신, 인계서 섹션 삭제, AGENTS.md·.gitignore 추가
+  - README에 AI 대화·핀 분류 장 추가, 실행 포트·파일 구조·base_ 핀 설명 수정
+  - CLAUDE.md·AGENTS.md를 저장소에서 빼고 로컬 전용으로 .gitignore에 추가
+
+2026-11-19  (커밋 1개)
+  - Update CLAUDE.md
+
+2026-11-18  (커밋 1개)
+  - 핀 글 HTML 실행 차단, CDN 무결성 검사, 핀 창을 dialog로 바꾸고 창 밖 클릭 닫기 추가
+
+2026-11-17  (커밋 1개)
+  - AI 답변을 표·목록·핀 카드 블록으로 표시하고 핀 사진 칸 추가
+
+2026-11-15  (커밋 3개)
+  - AI 대화 통신 규격 v0.1 정의 및 프론트 클라이언트·목업 응답 추가
+  - AI 대화를 Gemini(Vercel 서울 리전)에 연결하고 웹 검색·강남역 핀 구분 추가
+  - 강남역 핀을 층→상황→시설로 분류하고 AI가 이 분류로 시설을 찾도록 연결
+
+2026-11-14  (커밋 1개)
+  - 공공데이터 API 키를 Cloudflare Worker 프록시로 이전
+
+2026-11-08  (커밋 6개)
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Create README.md
+
+2026-11-03  (커밋 1개)
+  - update mobile app
+
+2026-10-28  (커밋 1개)
+  - delete file
+
+2026-10-27  (커밋 28개)
+  - Update index.html
+  - update
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - update
+  - Update index.html
+  - upload
+  - Update index.html
+  - Update trashcan_3d.glb
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - upload
+  - Update index.html
+  - Update elevator_3d.glb
+  - Update index.html
+  - Update index.html
+  - update
+  - update
+  - Update elevator_3d.glb
+  - Delete elevator_3d.glb
+  - Create elevater_3d.glb
+  - Add files via upload
+  - Add files via upload
+
+2026-10-26  (커밋 57개)
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update print statement to reflect goodbye message
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Add files via upload
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Rename 강남역_b1 b3.obj to gangnam_b1_b3.obj
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Add files via upload
+  - Update index.html
+  - upload
+  - update
+  - update
+  - update
+  - update
+  - update
+  - Update index.html
+  - update
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+  - Update index.html
+
+2026-10-25  (커밋 9개)
+  - Add files via upload
+  - Update index.html
+  - Add files via upload
+  - Add files via upload
+  - Add files via upload
+  - Add files via upload
+  - Add files via upload
+  - Add files via upload
+  - Add files via upload
+
+2026-10-15  (커밋 1개)
+  - Create index.html

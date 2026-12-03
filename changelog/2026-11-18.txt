@@ -1,0 +1,18 @@
+sub note 변경 기록 — 2026-11-18
+커밋 1개 (오래된 것부터)
+============================================================
+
+1. [11:14] 핀 글 HTML 실행 차단, CDN 무결성 검사, 핀 창을 dialog로 바꾸고 창 밖 클릭 닫기 추가
+   커밋 17f7047 · 500₩
+
+   - 탐색 목록·커뮤니티·메모 탭의 핀 제목·설명을 innerHTML 대신 textContent로 넣음 (styledEl)
+   - Three.js CDN 스크립트에 SRI(sha384)·crossorigin·referrerpolicy 추가, 쓰지 않던 OBJLoader 제거
+   - 핀 등록·수정 창을 <dialog> + showModal()로 변경 (Esc·뒤로가기 닫기, 뒤 화면 비활성화)
+   - closedby="any"로 창 밖을 누르면 닫히게 하고, 미지원 브라우저(Safari)용 대체 코드 추가
+   - 지도 클릭 처리를 pointerup에서 click으로 옮겨 창이 열리자마자 닫히던 문제 수정
+   - 비우기용 innerHTML = "" 17곳을 replaceChildren()으로 변경
+   - CLAUDE.md에 CDN 해시 재계산 안내 추가
+
+   바뀐 파일 (2개)
+    [수정] CLAUDE.md
+    [수정] index.html
