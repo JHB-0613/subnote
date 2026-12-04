@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#ffffff">
-  <link rel="manifest" href="./manifest.json?v=2"><!-- 아이콘을 바꾸면 v를 올린다 (휴대폰에 캐시된 예전 manifest 대신 새로 받게) -->
+  <link rel="manifest" href="./manifest.json?v=3"><!-- 아이콘·설정을 바꾸면 v를 올린다 (휴대폰에 캐시된 예전 manifest 대신 새로 받게) -->
   <link rel="apple-touch-icon" sizes="180x180" href="./logo/icons/apple-touch-icon-180.png">
   <link rel="icon" type="image/png" sizes="48x48" href="./logo/icons/favicon-48.png">
   <title>sub note - 서울 지하철 스마트 실내 내비게이션 & 3D 맵</title>
@@ -76,7 +76,8 @@
       flex-direction: column;
     }
 
-    @media (max-width: 480px) {
+    /* 휴대폰(폭 480px 이하) 또는 앱으로 설치해 연 경우(태블릿 포함: standalone·fullscreen)는 목업 틀 없이 화면 전체 */
+    @media (max-width: 480px), (display-mode: standalone), (display-mode: fullscreen) {
       /* body 자체의 회색 배경을 앱 배경과 동일하게 화이트/연그레이로 통일 */
       body {
         background-color: var(--bg-main) !important;
@@ -916,6 +917,7 @@
     .route-panel {
       position: absolute;
       left: 14px; right: 14px;
+      max-width: 560px; margin-inline: auto;   /* 태블릿처럼 넓은 화면에서는 가운데 560px까지만 */
       bottom: calc(80px + env(safe-area-inset-bottom, 0px));
       z-index: 55;
       background: #ffffff;
@@ -1254,9 +1256,9 @@
       .pin-modal.settling { transition: translate 0.22s ease, clip-path 0.22s ease; }
     }
 
-    @media (max-width: 480px) {
-      /* 실제 모바일: 프레임이 화면 전체이므로 좌우 16px 여백만 */
-      .pin-modal { --frame-w: 100vw; --frame-h: 100dvh; }
+    @media (max-width: 480px), (display-mode: standalone), (display-mode: fullscreen) {
+      /* 실제 모바일·설치한 앱: 프레임이 화면 전체이므로 좌우 16px 여백만 (태블릿처럼 넓으면 560px까지만) */
+      .pin-modal { --frame-w: 100vw; --frame-h: 100dvh; width: min(calc(100vw - 32px), 560px); }
     }
 
     .pin-input, .pin-textarea, .pin-select {
@@ -1799,7 +1801,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-03i</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-04b</p>
     </div>
   </div>
 
@@ -8735,6 +8737,16 @@
       if (Backend.unavailable) showToast("서버에 연결하지 못해 로그인·핀 저장을 쓸 수 없어요. 새로고침해 주세요.");
     })();
 
+    // 설치한 앱의 화면 방향: manifest는 orientation "any"(태블릿은 가로도 허용, 2026-12-04 사용자 요청)이고
+    // 휴대폰(화면 짧은 변 600px 미만)만 세로로 묶는다. screen.orientation.lock은 설치한 앱·전체화면에서만 되고
+    // 아이폰·PC는 지원하지 않아 실패하면 그냥 둔다 (아이폰 홈 화면 앱은 기기 회전 잠금을 따름)
+    function lockPhonePortrait() {
+      const installed = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
+      const phone = Math.min(screen.width, screen.height) < 600;
+      if (!installed || !phone || !screen.orientation || !screen.orientation.lock) return;
+      screen.orientation.lock("portrait").catch(() => {});
+    }
+
     // 모바일 접속 시 첫 화면 터치로 브라우저 상/하단 UI 전체화면 숨김 처리
     function enableFullScreenOnMobile() {
       const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth <= 480;
@@ -8847,6 +8859,7 @@
       initPosEditMode();       // 주소에 ?posedit=1이면 위치 편집 막대
       initStations().then(() => restoreWalkSession()).catch(err => console.warn("[걸으며 안내] 이어 가기 실패:", err));
       enableFullScreenOnMobile();
+      lockPhonePortrait();
     });
     
     if ('serviceWorker' in navigator) {
