@@ -24,7 +24,8 @@ STATUS = {"A": "추가", "M": "수정", "D": "삭제", "R": "이름 변경", "C"
 
 
 def git(*args):
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True,
+    # core.quotepath=false: 한글 파일 이름(목록.txt)을 "changelog/ë..."처럼 따옴표로 감싸지 않게
+    return subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=ROOT, capture_output=True,
                           encoding="utf-8", check=True).stdout
 
 
