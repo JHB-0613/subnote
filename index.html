@@ -1814,7 +1814,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06d</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06e</p>
     </div>
   </div>
 
@@ -2525,7 +2525,7 @@
 
     function zoom3D(delta) {
       if (!camera) return;
-      camera.zoom = Math.min(Math.max(camera.zoom + delta, INDOOR_MIN_ZOOM), 3.5);
+      camera.zoom = Math.min(Math.max(camera.zoom + delta, INDOOR_MIN_ZOOM), INDOOR_MAX_ZOOM[currentIndoorMode] || 4);
       camera.updateProjectionMatrix();
       if (controls) controls.update();
       update2DPinsScaling();
@@ -3356,6 +3356,7 @@
       syncPinsTo3D();
     }
 
+    const TOPDOWN_VIEW_WIDTH = 54;   // 2D 탑뷰 기본 화면에 보이는 가로 폭(m, 배율 1). 처음 화면·2D 버튼 전환 모두 이 값
     function setCameraToTopDownView() {
       if (!controls || !camera || !renderer) return;
 
@@ -3372,12 +3373,13 @@
       // 층수에 따라 카메라 뷰포트 센터 자동 변경
       let targetX = 0.0;
       let targetZ = -10.0; // B1, B2: 상단(2호선)과 하단(신분당선) 전체를 한눈에 볼 수 있는 중심
-      let targetViewWidth = 100;
+      // 보이는 폭은 2D 버튼 전환(transitionCamera)과 같은 TOPDOWN_VIEW_WIDTH.
+      // 예전엔 처음 화면만 100(B3·B4 75)이라 3D → 2D로 돌아왔을 때와 확대 정도·계단 자리가 달랐다 (2026-12-06)
+      const targetViewWidth = TOPDOWN_VIEW_WIDTH;
 
       if (activeFloor === "B3" || activeFloor === "B4") {
         targetX = -13.0;
         targetZ = 40.0;   // B3, B4: 신분당선 대합실 및 승강장 중심
-        targetViewWidth = 75;
       }
       const targetViewHeight = targetViewWidth / aspect;
 
@@ -3474,7 +3476,7 @@
       const targetWidth3D = targetHeight3D * aspect;
 
       const dist2D = 220;
-      const targetWidth2D = 54;
+      const targetWidth2D = TOPDOWN_VIEW_WIDTH;
       const targetHeight2D = targetWidth2D / aspect;
 
       // 현재 카메라의 실제 프러스텀(화각)을 시작점으로 설정
@@ -3789,7 +3791,8 @@
         renderer.setSize(w, h);
         const asp = w / h;
         if (currentIndoorMode === "2D") {
-          const tw = (activeFloor === "B3" || activeFloor === "B4") ? 75 : 100;
+          // 처음 화면·2D 전환과 같은 폭 (예전 100/75가 남아 있어 휴대폰 주소창·화면 회전 때마다 최대 확대가 달라졌다, 2026-12-06)
+          const tw = TOPDOWN_VIEW_WIDTH;
           camera.left = -tw / 2; camera.right = tw / 2;
           camera.top = (tw / asp) / 2; camera.bottom = -(tw / asp) / 2;
         } else {
