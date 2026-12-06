@@ -1814,7 +1814,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06b</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06c</p>
     </div>
   </div>
 
@@ -3299,6 +3299,30 @@
       "B3": "models/gangnam/gangnam_B3.glb",
       "B4": "models/gangnam/gangnam_B4.glb"
     };
+    // 모델 파일을 앱 월드 좌표로 옮기는 값 {scale, x, y, z} (없으면 파일 좌표 그대로).
+    // 새 B1(2026-12-06)은 배치도를 따라 그린 축소 모델(1 = 약 18.4m, 바닥 y≈0.027)이라
+    // 예전 층 모델(B2~B4)·층 연결점·시설 자료와 같은 자리(바닥 y≈11.4)에 맞춘다. 모델을 바꾸면 이 값과 시설 자료 mapping을 다시 잡는다.
+    // gray = 면 재질 밝기(선형 0~1). 새 B1은 거의 흰색(0.96) 한 재질이라 3D에서 바닥·벽이 구분되지 않아 예전 모델과 같은 0.36으로 맞춘다 (검은 선은 그대로)
+    const FLOOR_MODEL_TRANSFORM = {
+      "models/gangnam/gangnam_B1.glb": { scale: 18.44, x: 34.48, y: 10.9, z: 1.53, gray: 0.36 }
+    };
+    function applyFloorModelTransform(root, file) {
+      const t = FLOOR_MODEL_TRANSFORM[file];
+      if (root && t) {
+        root.scale.setScalar(t.scale);
+        root.position.set(t.x, t.y, t.z);
+        root.updateMatrixWorld(true);
+        if (Number.isFinite(t.gray)) {
+          root.traverse(c => {
+            if (!c.isMesh || !c.material) return;
+            (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => {
+              if (m.color && m.color.r + m.color.g + m.color.b > 1.5) m.color.setRGB(t.gray, t.gray, t.gray);
+            });
+          });
+        }
+      }
+      return root;
+    }
 
     let cameraAnimFrameId = null; // 실행 중인 애니메이션 프레임 추적 변수
 
@@ -3541,7 +3565,7 @@
     // 터치는 setup2DTouchGesture의 두 손가락 비틀기(지도 앱 방식). 3D는 그대로 두 손가락을 함께 좌우로 끌기.
     // 2D 핀 아이콘은 update2DPinsScaling에서 화면에 똑바로 세운다
     const INDOOR_MIN_ZOOM = 0.45;
-    const INDOOR_MAX_ZOOM = { "2D": 2.5, "3D": 4.0 };
+    const INDOOR_MAX_ZOOM = { "2D": 3.0, "3D": 4.0 };   // 2D 3.0 = 가게 칸 이름이 다 보이게 (2026-12-06, 예전 2.5)
     const TOPDOWN_PHI = 0.001;   // 정수직 탑뷰 (짐벌 락 방지 미세값, transitionCamera와 같음)
     function applyControlsForMode(mode) {
       controls.enableRotate = true;
@@ -3825,6 +3849,7 @@
             return;
           }
           loadingIndicator.style.display = "none";
+          applyFloorModelTransform(model, fileName);
 
           model.traverse((child) => {
             if (child.isMesh) {
@@ -4313,7 +4338,7 @@
       if (!navGridLoading[key]) {
         navGridLoading[key] = new Promise((resolve, reject) => {
           new THREE.GLTFLoader().load(key, (gltf) => {
-            const g = navGridCache[key] || buildNavGrid(gltf.scene);
+            const g = navGridCache[key] || buildNavGrid(applyFloorModelTransform(gltf.scene, key));
             navGridCache[key] = g;
             gltf.scene.traverse(c => {
               if (!c.isMesh) return;
@@ -4637,7 +4662,9 @@
        - 층별 보기에서는 층 이동 구간의 앞 절반은 앞 층, 뒤 절반은 다음 층에 그린다. 수평 거리가 0.3m 미만(엘리베이터, 지금 임시 연결점)이면
          층별 보기에서는 안 그리고, 전체 보기에서만 세로 선으로 잇는다.
        connectors.json 연결점에 선택 필드 path: [{x, z}] (ends[0] 쪽에서 마지막 끝 쪽 순서, 계단참 등 꺾이는 곳)를 넣을 수 있다. */
-    const OVERVIEW_MODEL_MAP = { "강남역": "models/gangnam/gangnam_all.glb" };   // 파일 이름은 새 모델이 오면 맞춘다
+    // 통짜 모델. 사용자가 올린 models/gangnam/gangnam.glb(2026-12-06)는 새 B1과 같은 축소 좌표지만 아래층 높이가 지금 B2~B4 모델과 달라
+    // (B1→B2 약 7m vs 지금 12.2m) 경로선이 어긋난다 → 새 B2~B4가 오면 이 이름을 gangnam.glb로 바꾸고 FLOOR_MODEL_TRANSFORM에 같은 값을 넣는다.
+    const OVERVIEW_MODEL_MAP = { "강남역": "models/gangnam/gangnam_all.glb" };
     const OVERVIEW_MODEL_OPACITY = 0.35;
     const ROUTE_TRANSFER_MIN_XZ = 0.3;   // 이보다 짧으면 수직 이동(엘리베이터)으로 본다
     let routeOverviewOn = false;
@@ -4651,7 +4678,7 @@
       if (overviewModelPromise) return overviewModelPromise;
       const stName = currentSelectedStation ? currentSelectedStation.name : "강남역";
       const url = OVERVIEW_MODEL_MAP[stName];
-      const loadGlb = (u) => new Promise((res, rej) => new THREE.GLTFLoader().load(u, g => res(g.scene), undefined, rej));
+      const loadGlb = (u) => new Promise((res, rej) => new THREE.GLTFLoader().load(u, g => res(applyFloorModelTransform(g.scene, u)), undefined, rej));
       const disposeScene = (root) => root.traverse(c => {
         if (!c.isMesh) return;
         c.geometry.dispose();
@@ -6730,9 +6757,9 @@
       const fac = posEditSelected && posEditSelected.userData.facility;
       ruleEl.hidden = !fac;
       if (!fac) return;
-      const ok = facilityZoomRuleOk(fac.type);
+      const ok = facilityZoomRuleOk(fac.styleType);
       ruleEl.dataset.hidden = ok ? "0" : "1";
-      ruleEl.textContent = `${fac.type} 보임 규칙: ${facilityZoomRuleText(fac.type)} → 지금 ${ok ? "보임" : "숨김"}`;
+      ruleEl.textContent = `${fac.styleType} 보임 규칙: ${facilityZoomRuleText(fac.styleType)} → 지금 ${ok ? "보임" : "숨김"}`;
     }
 
     function initPosEditMode() {
@@ -6797,7 +6824,7 @@
     // 종류별 색·중요도(작을수록 먼저 보임)
     // 확대 배율 규칙 (2026-12-03 사용자 요청): minZoom = 이 배율보다 덜 확대하면 숨김, maxZoom = 이 배율보다 더 확대하면 숨김.
     //   숫자 하나면 2D·3D 같은 값, { "2D": 1.5, "3D": 2.5 }처럼 따로 줄 수 있다. 없으면 규칙 없음(겹침 규칙만).
-    //   배율: 처음 화면 = 1, 축소 끝 0.3, 확대 끝 2D 2.5 · 3D 4 (3D는 같은 배율이라도 더 넓게 보인다).
+    //   배율: 처음 화면 = 1, 축소 끝 0.45, 확대 끝 2D 3 · 3D 4 (INDOOR_MAX_ZOOM, 3D는 같은 배율이라도 더 넓게 보인다).
     //   지금 배율은 위치 편집 모드(?posedit=1) 막대에 나온다. 이 규칙은 겹침 규칙보다 먼저이고, 최대 확대('모두 보임')에서도 지킨다.
     // 확대 배율 규칙 (2026-12-03 사용자 지정, 2D·3D 같은 값. 처음 화면 = 1배, 최대 축소 0.3배):
     //   최대 축소부터 출구 → 0.5배 엘리베이터·에스컬레이터 → 1배 개찰구·화장실·상가·구역 이름(연결통로) → 1.75배 나머지 모두
@@ -6810,6 +6837,10 @@
       "개찰구":       { color: "#1d4ed8", rank: 2, minZoom: 1 },
       "화장실":       { color: "#0369a1", rank: 2, minZoom: 1 },
       "상가":         { color: "#a16207", rank: 2, minZoom: 1 },
+      // 가게 하나하나 (B1, 2026-12-06): 자료의 type은 업종(여성 옷가게·카페·편의점…), group "매장"이 이 규칙을 쓴다.
+      // 업종은 PLACE_NEAR_TYPES(near 기준)에 없어 가게가 출구 거리를 밀어내지 않는다. 글자는 칸 가운데에서 비켜 놓지 않는다
+      "매장":         { color: "#a16207", rank: 3, minZoom: 1 },
+      "관리사무소":   { color: "#475569", rank: 3, minZoom: 1 },
       "연결통로":     { color: "#475569", rank: 2, minZoom: 1 },
       "계단":         { color: "#c2410c", rank: 3, minZoom: 1.75 },
       "장애인편의시설": { color: "#1d4ed8", rank: 3, minZoom: 1.75 },
@@ -6850,6 +6881,20 @@
       return f.name.replace(/\s*\(.*\)\s*$/, "").trim() || f.type;
     }
 
+    // 긴 이름은 단어(띄어쓰기) 단위로 줄을 나눈다 (2026-12-06 사용자 요청). 한 줄 최대 폭 = FACILITY_LABEL_WRAP_PX(30px 글꼴 기준, 한글 약 6자)
+    // 띄어쓰기 없는 긴 낱말은 나누지 않는다
+    const FACILITY_LABEL_WRAP_PX = 180;
+    const FACILITY_LABEL_LINE_H = 34;   // 둘째 줄부터 줄 간격 (글꼴 30px)
+    function wrapFacilityLabel(ctx, text) {
+      const words = String(text).split(/\s+/).filter(Boolean);
+      const lines = [];
+      for (const w of words) {
+        const last = lines[lines.length - 1];
+        if (last !== undefined && ctx.measureText(last + " " + w).width <= FACILITY_LABEL_WRAP_PX) lines[lines.length - 1] = last + " " + w;
+        else lines.push(w);
+      }
+      return lines.length ? lines : [String(text)];
+    }
     const facilityLabelTextures = {};
     function getFacilityLabelTexture(text, color) {
       const key = color + "|" + text;
@@ -6857,19 +6902,22 @@
       const font = "800 30px 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif";
       const probe = document.createElement("canvas").getContext("2d");
       probe.font = font;
-      const W = Math.ceil(probe.measureText(text).width) + 20, H = 46;
+      const lines = wrapFacilityLabel(probe, text);
+      const W = Math.ceil(Math.max(...lines.map(l => probe.measureText(l).width))) + 20;
+      const H = 46 + (lines.length - 1) * FACILITY_LABEL_LINE_H;
       const cv = document.createElement("canvas");
       cv.width = W; cv.height = H;
       const ctx = cv.getContext("2d");
       ctx.font = font; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.lineJoin = "round"; ctx.lineWidth = 9; ctx.strokeStyle = "rgba(255,255,255,0.95)";
-      ctx.strokeText(text, W / 2, H / 2 + 1);   // 흰 테두리: 바닥·벽 어느 색 위에서도 읽히게
+      const lineY = i => 23 + 1 + i * FACILITY_LABEL_LINE_H;
+      lines.forEach((l, i) => ctx.strokeText(l, W / 2, lineY(i)));   // 흰 테두리: 바닥·벽 어느 색 위에서도 읽히게
       ctx.fillStyle = color;
-      ctx.fillText(text, W / 2, H / 2 + 1);
+      lines.forEach((l, i) => ctx.fillText(l, W / 2, lineY(i)));
       const tex = new THREE.CanvasTexture(cv);
       tex.minFilter = THREE.LinearFilter;
       tex.encoding = THREE.sRGBEncoding;
-      tex.userData = { w: W, h: H };
+      tex.userData = { w: W, h: H, lineH: 46 };   // lineH = 한 줄짜리 높이 (화면 크기 계산 기준)
       facilityLabelTextures[key] = tex;
       return tex;
     }
@@ -6888,10 +6936,13 @@
     function facilityItemsFromData(data, floor) {
       const fl = floor || data.floor || "";
       // src = 자료 파일 안 위치 (위치 편집 모드가 저장할 때 씀, 예: ["facilities", 3] / ["safety", "소화전", 0])
-      const items = (data.facilities || []).map((f, k) => ({ type: f.type, text: facilityLabelText(f), name: f.name || f.type, desc: typeof f.desc === "string" ? f.desc : null, x: f.x, z: f.z, walkX: f.walkX, walkZ: f.walkZ, src: ["facilities", k] }));
+      // styleType = 글자 규칙(FACILITY_STYLE)에 쓸 이름: 종류에 규칙이 없으면 group(가게 = "매장")
+      const items = (data.facilities || []).map((f, k) => ({ type: f.type, group: f.group || null,
+        styleType: FACILITY_STYLE[f.type] || !f.group ? f.type : f.group,
+        text: facilityLabelText(f), name: f.name || f.type, desc: typeof f.desc === "string" ? f.desc : null, x: f.x, z: f.z, walkX: f.walkX, walkZ: f.walkZ, src: ["facilities", k] }));
       Object.entries(data.safety || {}).forEach(([type, list]) => list.forEach((s, k) => {
         const text = type === "휴대용 비상조명등" ? "비상조명등" : type;
-        items.push({ type, text, name: text, x: s.x, z: s.z, src: ["safety", type, k] });
+        items.push({ type, styleType: type, text, name: text, x: s.x, z: s.z, src: ["safety", type, k] });
       }));
       items.forEach((it, i) => { it.id = `${fl}-${i + 1}`; it.floor = fl; });
       return items.filter(it => Number.isFinite(it.x) && Number.isFinite(it.z));
@@ -6960,17 +7011,18 @@
         const g = await loadNavGrid(floor).catch(() => null);
         const y = (g ? g.floorY : 0) + 0.3;
         facilityItemsFromData(data, floor).forEach(it => {
-          const st = FACILITY_STYLE[it.type] || FACILITY_STYLE_DEFAULT;
+          const st = FACILITY_STYLE[it.styleType] || FACILITY_STYLE_DEFAULT;
           const tex = getFacilityLabelTexture(it.text, st.color);
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
           sp.center.set(0.5, 0.5);
           sp.position.set(it.x, y, it.z);
           sp.renderOrder = 15;   // 경로선(20~)보다 아래
-          sp.userData.routeMarker = { px: tex.userData.w * FACILITY_LABEL_PX / tex.userData.h, aspect: tex.userData.h / tex.userData.w };
+          // px·hPx = 화면 폭·높이 (한 줄 높이가 FACILITY_LABEL_PX, 줄이 늘면 hPx가 커진다)
+          sp.userData.routeMarker = { px: tex.userData.w * FACILITY_LABEL_PX / tex.userData.lineH, hPx: tex.userData.h * FACILITY_LABEL_PX / tex.userData.lineH, aspect: tex.userData.h / tex.userData.w };
           sp.userData.floor = floor;
           // 길안내 지점: 배치도 자리가 벽·가게 안이면 가까운 걸을 수 있는 칸(walkX/walkZ)을 쓴다
           const hasWalk = Number.isFinite(it.walkX) && Number.isFinite(it.walkZ);
-          sp.userData.facility = { id: it.id, rank: st.rank, type: it.type, text: it.text, name: it.name, desc: it.desc || null, floor, y,
+          sp.userData.facility = { id: it.id, rank: st.rank, type: it.type, group: it.group || null, styleType: it.styleType, text: it.text, name: it.name, desc: it.desc || null, floor, y,
             routeX: hasWalk ? it.walkX : it.x, routeZ: hasWalk ? it.walkZ : it.z, hasWalk, url, src: it.src };
           if (posEditMode) applyPendingPosEdit(sp);   // 위치 편집: 저장 전에 옮겨 둔 자리 (층을 바꿨다 와도 유지)
           built.push(sp);
@@ -7047,7 +7099,7 @@
           o.userData.screenOff = null;
           o.visible = o.userData.floor === activeFloor;
           // 확대 배율 규칙에 걸리는 글자는 숨기지 않고 흐리게 (끌 수 있고, 어느 배율부터 보이는지 바로 보임)
-          const ruleOk = facilityZoomRuleOk(o.userData.facility.type);
+          const ruleOk = facilityZoomRuleOk(o.userData.facility.styleType);
           o.material.opacity = ruleOk ? 1 : 0.3;
           if (o.visible && !ruleOk) ruleHidden++;
           continue;
@@ -7059,14 +7111,16 @@
         o.center.set(0.5, 0.5);
         o.userData.screenOff = null;
         if (!facilityLabelsOn || routeOverviewOn || o.userData.floor !== activeFloor) { o.visible = false; continue; }
-        if (!facilityZoomRuleOk(o.userData.facility.type)) { o.visible = false; continue; }   // 확대 배율 규칙
+        if (!facilityZoomRuleOk(o.userData.facility.styleType)) { o.visible = false; continue; }   // 확대 배율 규칙
         const v = o.position.clone().project(camera);
         if (v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2) { o.visible = false; continue; }
         const cx = (v.x + 1) / 2 * viewW, cy = (1 - v.y) / 2 * viewH;
-        const hw = m.px / 2 + pad, hh = FACILITY_LABEL_PX / 2 + pad;
+        const hw = m.px / 2 + pad, hh = m.hPx / 2 + pad;
         const rectAt = (dx, dy) => ({ l: cx + dx - hw, r: cx + dx + hw, t: cy + dy - hh, b: cy + dy + hh });
         const free = r => !placed.some(p => r.l < p.r && r.r > p.l && r.t < p.b && r.b > p.t);
-        const steps = showAll ? FACILITY_NUDGE_STEPS : FACILITY_NUDGE_STEPS.slice(0, 1);
+        // 가게(group 매장)는 칸 가운데에 그대로 둔다 (비켜 놓으면 옆 가게 칸 위로 가 어느 가게인지 헷갈림, 2026-12-06)
+        const isShop = o.userData.facility.group === "매장";
+        const steps = showAll && !isShop ? FACILITY_NUDGE_STEPS : FACILITY_NUDGE_STEPS.slice(0, 1);
         let spot = null;
         for (const [sx, sy] of steps) {
           const dx = sx * hw * 2, dy = sy * hh * 2;
@@ -7081,7 +7135,7 @@
         placed.push(spot.r);
         if (spot.dx || spot.dy) {
           // center는 글자 그림 안의 기준점: x를 줄이면 글자가 오른쪽으로, y를 키우면 아래로 간다
-          o.center.set(0.5 - spot.dx / m.px, 0.5 + spot.dy / FACILITY_LABEL_PX);
+          o.center.set(0.5 - spot.dx / m.px, 0.5 + spot.dy / m.hPx);
           o.userData.screenOff = { dx: spot.dx, dy: spot.dy };
         }
       }
@@ -7100,7 +7154,7 @@
         const v = o.position.clone().project(camera);
         const off = o.userData.screenOff || { dx: 0, dy: 0 };   // 최대 확대에서 비켜 놓은 글자
         const cx = rect.left + (v.x + 1) / 2 * rect.width + off.dx, cy = rect.top + (1 - v.y) / 2 * rect.height + off.dy;
-        const hw = o.userData.routeMarker.px / 2 + FACILITY_TAP_PAD_PX, hh = FACILITY_LABEL_PX / 2 + FACILITY_TAP_PAD_PX;
+        const hw = o.userData.routeMarker.px / 2 + FACILITY_TAP_PAD_PX, hh = o.userData.routeMarker.hPx / 2 + FACILITY_TAP_PAD_PX;
         if (Math.abs(clientX - cx) > hw || Math.abs(clientY - cy) > hh) continue;
         const d = Math.hypot(clientX - cx, clientY - cy);
         if (d < bestD) { bestD = d; best = o; }
