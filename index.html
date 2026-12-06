@@ -991,6 +991,12 @@
       background: #ea580c; color: #fff; font-size: 13px; font-weight: 800;
     }
     .route-next-floor[hidden] { display: none; }
+    /* 전체 경로(통짜 모델) ↔ 층별 보기 */
+    .route-view-toggle {
+      border: 1px solid #c7d2fe; border-radius: 12px; padding: 8px 10px; cursor: pointer;
+      background: #eef2ff; color: #3730a3; font-size: 13px; font-weight: 800;
+    }
+    .route-view-toggle[hidden] { display: none; }
     /* 걸으며 안내 */
     .route-walk { display: flex; flex-direction: column; gap: 6px; }
     .route-walk[hidden] { display: none; }
@@ -1597,6 +1603,8 @@
           <button type="button" class="route-swap" onclick="swapRoutePoints()" aria-label="출발지와 도착지 바꾸기">⇅</button>
         </div>
         <div class="route-summary" id="route-summary" hidden></div>
+        <!-- 길안내 시작 전: 모든 층이 이어진 통짜 모델 위에 경로 전체 (enterRouteOverview) ↔ 층별 보기 -->
+        <button type="button" class="route-view-toggle" id="route-view-toggle" hidden onclick="toggleRouteOverview()"></button>
         <!-- 걸으며 안내: 걸음 수로 경로선 위 현재 위치를 옮긴다 (updateWalkPanel) -->
         <div class="route-walk" id="route-walk" hidden>
           <div class="route-walk-status" id="route-walk-status" hidden aria-live="polite"></div>
@@ -1801,7 +1809,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-04b</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06</p>
     </div>
   </div>
 
@@ -3273,6 +3281,8 @@
     function setIndoorMode(mode) {
       // 애니메이션 중이라도 목표 모드가 다르면 즉시 가로채서 전환 허용
       if (currentIndoorMode === mode && !isCameraTransitioning) return;
+      // 전체 경로 보기는 3D로만 보여 준다 → 2D를 누르면 층별 보기로 나와 2D
+      if (mode === "2D" && routeOverviewOn) exitRouteOverview({ restoreMode: false, fit: false });
       currentIndoorMode = mode;
 
       if (!isThreeInitialized) {
@@ -3754,8 +3764,11 @@
       animate();
     }
 
+    // 층 모델을 연달아 부르면(층 버튼 연타, 길안내 복원 등) 앞선 로드가 늦게 끝나 모델이 두 개 남을 수 있다 → 마지막 요청만 쓴다
+    let floorModelLoadToken = 0;
     function loadFloorGlbModel(floor) {
       if (!scene) return;
+      const loadToken = ++floorModelLoadToken;
 
       if (loadedStationModel) {
         scene.remove(loadedStationModel);
@@ -3778,8 +3791,16 @@
       gltfLoader.load(
         fileName,
         (gltf) => {
-          loadingIndicator.style.display = "none";
           const model = gltf.scene;
+          if (loadToken !== floorModelLoadToken) {   // 그사이 다른 층(또는 같은 층)을 다시 불렀다 → 버린다
+            model.traverse(c => {
+              if (!c.isMesh) return;
+              c.geometry.dispose();
+              (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => m && m.dispose());
+            });
+            return;
+          }
+          loadingIndicator.style.display = "none";
 
           model.traverse((child) => {
             if (child.isMesh) {
@@ -3789,6 +3810,7 @@
             }
           });
 
+          model.visible = !routeOverviewOn;   // 전체 경로 보기 중이면 층 모델은 숨겨 둔다
           scene.add(model);
           loadedStationModel = model;
 
@@ -3825,7 +3847,8 @@
       );
     }
 
-    function selectFloor(floor, btnEl) {
+    function selectFloor(floor, btnEl, { keepOverview = false } = {}) {
+      if (!keepOverview) exitRouteOverview({ fit: false });   // 층 버튼을 누르면 전체 경로 보기에서 나와 그 층 모델로
       // 층을 바꾸면 핀 강조 해제 (다른 층 핀으로 이동하는 경우는 층 로드 후 focusOnPin이 다시 강조한다)
       highlightedPinId = null;
       pinPopStart = null;
@@ -4577,6 +4600,226 @@
     }
     const connectorArrow = (fromFloor, toFloor) => FLOOR_ORDER.indexOf(toFloor) > FLOOR_ORDER.indexOf(fromFloor) ? "↓" : "↑";
 
+    /* ---------- 전체 경로 보기 (통짜 모델) — 2026-12-06 사용자 요청 ----------
+       새 실내 모델은 층별 모델(B1~B4) + 모든 층과 계단·에스컬레이터가 한 번에 이어진 '통짜 모델'이 따로 온다.
+       - 경로를 정하면(길안내 시작 전) 통짜 모델 위에 모든 층 경로를 한꺼번에 3D로 보여 준다 (enterRouteOverview).
+       - '걸으며 안내 시작'을 누르면 층별 모델로 돌아와 지금 층 구간만 그린다 (exitRouteOverview). 패널 버튼으로 오갈 수도 있다.
+       - 통짜 모델은 층 모델과 같은 월드 좌표라고 가정한다. 파일이 아직 없으면 층 모델을 겹쳐서 대신 쓴다(B2·B3가 같은 파일이면 하나만).
+       - 반투명(깊이 안 씀)으로 그려 아래층 경로도 비쳐 보인다. 핀·시설 글자는 숨기고, 지도 탭은 받지 않는다.
+       경사면 따라 그리기:
+       - 층 이동 구간(앞 층 구간 끝 → 다음 층 구간 처음, 연결점 path가 있으면 그 점들을 거쳐)을 0.5m마다 나눠
+         통짜 모델 표면 높이(overviewSurfaceY)에 얹는다 → 계단·에스컬레이터 경사면을 따라 내려간다. 표면을 못 찾으면 직선으로 잇는다.
+       - 층 안 구간도 걸을 수 있는 칸의 표면 높이(격자 top)에 얹는다 (그리기만, 걸음 계산은 seg.points 그대로).
+       - 층별 보기에서는 층 이동 구간의 앞 절반은 앞 층, 뒤 절반은 다음 층에 그린다. 수평 거리가 0.3m 미만(엘리베이터, 지금 임시 연결점)이면
+         층별 보기에서는 안 그리고, 전체 보기에서만 세로 선으로 잇는다.
+       connectors.json 연결점에 선택 필드 path: [{x, z}] (ends[0] 쪽에서 마지막 끝 쪽 순서, 계단참 등 꺾이는 곳)를 넣을 수 있다. */
+    const OVERVIEW_MODEL_MAP = { "강남역": "models/gangnam/gangnam_all.glb" };   // 파일 이름은 새 모델이 오면 맞춘다
+    const OVERVIEW_MODEL_OPACITY = 0.35;
+    const ROUTE_TRANSFER_MIN_XZ = 0.3;   // 이보다 짧으면 수직 이동(엘리베이터)으로 본다
+    let routeOverviewOn = false;
+    let overviewPrevMode = "3D";        // 전체 보기 전에 보던 2D/3D (돌아갈 때 되돌린다)
+    let overviewModel = null;           // { 통짜 모델 또는 겹친 층 모델 } THREE.Group
+    let overviewModelKind = null;       // "combined" | "stacked"
+    let overviewModelPromise = null;
+    const overviewRay = new THREE.Raycaster();
+
+    function loadOverviewModel() {
+      if (overviewModelPromise) return overviewModelPromise;
+      const stName = currentSelectedStation ? currentSelectedStation.name : "강남역";
+      const url = OVERVIEW_MODEL_MAP[stName];
+      const loadGlb = (u) => new Promise((res, rej) => new THREE.GLTFLoader().load(u, g => res(g.scene), undefined, rej));
+      const disposeScene = (root) => root.traverse(c => {
+        if (!c.isMesh) return;
+        c.geometry.dispose();
+        (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => m && m.dispose());
+      });
+      overviewModelPromise = (async () => {
+        let group = null;
+        if (url) {
+          try { group = await loadGlb(url); overviewModelKind = "combined"; }
+          catch (err) { console.info(`[전체 경로] 통짜 모델(${url})이 없어 층 모델을 겹쳐 씁니다`); }
+        }
+        if (!group) {
+          group = new THREE.Group();
+          const floors = FLOOR_ORDER.filter(f => FLOOR_MODEL_MAP[f]);
+          const scenes = await Promise.all(floors.map(f => loadGlb(FLOOR_MODEL_MAP[f]).catch(err => { console.warn(`[전체 경로] ${f} 모델 실패:`, err); return null; })));
+          const seen = [];
+          scenes.forEach(sc => {
+            if (!sc) return;
+            const b = new THREE.Box3().setFromObject(sc);
+            // 같은 파일을 두 층이 쓰면(지금 B2 = B3) 같은 자리에 두 번 겹치므로 하나만
+            if (seen.some(o => o.min.distanceTo(b.min) < 0.05 && o.max.distanceTo(b.max) < 0.05)) { disposeScene(sc); return; }
+            seen.push(b);
+            group.add(sc);
+          });
+          if (!group.children.length) throw new Error("전체 경로용 모델을 하나도 못 불러옴");
+          overviewModelKind = "stacked";
+        }
+        group.traverse(c => {
+          if (!c.isMesh || !c.material) return;
+          const conv = m => {
+            const n = m.clone();
+            n.transparent = true;
+            n.opacity = OVERVIEW_MODEL_OPACITY;
+            n.depthWrite = false;   // 아래층과 경로선이 비쳐 보이게
+            n.side = THREE.DoubleSide;
+            m.dispose();
+            return n;
+          };
+          c.material = Array.isArray(c.material) ? c.material.map(conv) : conv(c.material);
+        });
+        group.updateMatrixWorld(true);
+        overviewModel = group;
+        return group;
+      })().catch(err => { overviewModelPromise = null; throw err; });
+      return overviewModelPromise;
+    }
+
+    // (x, z)에서 아래로 쏴서 yLo~yHi(±0.6m) 사이 표면 중 yGuess에 가장 가까운 높이. 위를 보는 면(바닥·계단 디딤면)을 우선한다.
+    // 못 찾거나 직선 높이(yGuess)와 ROUTE_SLOPE_MAX_DEV보다 멀면(다른 층 바닥 등) null → 직선으로 잇는다.
+    // 층 모델을 겹친 대신 모델(stacked)에는 계단 형상이 없어 층 바닥에 붙어 계단식으로 튀므로 쓰지 않는다
+    const ROUTE_SLOPE_MAX_DEV = 2.5;
+    function overviewSurfaceY(x, z, yLo, yHi, yGuess) {
+      if (!overviewModel || overviewModelKind !== "combined") return null;
+      overviewRay.set(new THREE.Vector3(x, yHi + 3, z), new THREE.Vector3(0, -1, 0));
+      overviewRay.far = (yHi - yLo) + 3.6;
+      const hits = overviewRay.intersectObject(overviewModel, true).filter(h => h.point.y >= yLo - 0.6 && h.point.y <= yHi + 0.6);
+      if (!hits.length) return null;
+      const up = hits.filter(h => h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.3);
+      const list = up.length ? up : hits;
+      const y = list.reduce((b, h) => Math.abs(h.point.y - yGuess) < Math.abs(b.point.y - yGuess) ? h : b).point.y;
+      return Math.abs(y - yGuess) <= ROUTE_SLOPE_MAX_DEV ? y : null;
+    }
+
+    // 층 이동 구간 점들 (segA 끝 → segB 처음). 수평 길이가 ROUTE_TRANSFER_MIN_XZ 미만이면 [a, b] 두 점(수직)과 vertical: true
+    function routeTransferPoints(segA, segB) {
+      const a = segA.points[segA.points.length - 1], b = segB.points[0];
+      const conn = segA.exit && segA.exit.connector;
+      let mids = [];
+      if (conn && Array.isArray(conn.path)) {
+        mids = conn.path.filter(q => q && Number.isFinite(q.x) && Number.isFinite(q.z)).map(q => ({ x: q.x, z: q.z }));
+        const ia = conn.ends.findIndex(e => e.floor === segA.floor), ib = conn.ends.findIndex(e => e.floor === segB.floor);
+        if (ia > ib) mids.reverse();   // path는 ends[0] 쪽에서 시작
+      }
+      const xz = [{ x: a.x, z: a.z }, ...mids, { x: b.x, z: b.z }];
+      const legs = [];
+      let total = 0;
+      for (let i = 1; i < xz.length; i++) { const l = Math.hypot(xz[i].x - xz[i - 1].x, xz[i].z - xz[i - 1].z); legs.push(l); total += l; }
+      if (total < ROUTE_TRANSFER_MIN_XZ) return { points: [{ x: a.x, y: a.y, z: a.z }, { x: b.x, y: b.y, z: b.z }], vertical: true, total };
+      const yLo = Math.min(a.y, b.y), yHi = Math.max(a.y, b.y);
+      const out = [{ x: a.x, y: a.y, z: a.z, d: 0 }];
+      let acc = 0;
+      for (let i = 1; i < xz.length; i++) {
+        const p0 = xz[i - 1], p1 = xz[i], len = legs[i - 1];
+        const n = Math.max(1, Math.ceil(len / NAV_CELL));
+        for (let s = 1; s <= n; s++) {
+          const t = s / n, d = acc + len * t;
+          const x = p0.x + (p1.x - p0.x) * t, z = p0.z + (p1.z - p0.z) * t;
+          const guess = a.y + (b.y - a.y) * (d / total);
+          const last = i === xz.length - 1 && s === n;
+          const y = last ? b.y : (overviewSurfaceY(x, z, yLo, yHi, guess) ?? guess);
+          out.push({ x, y, z, d });
+        }
+        acc += len;
+      }
+      return { points: out, vertical: false, total };
+    }
+
+    // 층 안 구간을 그릴 점: 0.5m마다 걸을 수 있는 칸의 표면 높이(격자 top)를 보고, 바닥과 다른 곳(경사로 등)만 점을 넣는다
+    function routeDisplayPoints(seg) {
+      const g = navGridCache[FLOOR_MODEL_MAP[seg.floor]];
+      const P = seg.points;
+      if (!g || P.length < 2) return P.map(p => ({ x: p.x, y: p.y, z: p.z }));
+      const dyAt = (x, z) => {
+        const i = Math.floor((x - g.minX) / g.S), j = Math.floor((z - g.minZ) / g.S);
+        if (i < 0 || j < 0 || i >= g.W || j >= g.H) return 0;
+        const k = j * g.W + i;
+        if (!g.walk[k] || !Number.isFinite(g.top[k])) return 0;
+        const dy = g.top[k] - g.floorY;
+        return Math.abs(dy) > 0.05 ? dy : 0;
+      };
+      const samples = [];   // { x, y, z, corner, ramp }
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i], dy0 = dyAt(p.x, p.z);
+        samples.push({ x: p.x, y: p.y + dy0, z: p.z, corner: true, ramp: dy0 !== 0 });
+        if (i === P.length - 1) break;
+        const q = P[i + 1], len = Math.hypot(q.x - p.x, q.z - p.z);
+        const n = Math.floor(len / NAV_CELL);
+        for (let s = 1; s < n; s++) {
+          const t = s / n, x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t;
+          const dy = dyAt(x, z);
+          samples.push({ x, y: p.y + (q.y - p.y) * t + dy, z, corner: false, ramp: dy !== 0 });
+        }
+      }
+      // 평평한 곳은 꺾이는 점만, 높이가 바뀐 점은 그 앞뒤까지 남긴다 (경사가 제자리에서 시작·끝나게)
+      return samples
+        .filter((sm, k) => sm.corner || sm.ramp || (samples[k - 1] && samples[k - 1].ramp) || (samples[k + 1] && samples[k + 1].ramp))
+        .map(sm => ({ x: sm.x, y: sm.y, z: sm.z }));
+    }
+
+    function addRouteRibbon(pts, floor) {
+      if (pts.length < 2) return;
+      const geo = buildRouteRibbonGeometry(pts);
+      // 벽에 가려지는 부분: 흐리게 (깊이 무시) → 그 위에 보이는 부분: 진하게 (깊이 사용)
+      const hidden = new THREE.Mesh(geo, createRouteMaterial(0.28, false));
+      hidden.renderOrder = 20;
+      const visible = new THREE.Mesh(geo, createRouteMaterial(0.95, true));
+      visible.renderOrder = 21;
+      hidden.frustumCulled = visible.frustumCulled = false;   // 셰이더가 화면에서 두께를 늘리므로 경계 상자 판정을 끈다
+      hidden.userData.floor = visible.userData.floor = floor;
+      routeGroup.add(hidden, visible);
+    }
+
+    // 경로를 정하면 (길안내 시작 전) 통짜 모델 위 전체 경로로. 모델을 불러오는 동안 경로가 바뀌거나 안내를 시작했으면 그만둔다
+    async function enterRouteOverview() {
+      if (!indoorRoute || walkNav.started || !scene) return;
+      const route = indoorRoute;
+      let model;
+      try {
+        if (!overviewModel) { loadingIndicator.style.display = "block"; loadingIndicator.innerText = "전체 경로 모델 불러오는 중..."; }
+        model = await loadOverviewModel();
+      } catch (err) {
+        console.warn("[전체 경로] 모델을 못 불러옴:", err);
+        fitCameraToRoute();   // 층별 보기 그대로
+        return;
+      } finally { loadingIndicator.style.display = "none"; }
+      if (indoorRoute !== route || walkNav.started || !routeModeOn) return;
+      if (routeOverviewOn) { renderIndoorRoute(); fitCameraToRoute(); return; }
+      routeOverviewOn = true;
+      overviewPrevMode = currentIndoorMode;
+      closePinModal();
+      closeFacilitySheet();
+      scene.add(model);
+      if (loadedStationModel) loadedStationModel.visible = false;
+      pins3DGroup.visible = false;
+      renderIndoorRoute();   // 층 이동 구간을 통짜 모델 표면에 얹어 다시 그린다
+      updateRoutePanel();
+      if (currentIndoorMode !== "3D") setIndoorMode("3D");   // 전환이 끝나면 transitionCamera가 fitCameraToRoute
+      else fitCameraToRoute();
+    }
+
+    // 층별 모델로 돌아온다. restoreMode: 전체 보기 전에 2D였으면 2D로, fit: 지금 층 구간에 카메라 맞춤
+    function exitRouteOverview({ restoreMode = true, fit = true } = {}) {
+      if (!routeOverviewOn) return;
+      routeOverviewOn = false;
+      if (overviewModel && overviewModel.parent) overviewModel.parent.remove(overviewModel);
+      if (loadedStationModel) loadedStationModel.visible = true;
+      pins3DGroup.visible = true;
+      renderIndoorRoute();
+      if (routeModeOn) updateRoutePanel();
+      if (restoreMode && overviewPrevMode === "2D" && currentIndoorMode !== "2D") setIndoorMode("2D");
+      else if (fit && indoorRoute) fitCameraToRoute();
+    }
+
+    // 패널 버튼: 전체 경로 ↔ 층별
+    function toggleRouteOverview() {
+      if (routeOverviewOn) {
+        exitRouteOverview({ fit: false });   // 2D로 되돌리면 전환이 끝날 때 transitionCamera가 맞춘다
+        if (indoorRoute && !routeSegmentOn(activeFloor)) goToRouteFloor(indoorRoute.segments[0].floor);
+        else fitCameraToRoute();   // (전환 중이면 아무것도 안 함)
+      } else enterRouteOverview();
+    }
+
     // 경로 장면을 다시 그린다. 층별 구간마다 경로선 + 출발·도착·층 이동 표시. 2D·3D가 같은 객체를 함께 쓴다.
     // 객체마다 userData.floor를 달아 지금 보는 층 것만 보이게 한다 (syncRouteVisibility).
     function renderIndoorRoute() {
@@ -4585,18 +4828,22 @@
       if (!routeGroup.parent) scene.add(routeGroup);
       if (indoorRoute) {
         const segs = indoorRoute.segments;
+        const lift = p => ({ x: p.x, y: p.y + 0.12, z: p.z });
         segs.forEach((seg, k) => {
-          const pts = seg.points.map(p => ({ x: p.x, y: p.y + 0.12, z: p.z }));
-          if (pts.length >= 2) {
-            const geo = buildRouteRibbonGeometry(pts);
-            // 벽에 가려지는 부분: 흐리게 (깊이 무시) → 그 위에 보이는 부분: 진하게 (깊이 사용)
-            const hidden = new THREE.Mesh(geo, createRouteMaterial(0.28, false));
-            hidden.renderOrder = 20;
-            const visible = new THREE.Mesh(geo, createRouteMaterial(0.95, true));
-            visible.renderOrder = 21;
-            hidden.frustumCulled = visible.frustumCulled = false;   // 셰이더가 화면에서 두께를 늘리므로 경계 상자 판정을 끈다
-            hidden.userData.floor = visible.userData.floor = seg.floor;
-            routeGroup.add(hidden, visible);
+          const pts = routeDisplayPoints(seg).map(lift);
+          addRouteRibbon(pts, seg.floor);
+          // 다음 층으로 넘어가는 구간: 계단·에스컬레이터 경사면을 따라 (routeTransferPoints)
+          const next = segs[k + 1];
+          if (next && seg.exit && next.entry && seg.points.length && next.points.length) {
+            const tr = routeTransferPoints(seg, next);
+            if (tr.vertical) {
+              if (routeOverviewOn) addRouteRibbon(tr.points.map(lift), seg.floor);   // 엘리베이터(·지금 임시 연결점): 전체 보기에서만 세로 선
+            } else {
+              const tp = tr.points.map(lift);
+              const half = tr.points.findIndex(q => q.d >= tr.total / 2);
+              addRouteRibbon(tp.slice(0, half + 1), seg.floor);   // 앞 절반은 앞 층, 뒤 절반은 다음 층 (가운데 점은 둘 다)
+              addRouteRibbon(tp.slice(half), next.floor);
+            }
           }
           const first = pts[0], last = pts[pts.length - 1];
           if (k === 0) routeGroup.add(createRouteMarker("start", first, seg.floor));
@@ -4672,6 +4919,7 @@
     }
 
     function clearIndoorRoute() {
+      exitRouteOverview({ fit: false });
       resetWalkNav();
       indoorRoute = null;
       routeAiNote = "";
@@ -4685,8 +4933,9 @@
 
     // 지금 보는 층의 경로·표시만 보인다
     function syncRouteVisibility() {
-      routeGroup.children.forEach(o => { o.visible = o.userData.floor === activeFloor; });
-      connectorDebugGroup.children.forEach(o => { o.visible = o.userData.floor === activeFloor; });
+      // 전체 경로 보기(통짜 모델)에서는 모든 층 경로가 보이고 연결점 글자표는 숨긴다
+      routeGroup.children.forEach(o => { o.visible = routeOverviewOn || o.userData.floor === activeFloor; });
+      connectorDebugGroup.children.forEach(o => { o.visible = !routeOverviewOn && o.userData.floor === activeFloor; });
       updateRouteScale();   // 시설 이름 글자도 지금 층 것만 (겹침 판정은 updateFacilityLabels)
     }
 
@@ -4802,6 +5051,7 @@
 
     function setRoutePicking(kind) {
       routePick.picking = routePick.picking === kind ? null : kind;
+      if (routePick.picking) exitRouteOverview();   // 지점은 층별 지도에서 탭해서 고른다
       updateRoutePanel();
     }
 
@@ -4907,17 +5157,26 @@
       renderIndoorRoute();
       updateRoutePanel();
       if (indoorRoute) {
-        // 지금 보는 층에 구간이 없으면 첫 구간 층으로 옮겨 간다 (옮긴 뒤 모델이 뜨면 loadFloorGlbModel이 맞춘다)
-        if (!routeSegmentOn(activeFloor)) goToRouteFloor(indoorRoute.segments[0].floor);
-        else fitCameraToRoute();
-      }
+        // 길안내 시작 전에는 통짜 모델 위 전체 경로 (모델을 불러오면 카메라도 맞춘다). 지금 층은 첫 구간 층으로 맞춰 둔다
+        // (전체 보기에서 나오면 그 층이 보이게). 층 모델 로드 끝의 fitCameraToRoute는 전체 보기 중이면 전체 경로를 맞춘다
+        if (!routeSegmentOn(activeFloor)) {
+          const first = indoorRoute.segments[0].floor;
+          const btn = [...document.querySelectorAll(".floor-btn")].find(b => b.textContent === first);
+          selectFloor(first, btn, { keepOverview: true });
+        }
+        enterRouteOverview();
+      } else exitRouteOverview();
     }
 
     const routeSegmentOn = (floor) => indoorRoute && indoorRoute.segments.find(s => s.floor === floor);
 
     // 경로의 그 층 구간으로 이동: 층 버튼과 같은 동작. 모델이 다 뜨면 loadFloorGlbModel이 fitCameraToRoute로 구간을 맞춘다
     function goToRouteFloor(floor) {
-      if (floor === activeFloor) { fitCameraToRoute(); return; }
+      if (floor === activeFloor) {
+        if (routeOverviewOn) exitRouteOverview(); else fitCameraToRoute();
+        return;
+      }
+      exitRouteOverview({ fit: false });
       const btn = [...document.querySelectorAll(".floor-btn")].find(b => b.textContent === floor);
       selectFloor(floor, btn);
     }
@@ -4940,14 +5199,15 @@
     // 경로(지금 보는 층 구간) 전체가 '패널 위로 보이는 지도 영역'에 들어오게 카메라 중심·배율을 맞춘다 (2D·3D 모두, 0.7초 동안 부드럽게).
     // 직교 카메라라 배율을 바꾸면 화면 중심 기준으로 크기만 바뀌고, 평행 이동은 화면 위 모든 점을 똑같이 옮긴다.
     function fitCameraToRoute() {
-      const seg = routeSegmentOn(activeFloor);
-      if (!seg || !camera || !controls || !renderer || !loadedStationModel || isCameraTransitioning) return;
+      const ov = routeOverviewOn && indoorRoute;   // 전체 경로 보기: 모든 층 구간을 한 화면에
+      const seg = ov ? indoorRoute.segments[0] : routeSegmentOn(activeFloor);
+      if (!seg || !camera || !controls || !renderer || (!ov && !loadedStationModel) || isCameraTransitioning) return;
       const rect = renderer.domElement.getBoundingClientRect();
       if (!rect.height) return;
       cancelFocusZoom();
       const start = { target: controls.target.clone(), pos: camera.position.clone(), zoom: camera.zoom };
       // 경유지가 있으면 한 층에 구간이 여럿일 수 있다 → 그 층 구간을 모두 화면에
-      const pts = indoorRoute.segments.filter(sg => sg.floor === activeFloor).flatMap(sg => sg.points).map(p => new THREE.Vector3(p.x, p.y, p.z));
+      const pts = indoorRoute.segments.filter(sg => ov || sg.floor === activeFloor).flatMap(sg => sg.points).map(p => new THREE.Vector3(p.x, p.y, p.z));
       const center = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
 
       // 1) 보는 방향은 그대로 두고 경로 가운데를 바라보게
@@ -4974,7 +5234,7 @@
       const visibleRight = Math.min(rect.right, floorCol && floorCol.offsetParent ? floorCol.getBoundingClientRect().left : rect.right) - 16;
       // 끝점 표시(출발·도착·층 이동 글자표)는 화면 크기가 고정이고 끝점에 가운데 정렬된다 → 가장 넓은 표시의 반 폭만큼 양옆 여유
       let markerHalfW = ROUTE_MARKER_PX / 2;
-      routeGroup.children.forEach(o => { if (o.userData.floor === activeFloor && o.userData.routeMarker) markerHalfW = Math.max(markerHalfW, o.userData.routeMarker.px / 2); });
+      routeGroup.children.forEach(o => { if ((ov || o.userData.floor === activeFloor) && o.userData.routeMarker) markerHalfW = Math.max(markerHalfW, o.userData.routeMarker.px / 2); });
       const markerH = ROUTE_MARKER_PX * 1.3;
       const availW = (visibleRight - visibleLeft) - 2 * markerHalfW;
       const availH = (visibleBottom - visibleTop) - markerH - 2 * 16;
@@ -5069,7 +5329,7 @@
           const li = document.createElement("li");
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "route-step" + (seg.floor === activeFloor ? " current" : "");
+          btn.className = "route-step" + (!routeOverviewOn && seg.floor === activeFloor ? " current" : "");
           const from = k === 0 ? "출발" : seg.viaStart ? routeViaLabelText(seg.viaStart) : `${seg.entry ? seg.entry.connector.type : "연결 통로"}`;
           const to = k === indoorRoute.segments.length - 1 ? "도착" : seg.viaEnd ? routeViaLabelText(seg.viaEnd) : `${seg.exit ? seg.exit.connector.type : "연결 통로"}`;
           const fl = document.createElement("b");
@@ -5088,7 +5348,11 @@
       }
       const nextBtn = document.getElementById("route-next-floor");
       const cur = routeExitSegmentOn(activeFloor);
-      nextBtn.hidden = !(multi && cur && cur.exit);
+      nextBtn.hidden = !(multi && cur && cur.exit) || routeOverviewOn;
+      // 전체 경로 ↔ 층별 보기 버튼 (길안내 중에는 층별만)
+      const viewBtn = document.getElementById("route-view-toggle");
+      viewBtn.hidden = !indoorRoute || walkNav.started;
+      viewBtn.textContent = routeOverviewOn ? "🗺️ 층별로 보기" : "🏢 전체 경로 한눈에 보기";
       if (!nextBtn.hidden) nextBtn.textContent = `${cur.exit.connector.type} 타고 ${cur.exit.toFloor}로 이동 ▶`;
       updateWalkPanel();
       updateRoutePanelMini();
@@ -5571,6 +5835,8 @@
       if (!walkNav.started) {
         Object.assign(walkNav, { started: true, steps: 0, movingSteps: 0, strideSuggest: null, segIndex: 0, segDist: 0, atConnector: false, arrived: false });
         const seg = walkSeg();
+        // 길안내를 시작하면 통짜 모델에서 층별 모델로 돌아와 첫 구간 층을 보여 준다
+        exitRouteOverview({ fit: !seg || seg.floor === activeFloor });
         if (seg && seg.floor !== activeFloor) goToRouteFloor(seg.floor);
       }
       walkNav.on = true;
@@ -5728,6 +5994,7 @@
         atConnector: !!w.atConnector, arrived: !!w.arrived, strideSuggest: null, missed: null, hiddenAt: null, stepLog: [],
       });
       const seg = walkSeg();
+      exitRouteOverview({ fit: !seg || seg.floor === activeFloor });   // 이어 가는 안내는 층별 모델로
       if (seg && seg.floor !== activeFloor) goToRouteFloor(seg.floor);
       renderWalkProgress();
       updateWalkPanel();
@@ -6750,7 +7017,7 @@
         o.scale.set(w, w * m.aspect, 1);
         o.center.set(0.5, 0.5);
         o.userData.screenOff = null;
-        if (!facilityLabelsOn || o.userData.floor !== activeFloor) { o.visible = false; continue; }
+        if (!facilityLabelsOn || routeOverviewOn || o.userData.floor !== activeFloor) { o.visible = false; continue; }
         if (!facilityZoomRuleOk(o.userData.facility.type)) { o.visible = false; continue; }   // 확대 배율 규칙
         const v = o.position.clone().project(camera);
         if (v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2) { o.visible = false; continue; }
@@ -7290,6 +7557,7 @@
         if (Math.hypot(e.clientX - startClientX, e.clientY - startClientY) > 6) return;
         // 두 손가락 조작 중·직후에 손가락을 떼는 것은 탭이 아니다 (가만히 짚고 있던 손가락)
         if (touchGesture.on || performance.now() - touchGesture.endedAt < 350) return;
+        if (routeOverviewOn) return;   // 전체 경로 보기(통짜 모델)에서는 지도 탭을 받지 않는다 (층 버튼·패널로 층별 보기)
 
         const rect = renderer.domElement.getBoundingClientRect();
         mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
