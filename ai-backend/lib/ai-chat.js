@@ -1004,6 +1004,64 @@ function arrivalPlatformForMessage(message, allPlaces, atGangnam) {
   return { place: platforms.find(p => p.id !== hit.from.id), name: hit.name, stops: hit.stops };
 }
 
+// '9번 출구 쪽 엘리베이터'처럼 출구 번호로 시설을 가리키면, AI가 고른 그 종류 시설을 그 출구에 가장 가까운 것으로 바로잡는다.
+// (2026-12-06 실제 시험: '9번 출구 쪽 엘리베이터'에 개찰구 안 2호선 엘리베이터를 고름 → '엘리베이터 (북서, 9·10번 출구 쪽)'이 맞다)
+// 점수: 이름에 그 출구 번호가 있으면(예: '9·10번 출구 쪽') 0, 아니면 near의 그 출구까지 거리, 없으면 고르지 않음
+const exitNumbersIn = text => {
+  const nums = new Set();
+  for (const m of String(text || "").matchAll(/(\d+(?:\s*[·,]\s*\d+)*)\s*번\s*출구/g)) m[1].split(/[·,]/).forEach(n => nums.add(Number(n.trim())));
+  return nums;
+};
+function exitScore(place, exitNo) {
+  if (exitNumbersIn(place.name).has(exitNo)) return 0;
+  let best = Infinity;
+  for (const item of String(place.near || "").split(/\s·\s/)) {   // 항목 구분은 ' · ' (출구 이름 안의 '5·6·7'은 띄어 쓰지 않음)
+    const m = item.match(/^(.*?)\s(\d+)m$/);
+    if (m && /출구/.test(m[1]) && exitNumbersIn(m[1]).has(exitNo)) best = Math.min(best, Number(m[2]));
+  }
+  return best;
+}
+// 질문의 '<번호>번 출구 (쪽|근처|앞|옆|방향|부근)(의|에 있는)? <종류>' → [{ type, exitNo }]
+function exitHintsIn(message, places) {
+  const msg = noSpace(message);
+  const types = [...new Set(places.map(p => p.type))].filter(t => t && t !== "출구" && t.length >= 2 && places.filter(p => p.type === t).length >= 2);
+  const hints = [];
+  for (const t of types) {
+    if (!/^[가-힣A-Za-z0-9]+$/.test(t)) continue;   // 종류 이름은 글자만 (정규식 특수 문자 없음)
+    const re = new RegExp(`([0-9]+)번출구(?:쪽|근처|앞|옆|방향|부근)?(?:의|에있는)?${t}`, "g");
+    for (const m of msg.matchAll(re)) hints.push({ type: t, exitNo: Number(m[1]) });
+  }
+  return hints;
+}
+function fixExitHintedPlaces(actions, message, places) {
+  const hints = exitHintsIn(message, places);
+  if (!hints.length) return;
+  const byId = new Map(places.map(p => [p.id, p]));
+  const used = new Set();
+  // 바꿀 수 있는 자리: focus_place.placeId, show_indoor_route의 from·to·via[].placeId (순서대로)
+  const slots = [];
+  for (const a of actions) {
+    if (a.type === "focus_place") slots.push({ get: () => a.placeId, set: id => { a.placeId = id; a.floor = byId.get(id).floor; } });
+    if (a.type === "show_indoor_route") {
+      for (const k of ["from", "to"]) if (a[k] && a[k].placeId) slots.push({ get: () => a[k].placeId, set: id => { a[k] = { placeId: id }; } });
+      (a.via || []).forEach((v, i) => { if (v.placeId) slots.push({ get: () => a.via[i].placeId, set: id => { a.via[i] = { placeId: id }; } }); });
+    }
+  }
+  for (const h of hints) {
+    const cands = places.filter(p => p.type === h.type).map(p => ({ p, s: exitScore(p, h.exitNo) })).filter(c => Number.isFinite(c.s)).sort((x, y) => x.s - y.s);
+    if (!cands.length) continue;
+    const best = cands[0];
+    // 이미 그 출구에 가장 가까운 것(같은 점수)을 고른 자리가 있으면 그대로
+    const ok = slots.find(sl => !used.has(sl) && byId.has(sl.get()) && byId.get(sl.get()).type === h.type && exitScore(byId.get(sl.get()), h.exitNo) <= best.s);
+    if (ok) { used.add(ok); continue; }
+    const wrong = slots.find(sl => !used.has(sl) && byId.has(sl.get()) && byId.get(sl.get()).type === h.type);
+    if (!wrong) continue;
+    console.log("AI exit-hint fix", h.exitNo, h.type, wrong.get(), "->", best.p.id);
+    wrong.set(best.p.id);
+    used.add(wrong);
+  }
+}
+
 function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = [], message = "", arrival = null) {
   const pins = isGangnam(out.aboutStation) ? allPins : [];
   const byId = new Map(pins.map(p => [String(p.id), p]));
@@ -1104,6 +1162,8 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
       if (pick) actions.push({ type: "focus_place", placeId: pick.id, floor: pick.floor });
     }
   }
+
+  if (places.length) fixExitHintedPlaces(actions, message, places);   // '9번 출구 쪽 엘리베이터' → 그 출구에 가장 가까운 엘리베이터
 
   // 0.10 다른 역에서 와서 강남역에서 내림: 출발 = 내린 승강장 (AI가 무엇을 냈든). 도착은 AI가 고른 곳(말했으면), 없으면 null → 앱이 지도에서 고르게 한다.
   // AI가 출발역(예: 사당)을 목적지로 읽어 2호선 승강장으로 보냈으면 그 도착은 버린다
