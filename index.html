@@ -1814,7 +1814,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06c</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06d</p>
     </div>
   </div>
 
@@ -3565,7 +3565,7 @@
     // 터치는 setup2DTouchGesture의 두 손가락 비틀기(지도 앱 방식). 3D는 그대로 두 손가락을 함께 좌우로 끌기.
     // 2D 핀 아이콘은 update2DPinsScaling에서 화면에 똑바로 세운다
     const INDOOR_MIN_ZOOM = 0.45;
-    const INDOOR_MAX_ZOOM = { "2D": 3.0, "3D": 4.0 };   // 2D 3.0 = 가게 칸 이름이 다 보이게 (2026-12-06, 예전 2.5)
+    const INDOOR_MAX_ZOOM = { "2D": 4.0, "3D": 4.0 };   // 2D 4.0 = 가게 칸 이름이 다 보이게 (2026-12-06, 예전 2.5 → 3 → 4)
     const TOPDOWN_PHI = 0.001;   // 정수직 탑뷰 (짐벌 락 방지 미세값, transitionCamera와 같음)
     function applyControlsForMode(mode) {
       controls.enableRotate = true;
@@ -6824,7 +6824,7 @@
     // 종류별 색·중요도(작을수록 먼저 보임)
     // 확대 배율 규칙 (2026-12-03 사용자 요청): minZoom = 이 배율보다 덜 확대하면 숨김, maxZoom = 이 배율보다 더 확대하면 숨김.
     //   숫자 하나면 2D·3D 같은 값, { "2D": 1.5, "3D": 2.5 }처럼 따로 줄 수 있다. 없으면 규칙 없음(겹침 규칙만).
-    //   배율: 처음 화면 = 1, 축소 끝 0.45, 확대 끝 2D 3 · 3D 4 (INDOOR_MAX_ZOOM, 3D는 같은 배율이라도 더 넓게 보인다).
+    //   배율: 처음 화면 = 1, 축소 끝 0.45, 확대 끝 2D 4 · 3D 4 (INDOOR_MAX_ZOOM, 3D는 같은 배율이라도 더 넓게 보인다).
     //   지금 배율은 위치 편집 모드(?posedit=1) 막대에 나온다. 이 규칙은 겹침 규칙보다 먼저이고, 최대 확대('모두 보임')에서도 지킨다.
     // 확대 배율 규칙 (2026-12-03 사용자 지정, 2D·3D 같은 값. 처음 화면 = 1배, 최대 축소 0.3배):
     //   최대 축소부터 출구 → 0.5배 엘리베이터·에스컬레이터 → 1배 개찰구·화장실·상가·구역 이름(연결통로) → 1.75배 나머지 모두
