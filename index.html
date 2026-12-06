@@ -961,6 +961,10 @@
     /* 경유지 줄 (출발·도착 사이, updateRoutePanel이 만든다) */
     .route-via-list { display: flex; flex-direction: column; gap: 6px; }
     .route-via-list:empty { display: none; }
+    /* '＋ 경유지 추가': 누르면 지도에서 들를 곳을 탭해 경유지 목록 끝에 넣는다 */
+    .route-via-add { border: 1.5px dashed #5eead4; background: #fff; color: #0f766e; border-radius: 12px; padding: 6px 10px; font-size: 12px; font-weight: 800; cursor: pointer; text-align: left; }
+    .route-via-add.picking { border-style: solid; border-color: #0d9488; background: #f0fdfa; }
+    .route-via-add[hidden] { display: none; }
     .route-via { display: flex; align-items: center; gap: 10px; border: 1.5px solid #99f6e4; background: #f0fdfa; border-radius: 12px; padding: 6px 6px 6px 10px; }
     .route-via .route-point-text { flex: 1; }
     .route-via-remove { flex-shrink: 0; border: none; background: #ccfbf1; color: #115e59; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 12px; }
@@ -1596,6 +1600,7 @@
             <span class="route-point-text"><small>출발</small><b id="route-start-label"></b></span>
           </button>
           <div class="route-via-list" id="route-via-list" aria-label="경유지"></div>
+          <button type="button" class="route-via-add" id="route-via-add" onclick="setRoutePicking('via')" aria-pressed="false"></button>
           <button type="button" class="route-point" id="route-point-end" onclick="setRoutePicking('end')" aria-pressed="false">
             <span class="route-dot end" aria-hidden="true"></span>
             <span class="route-point-text"><small>도착</small><b id="route-end-label"></b></span>
@@ -1809,7 +1814,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06b</p>
     </div>
   </div>
 
@@ -1828,7 +1833,7 @@
     // - 둘 중 하나라도 비워두면 '체험 모드': 이 브라우저(localStorage)에만 저장하는 가짜 서버로 동작한다 (UI 개발·시연용).
     const SUPABASE_URL = "https://ieoewgtbspxwtvzrvbad.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_UfH3YIaSa7FbjzUWBoxlow_uc0xLesw";   // Publishable key (공개용)
-    const AI_SCHEMA_VERSION = "0.9";
+    const AI_SCHEMA_VERSION = "0.10";
 
     /* ========================================================
        1. 토스트 알림 헬퍼
@@ -2812,7 +2817,8 @@
     // 지도 제어 명령 실행. 모르는 type이나 없는 핀은 조용히 건너뛴다.
     function applyAiActions(actions, replyText) {
       // 0.6 show_indoor_route: 실내 지도에 경로선. 있으면 핀 이동·필터 대신 경로 찾기 화면으로 넘어간다
-      const route = actions.find(a => a.type === "show_indoor_route" && a.to && typeof a.to === "object");
+      const isEp = ep => ep && typeof ep === "object";
+      const route = actions.find(a => a.type === "show_indoor_route" && (isEp(a.to) || isEp(a.from)));   // 0.10: 출발만 있어도 (도착은 지도에서)
       if (route && !indoorView.classList.contains("hidden")) {
         startAiIndoorRoute(route, replyText).then(ok => { if (!ok) applyAiActions(actions.filter(a => a !== route), replyText); });
         return;
@@ -2875,7 +2881,25 @@
       } catch (err) {
         console.warn("[AI 경로] 지점 확인 실패:", err);
       }
-      if (!to) return false;
+      if (!to && !from) return false;
+
+      // 0.10: 도착 없이 출발만 (예: '사당역에서 출발해서 강남역에서 내렸어' → 내린 2호선 승강장이 출발).
+      // 출발을 정하고 그 자리로 지도를 옮긴 뒤, 도착을 지도에서 고르게 한다 (AI 답은 패널 위 한 줄)
+      if (!to) {
+        if (!routeModeOn) openRouteMode();
+        closeAiReply();
+        routeAiNote = typeof replyText === "string" ? replyText : "";
+        routePick.start = from;
+        routePick.end = null;
+        routePick.via = via;
+        routePick.picking = "end";
+        await recomputePickedRoute();   // (도착이 없으니 출발 표시만 그린다)
+        if (from.ref && from.ref.placeId) focusAiPlace(from.ref.placeId, false);
+        else if (from.floor !== activeFloor) goToRouteFloor(from.floor);
+        else focusCameraOnPoint(from.x, from.z, new THREE.Vector3(from.x, from.y, from.z));
+        showToast("도착할 곳을 지도에서 탭하거나, 핀·시설 창에서 '도착'을 눌러 주세요");
+        return true;
+      }
 
       // 경로 찾기 패널이 답변 창 자리를 쓴다 (AI 답은 패널 위쪽 한 줄로 옮겨 보여준다)
       if (!routeModeOn) openRouteMode();
@@ -4950,7 +4974,7 @@
     const ROUTE_FIT_MIN_ZOOM = 0.2; // 경로 맞춤 때 최소 배율 (사용자 축소 한계 INDOOR_MIN_ZOOM 0.45보다 더)
     // 지점 = { floor, x, y, z, label, ref }. via = 경유지 목록(순서대로 들른다, 최대 ROUTE_VIA_MAX곳) — 2026-12-03 사용자 요청
     const routePick = { start: null, end: null, via: [], picking: null };
-    const ROUTE_VIA_MAX = 3;
+    const ROUTE_VIA_MAX = 5;   // 2026-12-06 사용자 요청으로 3 → 5
     const ROUTE_VIA_COLOR = "#0d9488";
     let routeModeOn = false;
     let routeError = null;          // 마지막 계산 실패 안내
@@ -4982,7 +5006,7 @@
       let text = "";
       if (walkNav.started && walkStatus && walkStatus.textContent) text = walkStatus.textContent;
       else if (summary && summary.textContent) text = summary.textContent;
-      else if (routePick.picking) text = routePick.picking === "start" ? "지도에서 출발지를 탭하세요" : "지도에서 도착지를 탭하세요";
+      else if (routePick.picking) text = routePick.picking === "start" ? "지도에서 출발지를 탭하세요" : routePick.picking === "via" ? "지도에서 들를 곳을 탭하세요" : "지도에서 도착지를 탭하세요";
       el.textContent = text;
     }
     (function setupRoutePanelDrag() {
@@ -5066,6 +5090,13 @@
     function handleRouteMapTap(pt, label, ref) {
       const kind = routePick.picking;
       if (!kind) return;
+      if (kind === "via") {   // 경유지: 목록 끝에 넣고 고르기 끝
+        if (routePick.via.length >= ROUTE_VIA_MAX) { routePick.picking = null; updateRoutePanel(); return; }
+        routePick.via.push({ floor: activeFloor, x: pt.x, y: pt.y, z: pt.z, label: label || "지도에서 고른 곳", ref: ref || null });
+        routeAiNote = "";
+        routePick.picking = null;
+        return recomputePickedRoute();
+      }
       routePick[kind] = { floor: activeFloor, x: pt.x, y: pt.y, z: pt.z, label: label || "지도에서 고른 곳", ref: ref || null };
       routeAiNote = "";   // 직접 고른 지점이 생기면 AI 안내 줄(예: '현재 위치를 탭해 주세요')은 지난 말이 되므로 지운다
       // 출발을 골랐으면 다음은 도착 (이미 있으면 고르기 끝)
@@ -5305,6 +5336,16 @@
         row.append(dot, text, rm);
         return row;
       }));
+
+      // '＋ 경유지 추가' (최대 ROUTE_VIA_MAX곳). 누른 뒤 지도를 탭하면 목록 끝에 들어간다 (handleRouteMapTap)
+      const viaAdd = document.getElementById("route-via-add");
+      const viaPicking = routePick.picking === "via";
+      viaAdd.hidden = routePick.via.length >= ROUTE_VIA_MAX && !viaPicking;
+      viaAdd.classList.toggle("picking", viaPicking);
+      viaAdd.setAttribute("aria-pressed", viaPicking ? "true" : "false");
+      viaAdd.textContent = viaPicking
+        ? "지도에서 들를 곳을 탭하세요 (다시 누르면 취소)"
+        : `＋ 경유지 추가 (${routePick.via.length}/${ROUTE_VIA_MAX})`;
 
       const summary = document.getElementById("route-summary");
       summary.classList.toggle("error", !!routeError);

@@ -20,7 +20,7 @@
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
-const SCHEMA_VERSION = "0.9";
+const SCHEMA_VERSION = "0.10";
 const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
@@ -98,6 +98,16 @@ export async function handleChatRequest(request, env) {
     return json(fallback(e.userMessage || "AI 응답을 처리하지 못했습니다. 잠시 후 다시 시도해주세요."), 200, cors);
   }
 
+  // 0.10: '사당역에서 출발해서 강남역에서 내렸어' → 어느 방면 열차에서 내렸는지(= 내린 2호선 승강장)를 서버가 정한다.
+  // AI가 다른 역 질문으로 보고 검색하거나 막지 않게, 강남역 실내 길안내로 고정한다 (승강장 → 도착 경로는 toChatResponse)
+  const arrival = out ? arrivalPlatformForMessage(message, readPlaces(ctx), isGangnam(ctx.currentStation)) : null;
+  if (arrival) {
+    console.log("AI arrival platform", arrival.place.id, arrival.name);
+    if (out.intent !== "route_plan") out.intent = "pin_locate";
+    out.aboutStation = "강남역";
+    out.needsWebSearch = false;
+  }
+
   // 길안내와 무관한 질문은 답하지 않고 다시 질문해달라고 한다 (웹 검색도 하지 않음).
   // 안내 글은 AI가 쓴 글이 아니라 서버가 정한 고정 문구를 쓴다.
   // 단, 질문에 'OO역'과 시설·이동 낱말이 함께 있으면 역 질문이므로 막지 않고 웹 검색으로 답한다
@@ -145,7 +155,7 @@ export async function handleChatRequest(request, env) {
     }
   }
 
-  return json(toChatResponse(out, pins, readCategoryGroups(ctx), readConnectors(ctx), readPlaces(ctx), message), 200, cors);
+  return json(toChatResponse(out, pins, readCategoryGroups(ctx), readConnectors(ctx), readPlaces(ctx), message, arrival), 200, cors);
 }
 
 /* ---------------- 답변 블록 (규격 0.4) ---------------- */
@@ -702,7 +712,7 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "  replyText는 '엘리베이터에서 타르트집까지 경로를 지도에 표시했어요'처럼 출발·도착만 짧게. blocks는 짧은 paragraph 하나(+ 도착 핀이면 pins 카드, 도착 배치도 시설이면 places 카드)만 쓴다.",
     "- from(출발)을 채웠거나 [현재 상태]에 지도에서 찍은 출발 지점이 있으면 '지도에서 탭하세요'라는 말은 쓰지 않는다 (이미 경로가 그려진다). 탭 안내는 from이 null이고 찍은 출발 지점도 없을 때만.",
     "- show_indoor_route를 넣으면 focus_pin·focus_place는 넣지 않는다. intent=pin_locate. route(역 사이 경로)는 null (단, 아래 A-3은 예외).",
-    "- 경유지(viaIds): 가는 길에 들르는 곳을 말하면('들러서', '들렀다가', '거쳐서', '~에 갔다가 ~로') 들르는 순서대로 그곳의 id를 viaIds에 넣는다 (최대 3곳,",
+    "- 경유지(viaIds): 가는 길에 들르는 곳을 말하면('들러서', '들렀다가', '거쳐서', '~에 갔다가 ~로') 들르는 순서대로 그곳의 id를 viaIds에 넣는다 (최대 5곳,",
     "  배치도 시설 id·핀 id·층 연결점 id 중 맞는 것). 출발·도착은 그대로 from·to에 넣는다. 경유지가 없으면 viaIds는 null.",
     "  예) '8번 출구 쪽 엘리베이터에서 타르트집을 들러서 10번 출구로 나가고 싶어' → fromPlaceId=거리 칸에 8번 출구가 있는 엘리베이터의 id,",
     "  viaIds=[타르트집 핀의 id], toPlaceId=10번 출구의 id. replyText는 '엘리베이터에서 타르트집을 들러 10번 출구까지 경로를 표시했어요'처럼 짧게.",
@@ -718,6 +728,13 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "- 출발역이 강남역이 아닌 경로(예: '교대역에서 잠실')는 승강장을 쓰지 않고 [경로 계획]만.",
     "- ⚠️ 목적지가 승강장 설명 목록에 없으면 2호선 승강장으로 보내지 않는다. 예) '판교 가려면?' → 판교는 신분당선 역이고 강남역에 신분당선이 있으므로",
     "  '강남역에서 신분당선(광교 방면)을 타면 판교까지 바로 가요'처럼 [경로 계획]만 쓰고 show_indoor_route·places 카드는 넣지 않는다 (신분당선 승강장 위치는 아직 앱 자료에 없다).",
+    "",
+    "[A-4. 다른 역에서 타고 와서 강남역에서 내림] (규격 0.10)",
+    "- '사당역에서 출발해서 강남역에서 내렸어', '교대에서 2호선 갈아타서 강남역 도착했는데 10번 출구 어떻게 가?'처럼 이미 내렸다고 하면 강남역 실내 길안내다:",
+    "  aboutStation='강남역', needsWebSearch=false, intent=pin_locate, route=null. 출발역이 2호선이면 내린 승강장(출발)은 서버가 정하므로 from은 null로 둔다.",
+    "  가고 싶은 곳을 말했으면 show_indoor_route의 to에 그곳 id를 넣고, 말하지 않았으면 show_indoor_route(to 모두 null)만 넣는다. 출발역(예: 사당)을 목적지로 읽지 않는다.",
+    "- 신분당선 역(판교·양재 등)에서 왔으면 replyText는 사용자에게 하는 말로 쓴다: 예) '신분당선 승강장 위치는 아직 앱에 없어요. 지금 계신 곳을 지도에서 탭하시면 거기서부터 길을 안내해 드릴게요.'",
+    "  ('~라고 안내합니다'처럼 지시를 설명하는 글을 쓰지 않는다.) show_indoor_route는 가고 싶은 곳을 말했을 때만 넣고 from은 null.",
     "",
     "[B. 다른 역 질문 / 일반 질문]",
     "- 강남역 분류 체계·데이터·핀은 절대 쓰지 않는다. actions는 빈 배열이다.",
@@ -961,7 +978,33 @@ function platformForMessage(message, allPlaces) {
   return hits.size === 1 ? [...hits.values()][0] : null;
 }
 
-function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = [], message = "") {
+// 0.10: 다른 역에서 2호선을 타고 와서 강남역에서 내렸다는 말 → 내린 승강장.
+// 승강장 설명의 역 목록은 '강남역에서 이 방면이 더 가까운 역'이므로, 출발역이 교대 방면 목록에 있으면 열차는 교대 쪽에서 와서
+// 역삼 쪽으로 가는 열차 = 역삼 방면 승강장에 내린다 (반대도 같음). 갈아탄 역(예: '교대에서 2호선으로 갈아타서')도 같은 방법.
+// 조건: 도착·하차 말(내렸·도착했·타고 왔 …) + '역이름(역)에서' + 강남역(질문에 '강남' 또는 지금 강남역 화면).
+// 두 방면 역이 함께 나오거나 2호선 역이 아니면(신분당선 판교 등) null → AI가 답한다
+const ARRIVAL_WORDS = /내렸|내려서|내려\s*있|하차했|하차해서|도착했|도착해서|도착함|타고\s*왔|에서\s*왔|왔는데|왔어|와서/;
+const MAX_VIA = 5;
+function arrivalPlatformForMessage(message, allPlaces, atGangnam) {
+  if (!ARRIVAL_WORDS.test(message)) return null;
+  if (!/강남(?!구청)/.test(message) && !atGangnam) return null;
+  const msg = noSpace(message);
+  const platforms = allPlaces.filter(p => p.type === "승강장" && p.desc && /2호선/.test(p.desc));
+  if (platforms.length !== 2) return null;
+  let hit = null;
+  for (const p of platforms) {
+    for (const m of p.desc.matchAll(/([가-힣0-9]{2,})\((\d+)\)/g)) {
+      const name = m[1];
+      if (!new RegExp(`${name}(역)?에서`).test(msg)) continue;
+      if (hit && hit.from.id !== p.id) return null;   // 두 방면 역이 다 나오면 판단하지 않는다
+      if (!hit || hit.name.length < name.length) hit = { from: p, name, stops: Number(m[2]) };
+    }
+  }
+  if (!hit) return null;
+  return { place: platforms.find(p => p.id !== hit.from.id), name: hit.name, stops: hit.stops };
+}
+
+function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = [], message = "", arrival = null) {
   const pins = isGangnam(out.aboutStation) ? allPins : [];
   const byId = new Map(pins.map(p => [String(p.id), p]));
   const places = isGangnam(out.aboutStation) ? allPlaces : [];
@@ -1032,14 +1075,14 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     let to = ra ? endpoint(ra.toPinId, ra.toConnectorId, null, ra.toPlaceId) : null;
     // 질문에 핀 이름(예: '타르트집')이 그대로 나왔는데 AI가 이름이 안 나온 배치도 시설(예: 상가 '페스타스퀘어')로 보냈으면 그 핀으로 바로잡는다
     // ('배치도 시설 우선' 규칙이 지나쳐 핀 대신 상가를 고른 사례, 2026-12-03)
-    // 0.8 경유지: 어느 종류의 id든 실제 있는 것만, 출발·도착과 같은 곳·중복은 빼고 최대 3곳
+    // 0.8 경유지: 어느 종류의 id든 실제 있는 것만, 출발·도착과 같은 곳·중복은 빼고 최대 MAX_VIA곳 (0.10에서 3 → 5)
     const key = ep => ep ? (ep.placeId ? "p:" + ep.placeId : ep.pinId ? "n:" + ep.pinId : "c:" + ep.connectorId + "@" + (ep.floor || "")) : "";
     const from = ra ? endpoint(ra.fromPinId, ra.fromConnectorId, ra.fromFloor, ra.fromPlaceId) : null;
     const via = [];
     for (const id of (ra && Array.isArray(ra.viaIds) ? ra.viaIds : [])) {
       const ep = typeof id === "string" || typeof id === "number" ? endpoint(String(id), String(id), null, String(id)) : null;
       if (ep && ![...via, from, to].some(o => o && key(o) === key(ep))) via.push(ep);
-      if (via.length >= 3) break;
+      if (via.length >= MAX_VIA) break;
     }
     const viaHasNamedPin = namedPin && via.some(v => v.pinId === String(namedPin.id));
     // 경유지가 그 핀이면 바꾸지 않는다 ('타르트집을 들러서 10번 출구로')
@@ -1062,12 +1105,30 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     }
   }
 
+  // 0.10 다른 역에서 와서 강남역에서 내림: 출발 = 내린 승강장 (AI가 무엇을 냈든). 도착은 AI가 고른 곳(말했으면), 없으면 null → 앱이 지도에서 고르게 한다.
+  // AI가 출발역(예: 사당)을 목적지로 읽어 2호선 승강장으로 보냈으면 그 도착은 버린다
+  let arrivalTo = null;
+  if (arrival) {
+    const isPlatform = id => (allPlaces.find(p => p.id === id) || {}).type === "승강장";
+    let cur = actions.find(a => a.type === "show_indoor_route");
+    if (!cur) {
+      const f = actions.find(a => a.type === "focus_place" || a.type === "focus_pin");
+      cur = { type: "show_indoor_route", from: null, to: f ? (f.placeId ? { placeId: f.placeId } : { pinId: f.pinId }) : null };
+      actions.push(cur);
+    }
+    if (cur.to && cur.to.placeId && isPlatform(cur.to.placeId)) cur.to = null;
+    cur.from = { placeId: arrival.place.id };
+    if (cur.via) { cur.via = cur.via.filter(v => !(v.placeId && isPlatform(v.placeId))); if (!cur.via.length) delete cur.via; }
+    actions = actions.filter(a => a === cur || (a.type !== "focus_pin" && a.type !== "focus_place"));
+    arrivalTo = cur.to;
+  }
+
   // 0.9 강남역 2호선으로 다른 역 가기: 질문의 역이 한 방면에만 있으면 그 승강장까지 경로 (AI가 빼먹었거나 반대 방면을 골랐을 때 바로잡음).
   // 출발역이 강남역이 아닌 경로(route.from이 다른 역)는 건드리지 않는다
   let platformFix = null;
   const routeFromGangnam = route && /^강남(역)?$/.test(route.from.trim());
   const fromOtherStation = route && route.from && !routeFromGangnam;
-  if (!fromOtherStation && (isGangnam(out.aboutStation) || routeFromGangnam)) {
+  if (!arrival && !fromOtherStation && (isGangnam(out.aboutStation) || routeFromGangnam)) {
     const hit = platformForMessage(message, allPlaces);
     const tripWords = /2호선|방면|가려면|가는\s*(길|법|방법)|가고\s*싶|갈래|어떻게\s*가|타야|어느\s*쪽|갈아타|몇\s*정거장/.test(message);
     if (hit && (out.intent === "route_plan" || hit.followedByStation || tripWords)) {
@@ -1097,6 +1158,19 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
   }
 
   const reply = { text: typeof out.replyText === "string" && out.replyText ? stripPlaceIds(stripMarkdown(out.replyText)) : "답변이 비어 있습니다." };
+  // 0.10 도착: 답변 글은 서버가 정한다 (AI가 방면을 거꾸로 말하거나 '사당 가는 법'으로 답하는 경우가 있어서)
+  if (arrival) {
+    const dir = arrival.place.name.replace(/\s*\(.*\)\s*$/, "").replace(/\s*승강장$/, "");   // '역삼 방면'
+    const circle = (arrival.place.desc.match(/2호선\s*(내선순환|외선순환)/) || [])[1];
+    const short = n => String(n || "").replace(/\s*\(.*\)\s*$/, "").trim();
+    const toName = !arrivalTo ? "" : arrivalTo.placeId ? short((placeById.get(arrivalTo.placeId) || {}).name)
+      : arrivalTo.pinId ? short((byId.get(arrivalTo.pinId) || {}).title) : "";
+    reply.text = `${arrival.name}에서 오는 2호선${circle ? `(${circle})` : ""} 열차는 강남역 **${dir} 승강장**(${arrival.place.floor || "B2"})에 서요. `
+      + (arrivalTo ? `승강장에서 ${toName || "도착지"}까지 경로를 지도에 표시했어요.` : "어디로 가세요? 말씀해 주시거나 지도에서 도착할 곳을 눌러 주세요.");
+    reply.text = stripMarkdown(reply.text);
+    out.blocks = [{ type: "paragraph", text: `${arrival.name}에서 오는 2호선${circle ? `(${circle})` : ""} 열차는 강남역 **${dir} 승강장**에 서요.`
+      + (arrivalTo ? ` 승강장에서 ${toName || "도착지"}까지 경로를 표시했어요.` : " 도착할 곳을 알려 주시면 경로를 그려 드릴게요.") }];
+  }
   // 승강장을 바로잡았으면 답변 첫머리에 방면을 넣는다 (AI 글이 반대 방면이거나 방면이 없을 수 있어서)
   if (platformFix) {
     const dirOf = p => p.name.replace(/\s*\(.*\)\s*$/, "").replace(/\s*승강장$/, "");   // '역삼 방면'
@@ -1154,7 +1228,7 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     intent: typeof out.intent === "string" ? out.intent : "general",
     aboutStation: typeof out.aboutStation === "string" ? out.aboutStation : null,
     reply,
-    route,
+    route: arrival ? null : route,   // 0.10 도착: 이미 타고 온 역 사이 경로는 보여 주지 않는다
     actions,
   };
 }
