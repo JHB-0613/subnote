@@ -8,7 +8,8 @@
 
 - 같은 Wi-Fi의 휴대폰에서도 열 수 있게 모든 네트워크 주소(0.0.0.0)에서 받는다.
   실행할 때마다 새 열쇠(key)를 만들어 주소에 붙여 보여 준다. 열쇠가 없거나 다르면 저장을 거절한다.
-- 저장할 수 있는 것: reference/ 아래 .json 파일의 x·z·walkX·walkZ 숫자 값만. 다른 파일·다른 값은 거절.
+- 저장할 수 있는 것: reference/ 아래 .json 파일의 x·z·walkX·walkZ 숫자 값, 그리고 이미 name이 있는 항목의 name(시설 이름 글자).
+  다른 파일·다른 값은 거절.
 - 저장 전 값(from)이 파일의 지금 값과 다르면(다른 기기에서 먼저 고침) 거절한다 → 앱에서 다시 불러와서 고친다.
 - 편집할 때만 켜 두고, 끝나면 Ctrl+C로 끈다 (켜 둔 동안 같은 네트워크에 앱 파일이 열려 있음).
 """
@@ -24,7 +25,9 @@ from functools import partial
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EDITABLE_DIR = os.path.join(ROOT, "reference")
-EDITABLE_KEYS = {"x", "z", "walkX", "walkZ"}
+EDITABLE_KEYS = {"x", "z", "walkX", "walkZ"}   # 좌표 (숫자)
+TEXT_KEYS = {"name"}                          # 시설 이름 (글자, 이미 name이 있는 항목만)
+MAX_NAME = 60
 MAX_BODY = 1_000_000
 MAX_ABS = 10_000          # 좌표 값 범위 (모델 좌표는 수백 m 안)
 KEY = secrets.token_urlsafe(9)
@@ -56,6 +59,22 @@ def walk_to(doc, path):
 
 def is_coord(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and abs(v) <= MAX_ABS
+
+
+def is_name(v):
+    """시설 이름: 앞뒤 공백 뺀 1~MAX_NAME자, 줄바꿈 등 제어 문자 없음."""
+    return isinstance(v, str) and 0 < len(v.strip()) <= MAX_NAME and v == v.strip()         and not any(ord(c) < 32 or ord(c) == 127 for c in v)
+
+
+def valid_set(new, target):
+    if not isinstance(new, dict) or not new or not set(new) <= (EDITABLE_KEYS | TEXT_KEYS):
+        return False
+    for k, v in new.items():
+        if k in EDITABLE_KEYS and not is_coord(v):
+            return False
+        if k in TEXT_KEYS and not (is_name(v) and isinstance(target.get(k), str)):
+            return False
+    return True
 
 
 def same(a, b):
@@ -119,14 +138,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json(400, {"error": f"없는 항목: {ch['path']}"})
             new = ch.get("set")
             old = ch.get("from") or {}
-            if not isinstance(new, dict) or not new or not set(new) <= EDITABLE_KEYS or not all(is_coord(v) for v in new.values()):
-                return self.send_json(400, {"error": f"x·z·walkX·walkZ 숫자만 바꿀 수 있습니다: {ch['path']}"})
+            if not valid_set(new, target):
+                return self.send_json(400, {"error": f"x·z·walkX·walkZ 숫자와 시설 이름(1~{MAX_NAME}자)만 바꿀 수 있습니다: {ch['path']}"})
+            if not isinstance(old, dict):
+                return self.send_json(400, {"error": "from이 맞지 않습니다"})
             for k in ("x", "z"):
                 if k in old and not same(old[k], target.get(k)):
                     return self.send_json(409, {"error": "다른 곳에서 먼저 바뀌었습니다. 새로 불러온 뒤 다시 옮겨 주세요", "path": ch["path"]})
+            if "name" in old and old["name"] != target.get("name"):
+                return self.send_json(409, {"error": "다른 곳에서 이름이 먼저 바뀌었습니다. 새로 불러온 뒤 다시 고쳐 주세요", "path": ch["path"]})
             plan.append((target, new))
         for target, new in plan:
-            target.update({k: round(v, 2) for k, v in new.items()})
+            target.update({k: (v if k in TEXT_KEYS else round(v, 2)) for k, v in new.items()})
 
         out = json.dumps(doc, ensure_ascii=False, indent=2).replace("\n", newline)
         if trailing:
@@ -192,7 +215,7 @@ def main():
     print(f"  이 PC:   http://localhost:{port}/{q}")
     for a in lan_addresses():
         print(f"  휴대폰:  http://{a}:{port}/{q}   (같은 Wi-Fi)")
-    print("  저장 파일: reference/ 아래 .json (x·z·walkX·walkZ만)")
+    print("  저장 파일: reference/ 아래 .json (x·z·walkX·walkZ, 시설 이름 name)")
     sys.stdout.flush()
     try:
         server.serve_forever()

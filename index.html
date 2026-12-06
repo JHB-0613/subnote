@@ -1386,6 +1386,17 @@
     .posedit-rule { margin-top: 2px; color: #475569; font-size: 11px; font-weight: 600; }
     .posedit-rule[data-hidden="1"] { color: #b91c1c; }
     .posedit-sel { margin-top: 4px; font-weight: 700; word-break: keep-all; }
+    .posedit-name { display: flex; gap: 6px; margin-top: 6px; }
+    .posedit-name[hidden] { display: none; }
+    .posedit-name input {
+      flex: 1; min-width: 0;
+      border: 1px solid var(--border-color); border-radius: 10px;
+      padding: 6px 10px; font-size: 16px;   /* 16px 미만이면 iOS가 입력할 때 화면을 확대한다 */
+    }
+    .posedit-name button {
+      border: 1px solid #7c3aed; background: #ffffff; color: #7c3aed;
+      border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
     .posedit-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
     .posedit-actions button {
       border: 1px solid var(--border-color);
@@ -6623,13 +6634,19 @@
     }
 
     // 끌기를 마친 자리를 편집 목록에 넣는다 (처음 자리로 되돌리면 목록에서 빠짐)
+    // 한 항목의 편집(자리·이름)은 한 칸에 합친다. set이 비면 목록에서 뺀다
+    function putPosEdit(k, t, from, set) {
+      if (!Object.keys(set).length) posEdits.delete(k);
+      else posEdits.set(k, { file: t.file, path: t.path, label: t.label, floor: t.floor, from, set });
+    }
     function commitPosEdit(o, t, start) {
       const x = round2(o.position.x), z = round2(o.position.z);
       o.position.x = x; o.position.z = z;
       const k = posEditKeyOf(t.file, t.path);
       const prev = posEdits.get(k);
-      const from = prev ? prev.from : { x: start.x, z: start.z };   // 파일에 들어 있는 값 (서버가 그새 바뀌었는지 확인)
-      const set = { x, z };
+      const from = Object.assign({}, prev && prev.from);   // 파일에 들어 있는 값 (서버가 그새 바뀌었는지 확인)
+      if (!("x" in from)) { from.x = start.x; from.z = start.z; }
+      const set = Object.assign({}, prev && prev.set, { x, z });
       if (t.kind === "facility") {
         const f = o.userData.facility;
         if (f.hasWalk) {
@@ -6642,16 +6659,56 @@
         const end = FLOOR_CONNECTORS[t.path[1]] && FLOOR_CONNECTORS[t.path[1]].ends[t.path[3]];
         if (end) { end.x = x; end.z = z; }   // 저장 전에도 경로 계산에 바로 쓰인다
       }
-      if (Math.abs(x - from.x) < 0.005 && Math.abs(z - from.z) < 0.005) posEdits.delete(k);
-      else posEdits.set(k, { file: t.file, path: t.path, label: t.label, floor: t.floor, from, set });
+      if (Math.abs(x - from.x) < 0.005 && Math.abs(z - from.z) < 0.005) {   // 처음 자리로 되돌림 → 자리 편집만 뺀다 (이름 편집은 남김)
+        ["x", "z", "walkX", "walkZ"].forEach(key => delete set[key]);
+        delete from.x; delete from.z;
+      }
+      putPosEdit(k, t, from, set);
       if (routeModeOn && routePick.start && routePick.end) recomputePickedRoute();
+    }
+
+    // 시설 이름 바꾸기 (2026-12-06 사용자 요청). 자료의 facilities 항목만(소방·안전 장비는 이름이 없음).
+    // 저장 전에도 글자를 새 이름으로 다시 그린다(renderFacilityLabels → applyPendingNameEdit)
+    const POS_EDIT_NAME_MAX = 60;   // 편집 서버 MAX_NAME과 같게
+    const isNameEditable = (o) => !!(o && o.userData.facility && o.userData.facility.src && o.userData.facility.src[0] === "facilities");
+    async function commitNameEdit() {
+      const o = posEditSelected, t = posEditTargetOf(o);
+      if (!t || !isNameEditable(o)) return;
+      const input = document.getElementById("posedit-name-input");
+      const name = input.value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+      if (!name) { showToast("이름을 입력해 주세요"); input.value = o.userData.facility.name; return; }
+      if (name.length > POS_EDIT_NAME_MAX) { showToast(`이름은 ${POS_EDIT_NAME_MAX}자까지예요`); return; }
+      const f = o.userData.facility;
+      const k = posEditKeyOf(t.file, t.path);
+      const prev = posEdits.get(k);
+      const from = Object.assign({}, prev && prev.from);
+      const set = Object.assign({}, prev && prev.set);
+      if (!("name" in from)) from.name = f.fileName;
+      if (name === from.name) { delete set.name; delete from.name; }   // 파일 이름으로 되돌림
+      else set.name = name;
+      if (name === f.name) { updatePosEditBar(); return; }
+      putPosEdit(k, t, from, set);
+      // 글자를 새 이름으로 다시 그리고, 같은 항목을 다시 고른다
+      const key = { url: f.url, src: JSON.stringify(f.src) };
+      posEditSelected = null;
+      await renderFacilityLabels();
+      const again = facilityLabelGroup.children.find(s => s.userData.facility && s.userData.facility.url === key.url && JSON.stringify(s.userData.facility.src) === key.src);
+      selectPosEditTarget(again || null);
+      showToast(`'${name}'(으)로 바꿨어요. 저장을 눌러야 파일에 들어가요`);
+    }
+    // 글자를 만들기 전에 저장 안 한 이름 편집을 적용 (renderFacilityLabels)
+    function applyPendingNameEdit(it, url) {
+      const ed = posEdits.get(posEditKeyOf(url, it.src));
+      if (!ed || typeof ed.set.name !== "string") return;
+      it.name = ed.set.name;
+      it.text = facilityLabelText({ type: it.type, name: ed.set.name });
     }
 
     // 층을 바꿨다 와서 글자를 새로 만들 때, 저장 전에 옮겨 둔 자리를 다시 적용 (renderFacilityLabels)
     function applyPendingPosEdit(sp) {
       const f = sp.userData.facility;
       const ed = f && f.url && f.src ? posEdits.get(posEditKeyOf(f.url, f.src)) : null;
-      if (!ed) return;
+      if (!ed || !Number.isFinite(ed.set.x)) return;   // 이름만 바꾼 편집은 자리 그대로
       sp.position.x = ed.set.x; sp.position.z = ed.set.z;
       f.routeX = f.hasWalk && Number.isFinite(ed.set.walkX) ? ed.set.walkX : ed.set.x;
       f.routeZ = f.hasWalk && Number.isFinite(ed.set.walkZ) ? ed.set.walkZ : ed.set.z;
@@ -6722,20 +6779,32 @@
         posEdits.clear();
       }
       await reloadPosEditData();
-      showToast(onlySelected ? "원래 위치로 되돌렸어요" : "저장하지 않은 이동을 모두 취소했어요");
+      showToast(onlySelected ? "원래대로 되돌렸어요" : "저장하지 않은 편집을 모두 취소했어요");
     }
 
     function updatePosEditBar() {
       const bar = document.getElementById("posedit-bar");
       if (!bar) return;
       const o = posEditSelected, t = posEditTargetOf(o);
-      const edited = t ? posEdits.has(posEditKeyOf(t.file, t.path)) : false;
+      const ed = t ? posEdits.get(posEditKeyOf(t.file, t.path)) : null;
+      const edited = !!ed;
+      const marks = ed ? [Number.isFinite(ed.set.x) ? "옮김" : "", typeof ed.set.name === "string" ? "이름 바꿈" : ""].filter(Boolean) : [];
       document.getElementById("posedit-status").textContent = posEditServerNote;
       updatePosEditZoom();
       document.getElementById("posedit-status").dataset.ok = posEditServerOk ? "1" : "0";
       document.getElementById("posedit-sel").textContent = t
-        ? `${t.label} · ${t.floor} · x ${o.position.x.toFixed(1)}, z ${o.position.z.toFixed(1)}${edited ? " · 옮김" : ""}`
-        : "글자나 보라색 연결점을 끌어 옮기세요";
+        ? `${t.label} · ${t.floor} · x ${o.position.x.toFixed(1)}, z ${o.position.z.toFixed(1)}${marks.length ? " · " + marks.join(" · ") : ""}`
+        : "글자나 보라색 연결점을 끌어 옮기세요 (시설 글자를 누르면 이름도 고칠 수 있어요)";
+      // 이름 고치기 줄: 시설 글자를 골랐을 때만. 고른 것이 바뀌면 입력 칸을 그 이름으로
+      const nameRow = document.getElementById("posedit-name");
+      const nameInput = document.getElementById("posedit-name-input");
+      const canName = isNameEditable(o);
+      nameRow.hidden = !canName;
+      if (canName && nameInput.dataset.for !== posEditKeyOf(t.file, t.path)) {
+        nameInput.value = o.userData.facility.name;
+        nameInput.dataset.for = posEditKeyOf(t.file, t.path);
+      }
+      if (!canName) nameInput.dataset.for = "";
       const save = document.getElementById("posedit-save");
       save.textContent = posEditSaving ? "저장 중…" : `저장 (${posEdits.size})`;
       save.disabled = !posEdits.size || posEditSaving || !posEditServerOk;
@@ -6799,7 +6868,24 @@
         mk("posedit-revert", "이것 원래대로", () => discardPosEdits(true)),
         mk("posedit-discard", "모두 취소", () => discardPosEdits(false)),
         mk("posedit-save", "저장 (0)", savePosEdits, "primary"));
-      bar.append(head, zoom, sel, rule, actions);
+      // 시설 이름 고치기 (고른 글자가 시설일 때만 보임, updatePosEditBar)
+      const nameRow = document.createElement("form");
+      nameRow.id = "posedit-name";
+      nameRow.className = "posedit-name";
+      nameRow.hidden = true;
+      const nameInput = document.createElement("input");
+      nameInput.id = "posedit-name-input";
+      nameInput.type = "text";
+      nameInput.maxLength = POS_EDIT_NAME_MAX;
+      nameInput.placeholder = "시설 이름";
+      nameInput.setAttribute("aria-label", "시설 이름");
+      nameInput.autocomplete = "off";
+      const nameBtn = document.createElement("button");
+      nameBtn.type = "submit";
+      nameBtn.textContent = "이름 바꾸기";
+      nameRow.append(nameInput, nameBtn);
+      nameRow.addEventListener("submit", (e) => { e.preventDefault(); nameInput.blur(); commitNameEdit(); });
+      bar.append(head, zoom, sel, nameRow, rule, actions);
       indoorView.appendChild(bar);
       updatePosEditBar();
       // 저장 안 한 이동이 있으면 떠나기 전에 묻는다
@@ -7014,6 +7100,8 @@
         const g = await loadNavGrid(floor).catch(() => null);
         const y = (g ? g.floorY : 0) + 0.3;
         facilityItemsFromData(data, floor).forEach(it => {
+          const fileName = it.name;   // 파일에 든 이름 (위치 편집에서 이름을 바꿀 때 비교용)
+          if (posEditMode) applyPendingNameEdit(it, url);   // 저장 전에 바꿔 둔 이름
           const st = FACILITY_STYLE[it.styleType] || FACILITY_STYLE_DEFAULT;
           const tex = getFacilityLabelTexture(it.text, st.color);
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
@@ -7025,7 +7113,7 @@
           sp.userData.floor = floor;
           // 길안내 지점: 배치도 자리가 벽·가게 안이면 가까운 걸을 수 있는 칸(walkX/walkZ)을 쓴다
           const hasWalk = Number.isFinite(it.walkX) && Number.isFinite(it.walkZ);
-          sp.userData.facility = { id: it.id, rank: st.rank, type: it.type, group: it.group || null, styleType: it.styleType, text: it.text, name: it.name, desc: it.desc || null, floor, y,
+          sp.userData.facility = { id: it.id, rank: st.rank, type: it.type, group: it.group || null, styleType: it.styleType, text: it.text, name: it.name, fileName, desc: it.desc || null, floor, y,
             routeX: hasWalk ? it.walkX : it.x, routeZ: hasWalk ? it.walkZ : it.z, hasWalk, url, src: it.src };
           if (posEditMode) applyPendingPosEdit(sp);   // 위치 편집: 저장 전에 옮겨 둔 자리 (층을 바꿨다 와도 유지)
           built.push(sp);
