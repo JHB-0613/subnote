@@ -3770,8 +3770,8 @@
       camera.top = targetViewHeight / 2;
       camera.bottom = -targetViewHeight / 2;
       camera.zoom = 1.0;
-      camera.near = 0.1;
-      camera.far = 2000;
+      camera.near = CAMERA_NEAR;
+      camera.far = CAMERA_FAR;
       camera.updateProjectionMatrix();
 
       const targetY = centerY;
@@ -3791,6 +3791,11 @@
       renderer.render(scene, camera);
     }
 
+    // 직교 카메라의 보이는 깊이 범위. 3D 쿼터뷰는 카메라가 가운데에서 약 106m 떨어져 있는데 모델(남북 약 200m)의 가까운 쪽이
+    // 그보다 앞으로 나와 near 0.1이면 잘려 보였다(2026-12-09 사용자 신고: 이동·축소하면 모델 끝이 비스듬히 잘림).
+    // 직교 카메라는 거리와 상관없이 크기가 같으므로 near를 음수로 두어 카메라 뒤쪽까지 그린다
+    const CAMERA_NEAR = -1000;
+    const CAMERA_FAR = 2000;
     function syncCameraToIsometricView() {
       if (!controls || !camera || !renderer) return;
 
@@ -3816,8 +3821,8 @@
       camera.top = targetHeight / 2;
       camera.bottom = -targetHeight / 2;
       camera.zoom = 1.0;
-      camera.near = 0.1;
-      camera.far = 2000;
+      camera.near = CAMERA_NEAR;
+      camera.far = CAMERA_FAR;
       camera.updateProjectionMatrix();
 
       const dist = 65;
@@ -4126,7 +4131,7 @@
 
       const aspect = width / height;
       const d = 48;
-      camera = new THREE.OrthographicCamera(-d * aspect, d * aspect, d, -d, 0.1, 2000);
+      camera = new THREE.OrthographicCamera(-d * aspect, d * aspect, d, -d, CAMERA_NEAR, CAMERA_FAR);
       camera.position.set(0, 150, 0);
 
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
