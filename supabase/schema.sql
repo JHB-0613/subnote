@@ -2,7 +2,7 @@
 -- 사용법: Supabase 대시보드 → SQL Editor → New query → 이 파일 전체를 붙여넣고 Run (한 번만 실행)
 --
 -- 권한은 RLS(Row Level Security)로 서버에서 강제한다. 앱 코드가 조작돼도 아래 규칙을 넘을 수 없다.
---   pins      : 누구나(로그인 안 해도) 읽기 / 로그인한 사람만 등록 / 수정·삭제는 등록한 계정만
+--   pins      : 공개 핀은 누구나(로그인 안 해도), '나만 보기' 핀은 등록한 계정만 읽기 / 로그인한 사람만 등록 / 수정·삭제는 등록한 계정만
 --   favorites : 자기 즐겨찾기만 읽기·추가·삭제
 --   memos     : 자기 메모만 읽기·쓰기 (다른 사람에게 보이지 않음)
 --   profiles  : 닉네임은 누구나 읽기(커뮤니티에 작성자 표시) / 자기 것만 수정
@@ -55,14 +55,15 @@ create table if not exists public.pins (
   x2d         integer check (x2d is null or x2d between -1000 and 2000),
   y2d         integer check (y2d is null or y2d between -1000 and 2000),
   photo_url   text check (photo_url is null or char_length(photo_url) <= 500),
+  is_public   boolean not null default true,   -- false = '나만 보기' (등록한 사람만 읽기, 006)
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
 create index if not exists pins_station_idx on public.pins (station);
 alter table public.pins enable row level security;
 
-create policy "pins: 누구나 읽기" on public.pins
-  for select using (true);
+create policy "pins: 공개 핀은 누구나, 나만 보기 핀은 본인만 읽기" on public.pins
+  for select using (is_public or auth.uid() = owner_id);
 create policy "pins: 로그인한 사람이 자기 이름으로 등록" on public.pins
   for insert to authenticated with check (auth.uid() = owner_id);
 create policy "pins: 등록한 계정만 수정" on public.pins
@@ -130,8 +131,8 @@ grant usage on schema public to anon, authenticated;
 grant select on public.profiles, public.pins to anon, authenticated;
 grant update (nickname) on public.profiles to authenticated;
 -- 소유자가 바꾸면 안 되는 칸(created_at, station, 좌표, id 등)은 쓰지 못하게 칸 단위로만 준다
-grant insert (station, floor, title, category, description, real_x, real_z, x2d, y2d, photo_url) on public.pins to authenticated;
-grant update (title, category, description, photo_url) on public.pins to authenticated;
+grant insert (station, floor, title, category, description, real_x, real_z, x2d, y2d, photo_url, is_public) on public.pins to authenticated;
+grant update (title, category, description, photo_url, is_public) on public.pins to authenticated;
 grant delete on public.pins to authenticated;
 grant select, insert, delete on public.favorites to authenticated;
 grant select, delete on public.memos to authenticated;

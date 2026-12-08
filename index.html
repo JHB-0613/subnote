@@ -829,6 +829,17 @@
     .pin-edit-btn[hidden] { display: none; }
     .pin-modal.readonly .pin-photo-preview { pointer-events: none; cursor: default; }
     .pin-photo-field[hidden] { display: none; }
+    /* 핀 찾기 패널의 '역 시설' 항목 (핀 목록 항목과 같은 모양) */
+    .explore-place-item {
+      display: flex; align-items: center; gap: 10px; width: 100%; font: inherit;
+      padding: 10px 14px; background: #ffffff; border: 1px solid #edf0f2; border-radius: 14px;
+      cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+    }
+    .explore-place-item:focus-visible { outline: 2px solid #367b67; outline-offset: 2px; }
+    /* 핀 공유 켜기/끄기 줄 */
+    .pin-share-row { border: 1px solid var(--border-color); border-radius: 12px; padding: 8px 10px; }
+    .pin-share-row[hidden] { display: none; }
+    .pin-private-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 8px; background: #f1f5f9; color: #475569; font-weight: 800; }
     .nav-user-circle.signed-in { background: #e4f6ef; color: #367b67; }
 
     /* 로그인 필요 안내 시트 (핀 창과 같은 자리·모양) */
@@ -1538,7 +1549,7 @@
         <h2 style="font-size:20px; font-weight:800; color:#0f172a; margin-top:4px;">어디로 가볼까요?</h2>
         <p style="font-size:11px; color:#94a3b8; margin-top:2px;">복잡한 지하에서도, 나만의 길을 찾다.</p>
         
-        <input type="text" id="explore-search-input" class="pin-input" style="margin-top:14px;" placeholder="장소 또는 #해시태그 검색" oninput="onExploreSearch(this.value)">
+        <input type="text" id="explore-search-input" class="pin-input" style="margin-top:14px;" placeholder="핀·시설 검색 (예: 화장실, 카페, 2번 출구)" oninput="onExploreSearch(this.value)">
 
         <!-- 핀 찾기: 층 → 상황 → 시설 -->
         <div class="explore-step-title"><span>층</span></div>
@@ -1555,6 +1566,13 @@
           <span style="color:var(--primary-dark);" id="explore-pins-count">0</span>
         </div>
         <div id="explore-pins-list" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
+
+        <!-- 배치도 시설(출구·화장실·가게 등)도 같은 검색어·층·시설 칩으로 찾는다 (renderExplorePlacesList) -->
+        <div style="margin-top:14px; font-size:12px; font-weight:800; display:flex; justify-content:space-between;">
+          <span style="color:#1e293b;">역 시설</span>
+          <span style="color:var(--primary-dark);" id="explore-places-count"></span>
+        </div>
+        <div id="explore-places-list" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
       </aside>
 
       <!-- 좌측 하단 플로팅 메뉴 도구 -->
@@ -1695,6 +1713,15 @@
         <input type="text" class="pin-input" id="pin-title-input" maxlength="60" placeholder="장소 이름 (예: 물품보관함, 만남의 장소)">
         <select class="pin-select" id="pin-category-select"></select>
         <textarea class="pin-textarea" id="pin-desc-input" maxlength="1000" placeholder="장소 설명이나 메모를 남겨주세요."></textarea>
+        <!-- 공유 켜기/끄기 (등록·수정할 때만 보임). 끄면 '나만 보기': 서버(RLS)가 남에게 내주지 않는다 -->
+        <div class="toggle-row pin-share-row" id="pin-share-row">
+          <span class="toggle-label">
+            <b id="pin-share-label">다른 사람에게 공유</b>
+            <small id="pin-share-hint">켜면 모든 사람이 이 핀을 볼 수 있어요</small>
+          </span>
+          <button type="button" class="switch" id="switch-pin-share" role="switch" aria-checked="true"
+                  aria-labelledby="pin-share-label" aria-describedby="pin-share-hint" onclick="setPinShareDraft(!pinShareDraft)"><span></span></button>
+        </div>
 
         <!-- 사진 (선택). 고르면 자동으로 줄여서 핀에 담는다 -->
         <div class="pin-photo-field">
@@ -1825,7 +1852,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-06e</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-08</p>
     </div>
   </div>
 
@@ -2482,6 +2509,7 @@
       }).sort((a, b) => groupOrder(a) - groupOrder(b));
 
       document.getElementById("explore-pins-count").innerText = `${filtered.length}개`;
+      renderExplorePlacesList(q);
 
       if (filtered.length === 0) {
         listEl.innerHTML = `<div style="padding:14px; text-align:center; color:#9ca3af; font-size:11px;">등록된 핀이 없습니다.</div>`;
@@ -2495,7 +2523,7 @@
         item.append(
           styledEl("div", "", [
             styledEl("div", "font-size:12px; font-weight:800; color:#1e293b;",
-              `${isFavorite(pin) ? "★ " : ""}${pin.title}${isMyPin(pin) ? " · 내 핀" : ""}`),
+              `${isFavorite(pin) ? "★ " : ""}${pin.title}${isMyPin(pin) ? " · 내 핀" : ""}${pin.isPublic === false ? " 🔒" : ""}`),
             styledEl("div", "font-size:10px; color:#808691; margin-top:3px;",
               `${getCategoryEmoji(pin.category)} ${getCategoryGroup(pin.category).label} · #${normalizeCategory(pin.category)} · ${pin.floor}`)
           ]),
@@ -2521,6 +2549,77 @@
 
     function onExploreSearch(val) {
       renderExplorePinsList(val.trim());
+    }
+
+    /* ---------- 핀 찾기 패널의 '역 시설' 목록 (배치도 시설 자료: getStationPlaces) ----------
+       검색어(이름·종류·업종) 또는 상황·시설 칩으로 고른다. 칩은 핀 카테고리라 시설 종류로 바꿔 맞춘다 (PLACE_TYPES_BY_CATEGORY).
+       아무것도 안 고르면 목록이 너무 길어(가게 178곳) 안내만 보인다. 누르면 그 시설로 이동 + 시설 창(출발·도착) */
+    const PLACE_TYPES_BY_CATEGORY = {
+      '출입구': ['출구'], '개찰구': ['개찰구'], '탑승구': ['승강장'], '엘리베이터': ['엘리베이터'], '에스컬레이터': ['에스컬레이터'],
+      '계단': ['계단'], '화장실': ['화장실'], '상가': ['상가', '매장'], 'ATM기': ['ATM'], '소화전': ['소화전'],
+      '휴대용 비상손전등': ['휴대용 비상조명등'], '구호용품 보관함': ['인명구조기구함'],
+    };
+    const EXPLORE_PLACES_MAX = 40;
+    let explorePlacesToken = 0;
+    function placeMatchesCategory(pl, cat) {
+      const types = PLACE_TYPES_BY_CATEGORY[cat] || [];
+      return types.includes(pl.type) || (!!pl.group && types.includes(pl.group));
+    }
+    async function renderExplorePlacesList(q) {
+      const token = ++explorePlacesToken;
+      const listEl = document.getElementById("explore-places-list");
+      const countEl = document.getElementById("explore-places-count");
+      const stName = currentSelectedStation ? currentSelectedStation.name : "강남역";
+      const hint = (text) => {
+        listEl.replaceChildren(styledEl("div", "padding:10px; text-align:center; color:#9ca3af; font-size:11px;", text));
+        countEl.textContent = "";
+      };
+      if (!FACILITY_DATA_URLS[stName]) { hint("이 역은 시설 자료가 아직 없어요."); return; }
+      if (myPinsOnly) { hint("'내 핀만 보기'를 켜 두면 시설은 나오지 않아요."); return; }
+      const filtering = !!q || activeGroup !== 'all' || activeCategory !== '전체';
+      if (!filtering) { hint("검색하거나 시설을 고르면 출구·화장실·가게도 함께 찾아 드려요."); return; }
+      const places = await getStationPlaces(stName).catch(() => []);
+      if (token !== explorePlacesToken) return;   // 그 사이 검색어가 바뀜
+      const numM = q && q.match(/^(\d+)\s*번/);
+      const numQ = numM ? new RegExp(`(^|[^0-9])${numM[1]}\\s*번`) : null;
+      const groupCats = activeGroup === 'all' ? null
+        : (PIN_CATEGORY_GROUPS.find(g => g.id === activeGroup) || { categories: [] }).categories;
+      const matched = places.filter(pl => {
+        if (pl.floor !== activeFloor) return false;
+        if (activeCategory !== '전체') { if (!placeMatchesCategory(pl, activeCategory)) return false; }
+        else if (groupCats && !groupCats.some(c => placeMatchesCategory(pl, c))) return false;
+        if (!q) return true;
+        // '1번'이 11번·12번 출구까지 잡지 않게 숫자 앞은 숫자가 아니어야 한다
+        if (numQ) return numQ.test(pl.name);
+        return [pl.name, pl.text, pl.type, pl.group].some(s => s && String(s).toLowerCase().includes(q));
+      }).sort((a, b) => (FACILITY_STYLE[a.styleType] || FACILITY_STYLE_DEFAULT).rank - (FACILITY_STYLE[b.styleType] || FACILITY_STYLE_DEFAULT).rank
+        || a.name.localeCompare(b.name, "ko"));
+      countEl.textContent = `${matched.length}곳`;
+      if (!matched.length) { hint(`${activeFloor}에서 맞는 시설이 없어요.`); countEl.textContent = "0곳"; return; }
+      listEl.replaceChildren(...matched.slice(0, EXPLORE_PLACES_MAX).map(pl => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "explore-place-item";
+        const st = FACILITY_STYLE[pl.styleType] || FACILITY_STYLE_DEFAULT;
+        const sub = [pl.group === "매장" ? `가게 · ${pl.type}` : pl.type, pl.floor, pl.near ? pl.near.split(" · ")[0] + " 근처" : null].filter(Boolean).join(" · ");
+        item.append(
+          styledEl("span", `width:8px; height:8px; border-radius:50%; flex-shrink:0; background:${st.color};`, ""),
+          styledEl("span", "flex:1; min-width:0; text-align:left;", [
+            styledEl("div", "font-size:12px; font-weight:800; color:#1e293b;", pl.name),
+            styledEl("div", "font-size:10px; color:#808691; margin-top:3px;", sub),
+          ]),
+          styledEl("span", "font-size:13px; color:#367b67; font-weight:800;", "›"),
+        );
+        item.onclick = () => {
+          toggleExplorePanel(false);
+          focusAiPlace(pl.id, true);
+        };
+        return item;
+      }));
+      if (matched.length > EXPLORE_PLACES_MAX) {
+        listEl.append(styledEl("div", "padding:6px; text-align:center; color:#9ca3af; font-size:11px;",
+          `외 ${matched.length - EXPLORE_PLACES_MAX}곳 — 검색어를 더 넣어 보세요.`));
+      }
     }
 
     const toolsPopover = document.getElementById("tools-popover");
@@ -7904,6 +8003,7 @@
       pinTitleInput.value = "";
       pinDescInput.value = "";
       setPinPhotoDraft(null);
+      setPinShareDraft(true);    // 새 핀은 공유 켜짐으로 시작
       pinCatSelect.value = "";   // 카테고리 선택 없음으로 시작
 
       btnSavePin.innerText = "핑 저장하기";
@@ -8008,6 +8108,17 @@
       pinDescInput.value = pin.desc || "";
       pinCatSelect.value = normalizeCategory(pin.category);
       setPinPhotoDraft(pin.photo || null);
+      setPinShareDraft(pin.isPublic !== false);
+    }
+
+    // 공유 켜기/끄기 (저장 전 값). 끄면 is_public = false → 등록한 사람만 보는 '나만 보기' 핀 (supabase/006_pin_sharing.sql)
+    let pinShareDraft = true;
+    function setPinShareDraft(on) {
+      pinShareDraft = !!on;
+      const sw = document.getElementById("switch-pin-share");
+      sw.setAttribute("aria-checked", String(pinShareDraft));
+      document.getElementById("pin-share-hint").textContent = pinShareDraft
+        ? "켜면 모든 사람이 이 핀을 볼 수 있어요" : "🔒 나만 보기: 다른 사람에게는 보이지 않아요";
     }
 
     function openViewPinModal(pin) {
@@ -8131,6 +8242,7 @@
           category: pinCatSelect.value || "기타",
           description: pinDescInput.value.trim(),
           photo_url: photoUrl,
+          is_public: pinShareDraft,
         };
         const pins = getGangnamPins();
         if (currentEditingPin) {
@@ -8139,7 +8251,7 @@
           if (oldPhoto && oldPhoto !== photoUrl) Backend.deletePhoto(oldPhoto).catch(() => {});
           const i = pins.findIndex(p => String(p.id) === String(currentEditingPin.id));
           if (i >= 0) pins[i] = rowToPin({ ...row, owner_name: currentUser.nickname });
-          showToast(`'${title}' 핀을 수정했어요.`);
+          showToast(`'${title}' 핀을 수정했어요.${pinShareDraft ? "" : " (나만 보기)"}`);
         } else {
           const row = await Backend.insertPin({
             ...fields,
@@ -8152,7 +8264,7 @@
           });
           pins.push(rowToPin({ ...row, owner_name: currentUser.nickname }));
           draftPin = null;   // 아래 다시 그리기에서 임시 핀 대신 저장된 핀이 그려지게
-          showToast(`'${title}' 핀을 등록했어요.`);
+          showToast(`'${title}' 핀을 등록했어요.${pinShareDraft ? "" : " (나만 보기)"}`);
         }
         closePinModal();
         refreshPinViews();
@@ -8224,6 +8336,8 @@
       // 수정 요청이 RLS에 막혀 0개 행이 돌아온 경우 (PGRST116) 또는 권한 거절(42501)
       if ((e && (e.code === "PGRST116" || e.code === "42501")) || /permission denied/i.test(m)) return "권한이 없거나 이미 지워진 항목이에요.";
       if (/만들 수 있는 개수/.test(m)) return m;   // 계정당 개수 제한 (DB 트리거)
+      // 공유 켜기/끄기 칸이 서버에 아직 없음 (supabase/006_pin_sharing.sql을 실행하지 않은 경우)
+      if (/is_public/.test(m)) return "서버에 핀 공유 설정이 아직 없어요. 관리자에게 알려 주세요.";
       if (e && e.code === "23514") return "입력값이 허용 범위를 벗어났어요.";
       if (/서버에 연결하지 못했어요/.test(m)) return m;
       if (/권한|저장 공간|로그인이 필요/.test(m)) return m;
@@ -8368,7 +8482,8 @@
         },
         async signOut() { db.session = null; save(); emit(); },
         async listPins(station) {
-          return db.pins.filter(p => p.station === station)
+          const u = me();   // 서버 RLS와 같게: 나만 보기 핀은 본인만
+          return db.pins.filter(p => p.station === station && (p.is_public !== false || (u && p.owner_id === u.id)))
             .map(p => ({ ...p, owner_name: (db.users.find(u => u.id === p.owner_id) || {}).nickname || null }));
         },
         async insertPin(row) {
@@ -8460,6 +8575,7 @@
         realX3d: r.real_x, realZ3d: r.real_z, x: r.x2d, y: r.y2d,
         photo: safePhotoUrl(r.photo_url) || undefined,
         ownerId: r.owner_id || null, ownerName: r.owner_name || null, createdAt: r.created_at, cloud: true,
+        isPublic: r.is_public !== false,   // 006 전 자료(칸 없음)는 공개
       };
     }
     function isMyPin(pin) { return !!(currentUser && pin && pin.ownerId && pin.ownerId === currentUser.id); }
@@ -8532,6 +8648,7 @@
       editBtn.classList.toggle("cancel", editable);
       editBtn.setAttribute("aria-label", editable ? "수정 취소" : "핀 정보 수정하기");
       [pinTitleInput, pinDescInput, pinCatSelect].forEach(el => { el.disabled = !editable; });
+      document.getElementById("pin-share-row").hidden = !editable;   // 공유 스위치는 등록·수정할 때만
       btnSavePin.style.display = editable ? "block" : "none";
       btnDeletePin.style.display = pin && editable ? "block" : "none";
       // 읽기 전용인데 사진이 없으면 사진 칸 자체를 숨긴다
@@ -8542,8 +8659,15 @@
       if (!pin) return;
       document.getElementById("pin-modal-title").innerText =
         `📍 [${pin.floor}] ${editable ? "핀 수정" : "핀 정보"}`;
-      document.getElementById("pin-owner-label").textContent =
+      const ownerLabel = document.getElementById("pin-owner-label");
+      ownerLabel.textContent =
         isMyPin(pin) ? "👤 내가 등록한 핀" : pin.ownerId ? `👤 등록: ${pin.ownerName || "알 수 없음"}` : "📌 sub note 공식 핀";
+      if (pin.isPublic === false) {
+        const badge = document.createElement("span");
+        badge.className = "pin-private-badge";
+        badge.textContent = "🔒 나만 보기";
+        ownerLabel.append(badge);
+      }
       const favBtn = document.getElementById("btn-pin-favorite");
       favBtn.hidden = !pin.cloud || isMyPin(pin);
       favBtn.setAttribute("aria-pressed", String(isFavorite(pin)));
