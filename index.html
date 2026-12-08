@@ -3512,6 +3512,34 @@
       return root;
     }
 
+    /* ---------- 바닥 흰색 (2026-12-09 사용자 요청) ----------
+       층 모델의 바닥 높이 = 가장 넓은 평평한 면의 높이(같은 넓이면 더 높은 쪽: 바닥판의 윗면). 그 높이 ±FLOOR_WHITE_TOL_M의
+       평평한 밝은 면(벽·가게 윗면·검은 선은 그대로)을 FLOOR_WHITE_COLOR로. 원래 재질을 복제해 빛은 그대로 받는다 */
+    const FLOOR_WHITE_COLOR = "#ffffff";
+    const FLOOR_WHITE_TOL_M = 0.15;
+    function applyFloorWhite(model) {
+      const flats = [];
+      model.traverse(c => {
+        if (!c.isMesh || !c.material || Array.isArray(c.material)) return;
+        const b = new THREE.Box3().setFromObject(c);
+        if (b.max.y - b.min.y < 0.05) flats.push({ c, y: b.max.y, area: (b.max.x - b.min.x) * (b.max.z - b.min.z) });
+      });
+      if (!flats.length) return;
+      const maxArea = Math.max(...flats.map(f => f.area));
+      const floorY = Math.max(...flats.filter(f => f.area >= maxArea * 0.99).map(f => f.y));
+      const whites = new Map();   // 원래 재질 → 흰 재질
+      flats.forEach(f => {
+        const m = f.c.material;
+        if (Math.abs(f.y - floorY) > FLOOR_WHITE_TOL_M || !m.color || m.color.r + m.color.g + m.color.b < 0.5) return;
+        if (!whites.has(m)) {
+          const w = m.clone();
+          w.color.set(FLOOR_WHITE_COLOR).convertSRGBToLinear();
+          whites.set(m, w);
+        }
+        f.c.material = whites.get(m);
+      });
+    }
+
     /* ---------- 가게 칸 색칠 (2026-12-09) ----------
        B1 새 모델은 가게 칸마다 윗면(바닥 + 약 2.3m) 메시가 따로 있다. 가게를 업종 묶음 색(SHOP_TYPE_GROUPS.color)으로 칠한다.
        1) 가게마다 글자 자리(x·z)가 든 윗면 하나 (가장 높은 평평한 면, 같은 높이면 가장 작은 면. 한 칸에 두 가게면 먼저 나온 가게).
@@ -4207,6 +4235,7 @@
           }
           loadingIndicator.style.display = "none";
           applyFloorModelTransform(model, fileName);
+          applyFloorWhite(model);   // 바닥만 흰색 (벽·가게 칸은 그대로)
 
           model.traverse((child) => {
             if (child.isMesh) {
