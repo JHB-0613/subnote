@@ -1,0 +1,35 @@
+sub note 변경 기록 — 2026-12-08
+커밋 1개 (오래된 것부터)
+============================================================
+
+1. [19:03] 핀 공유 켜기/끄기(🔒 나만 보기), 핀 찾기 패널에서 배치도 시설도 검색, 앱 버전 2026-12-08
+   커밋 94cba33 · 500₩
+
+   핀 공유 켜기/끄기
+   - 핀 등록·수정 창에 '다른 사람에게 공유' 스위치(#switch-pin-share, 기본 켜짐). 끄면 '나만 보기' 핀.
+     setPinShareDraft/pinShareDraft → 저장 시 is_public. 보기 화면은 '🔒 나만 보기' 표시, 핀 목록에 🔒.
+     스위치는 등록·수정할 때만 보인다(applyPinModalPermissions).
+   - supabase/006_pin_sharing.sql: pins.is_public(boolean, 기본 true) 추가, 읽기 규칙을
+     '공개 핀은 누구나, 나만 보기 핀은 본인만'(is_public or auth.uid() = owner_id)으로 바꿈.
+   - supabase/007_pin_sharing_grant.sql: 003이 pins를 칸 단위 권한으로 막아 두어 is_public 저장이
+     'permission denied for table pins'로 실패 → insert/update (is_public) 권한 추가.
+   - schema.sql(새 프로젝트용)에도 칸·읽기 규칙·권한 반영. 체험 모드 listPins도 같은 규칙.
+   - 서버에 칸이 없을 때 저장 실패 안내 문구(friendlyError).
+   - 실제 시험 계정 2개로 확인: 로그인 안 한 사람·다른 계정은 공개 핀만 보임, 다른 계정은 남의 핀 공유 설정을
+     바꿀 수 없음(0개 행), 수정 화면에서 켜기/끄기 반영. 시험 핀·계정은 회원 탈퇴로 삭제.
+
+   핀 찾기 패널에서 시설도 찾기
+   - 핀 목록 아래 '역 시설' 목록(renderExplorePlacesList, getStationPlaces 자료): 출구·화장실·엘리베이터·가게 178곳 등.
+   - 검색어(이름·종류·업종) 또는 상황·시설 칩으로 고른다. 칩은 핀 카테고리라 PLACE_TYPES_BY_CATEGORY로
+     시설 종류에 맞춤(출입구 → 출구, 상가 → 상가·가게 등). '1번'처럼 번호 검색은 11번·12번 출구를 잡지 않게.
+   - 아무것도 안 고르면 안내만(목록이 너무 길어서), 최대 40곳. 누르면 그 시설로 이동 + 시설 창(출발·도착·경유).
+   - 검색창 안내 글자: '핀·시설 검색 (예: 화장실, 카페, 2번 출구)'.
+
+   마이페이지 앱 버전 2026-12-08. README에 공유·시설 검색·SQL 006/007 실행 순서 추가.
+
+   바뀐 파일 (5개)
+    [수정] README.md
+    [수정] index.html
+    [추가] supabase/006_pin_sharing.sql
+    [추가] supabase/007_pin_sharing_grant.sql
+    [수정] supabase/schema.sql
