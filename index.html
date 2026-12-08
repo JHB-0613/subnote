@@ -3161,7 +3161,7 @@
       const o = pl.floor === activeFloor ? findPlaceSprite(pl.id) : null;
       if (o && isThreeInitialized) {
         if (openSheet) openFacilitySheet(o);
-        else focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());
+        else { setSelectedFacility(pl.id); focusCameraOnPoint(o.position.x, o.position.z, o.position.clone()); }
         return;
       }
       // 다른 층이거나 글자가 아직 안 만들어졌으면 예약 → renderFacilityLabels 끝에서 이동
@@ -4081,6 +4081,7 @@
 
     function highlightPin(pin) {
       highlightedPinId = pin ? String(pin.id) : null;
+      if (pin && selectedFacilityId) setSelectedFacility(null);   // 핀을 고르면 시설 표시는 푼다
       pinPopStart = null;
       update2DPinsScaling();
     }
@@ -7514,7 +7515,7 @@
           const p = pendingFocusPlace;
           pendingFocusPlace = null;
           if (p.openSheet) openFacilitySheet(o);
-          else focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());
+          else { setSelectedFacility(p.id); focusCameraOnPoint(o.position.x, o.position.z, o.position.clone()); }
         }
       }
     }
@@ -7550,17 +7551,61 @@
       return !!(controls && camera && camera.zoom >= controls.maxZoom * 0.98);
     }
 
+    /* ---------- 고른 시설 표시 (2026-12-09 사용자 요청: 어디를 눌렀는지 정확히 알 수 있게) ----------
+       시설 창을 열거나(글자 탭·핀 찾기 목록·AI) AI가 시설로 옮기면 그 글자를 FACILITY_SELECTED_SCALE배로 키워 항상 보이게 하고
+       (배율 규칙·겹침·'핀만' 보기와 상관없이, 다른 글자보다 먼저 자리 잡음) 바로 위에 빨간 핀(facilitySelectMarker)을 세운다.
+       시설 창을 닫거나 빈 곳·핀을 누르면 풀린다 */
+    const FACILITY_SELECTED_SCALE = 1.6;
+    const FACILITY_MARKER_W_PX = 26, FACILITY_MARKER_H_PX = 34;
+    let selectedFacilityId = null;
+    let facilitySelectMarker = null;
+    function setSelectedFacility(id) {
+      selectedFacilityId = id || null;
+      updateRouteScale();
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    }
+    function getFacilitySelectMarker() {
+      if (facilitySelectMarker) return facilitySelectMarker;
+      const S = 4, W = FACILITY_MARKER_W_PX * S, H = FACILITY_MARKER_H_PX * S;
+      const cv = document.createElement("canvas");
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext("2d");
+      const r = W / 2 - 2 * S, cx = W / 2, cy = r + 2 * S;
+      // 물방울 모양 핀: 둥근 머리 + 아래 뾰족한 끝 (끝 = 시설 글자 바로 위)
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, Math.PI * 0.82, Math.PI * 0.18, false);
+      ctx.lineTo(cx, H - 1 * S);
+      ctx.closePath();
+      ctx.fillStyle = "#ef4444";
+      ctx.shadowColor = "rgba(0,0,0,0.25)"; ctx.shadowBlur = 3 * S; ctx.shadowOffsetY = 1 * S;
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 2 * S; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, r * 0.38, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill();
+      const tex = new THREE.CanvasTexture(cv);
+      tex.minFilter = THREE.LinearFilter;
+      tex.encoding = THREE.sRGBEncoding;
+      facilitySelectMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      facilitySelectMarker.renderOrder = 17;   // 시설 글자(15)보다 위, 경로선(20~)보다 아래
+      facilitySelectMarker.visible = false;
+      scene.add(facilitySelectMarker);
+      return facilitySelectMarker;
+    }
+
     // 크기·보임 갱신: 지금 층·설정이 맞는 글자를 중요한 순서로 화면에 놓아 보고, 앞의 것과 겹치면 숨긴다.
     // 단 최대 확대일 때는 하나도 숨기지 않는다: 겹치면 위아래·옆으로 조금 비켜 놓고(Sprite.center로 화면에서만 이동),
     // 그래도 자리가 없으면 원래 자리에 겹쳐서라도 보인다 (사용자 요청 2026-12-02: 최대로 확대하면 모든 정보가 보이게)
     function updateFacilityLabels(worldPerPx, viewW, viewH) {
       let ruleHidden = 0;
       const list = facilityLabelGroup.children;
+      if (facilitySelectMarker) facilitySelectMarker.visible = false;   // 고른 시설이 이 층에 보일 때만 아래에서 다시 켠다
       if (!list.length) { if (posEditMode) { posEditRuleHidden = 0; updatePosEditZoom(); } return; }
       const placed = [];
       const pad = FACILITY_LABEL_GAP_PX;
       const showAll = isAtMaxZoom();
-      for (const o of list) {
+      const sel = selectedFacilityId && !posEditMode ? list.find(o => o.userData.facility.id === selectedFacilityId) : null;
+      const marker = sel && scene ? getFacilitySelectMarker() : null;
+      for (const o of (sel ? [sel, ...list.filter(x => x !== sel)] : list)) {
         if (posEditMode) {
           // 위치 편집: 겹쳐도 모두 제자리에 보인다 (비켜 놓으면 끌 자리와 실제 위치가 달라짐)
           const mm = o.userData.routeMarker, ww = mm.px * worldPerPx;
@@ -7576,10 +7621,31 @@
         }
         o.material.opacity = 1;
         const m = o.userData.routeMarker;
-        const w = m.px * worldPerPx;
+        const isSel = o === sel;
+        const k = isSel ? FACILITY_SELECTED_SCALE : 1;
+        const w = m.px * k * worldPerPx;
         o.scale.set(w, w * m.aspect, 1);
         o.center.set(0.5, 0.5);
         o.userData.screenOff = null;
+        o.userData.tapScale = k;
+        o.renderOrder = isSel ? 16 : 15;
+        if (isSel && !routeOverviewOn && o.userData.floor === activeFloor) {
+          // 고른 시설: 규칙·겹침과 상관없이 크게 보이고, 먼저 자리를 잡아 다른 글자가 비켜 간다
+          o.visible = true;
+          const v = o.position.clone().project(camera);
+          const cx = (v.x + 1) / 2 * viewW, cy = (1 - v.y) / 2 * viewH;
+          const hw = m.px * k / 2 + pad, hh = m.hPx * k / 2 + pad;
+          placed.push({ l: cx - hw, r: cx + hw, t: cy - hh - FACILITY_MARKER_H_PX, b: cy + hh });
+          if (marker) {
+            const mw = FACILITY_MARKER_W_PX * worldPerPx;
+            marker.scale.set(mw, mw * FACILITY_MARKER_H_PX / FACILITY_MARKER_W_PX, 1);
+            marker.position.copy(o.position);
+            // 핀 끝이 글자 윗변 바로 위에 오게 (center.y < 0 = 기준점보다 위에 그림)
+            marker.center.set(0.5, -(m.hPx * k / 2 + 2) / FACILITY_MARKER_H_PX);
+            marker.visible = true;
+          }
+          continue;
+        }
         if (!facilityLabelsOn || routeOverviewOn || o.userData.floor !== activeFloor) { o.visible = false; continue; }
         if (!facilityZoomRuleOk(o.userData.facility.styleType)) { o.visible = false; continue; }   // 확대 배율 규칙
         const v = o.position.clone().project(camera);
@@ -7624,7 +7690,8 @@
         const v = o.position.clone().project(camera);
         const off = o.userData.screenOff || { dx: 0, dy: 0 };   // 최대 확대에서 비켜 놓은 글자
         const cx = rect.left + (v.x + 1) / 2 * rect.width + off.dx, cy = rect.top + (1 - v.y) / 2 * rect.height + off.dy;
-        const hw = o.userData.routeMarker.px / 2 + FACILITY_TAP_PAD_PX, hh = o.userData.routeMarker.hPx / 2 + FACILITY_TAP_PAD_PX;
+        const k = o.userData.tapScale || 1;   // 고른 시설은 크게 그려져 있다
+        const hw = o.userData.routeMarker.px * k / 2 + FACILITY_TAP_PAD_PX, hh = o.userData.routeMarker.hPx * k / 2 + FACILITY_TAP_PAD_PX;
         if (Math.abs(clientX - cx) > hw || Math.abs(clientY - cy) > hh) continue;
         const d = Math.hypot(clientX - cx, clientY - cy);
         if (d < bestD) { bestD = d; best = o; }
@@ -7645,6 +7712,7 @@
       closeLoginRequiredSheet();
       highlightPin(null);
       facilitySheetPoint = facilityRoutePoint(o);
+      setSelectedFacility(f.id);   // 고른 시설 글자를 키우고 핀을 세운다
       document.getElementById("facility-sheet-type").textContent = `[${f.floor}] ${f.type}`;
       document.getElementById("facility-sheet-title").textContent = f.name;
       // 설명 (예: 2호선 승강장의 '이 방면으로 가는 역')
@@ -7656,7 +7724,7 @@
       if (isThreeInitialized && f.floor === activeFloor) focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());
     }
     function closeFacilitySheet() { if (facilitySheet.open) facilitySheet.close(); }
-    facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; });
+    facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; setSelectedFacility(null); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && facilitySheet.open) { e.preventDefault(); closeFacilitySheet(); } });
 
     const MAP_LAYER_TEXT = {
@@ -8205,6 +8273,7 @@
         if (facilitySheet.open) { closeFacilitySheet(); return; }   // 시설 창이 열린 채 빈 곳을 누르면 창만 닫는다
 
         highlightPin(null);   // 빈 곳을 누르면 핀 강조 해제
+        if (selectedFacilityId) setSelectedFacility(null);   // AI가 옮겨 준 시설 표시도 해제
         if (loadedStationModel) {
           const hits = raycaster.intersectObject(loadedStationModel, true);
           if (hits.length > 0) {
