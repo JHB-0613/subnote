@@ -3527,8 +3527,7 @@
     const SHOP_WALL_SNAP_M = 1;
     const SHOP_CELL_MAX_PARTS = 8;     // 칸 하나의 메시 수 (지금 모델 = 벽 4 + 바닥 1, 윗면 빼고)
     const SHOP_WALL_SHADE = 0.8;       // 벽면 색 = 묶음 색 × 이 값 (선형)
-    const SHOP_OUTLINE_COLOR = 0x000000;   // 가게 칸 윤곽선 (얇은 검은 선, 1px)
-    const SHOP_OUTLINE_OPACITY = 0.55;
+    const SHOP_OUTLINE_SHADE = 0.4;    // 가게 칸 윤곽선 색 = 그 칸 색 × 이 값 (선형, 1px). 작을수록 진하다
     async function applyShopCellColors(model, floor) {
       const stName = currentSelectedStation ? currentSelectedStation.name : "강남역";
       const url = (FACILITY_DATA_URLS[stName] || {})[floor];
@@ -3639,14 +3638,18 @@
         cp.mesh.material = m.top;
         cellParts(cp).forEach(o => { o.material = m.wall; });
       });
-      // 윤곽선 (2026-12-09 사용자 요청: 건물마다 얇은 검은 선): 가게 칸(공실 포함) 윗면·벽의 테두리를 선 하나(LineSegments)로 모은다 — 그리기 1번.
-      // 선 굵기는 WebGL에서 항상 1px. 칠하지 않은 칸(공실)은 회색 재질 복제에 polygonOffset만 준다
+      // 윤곽선 (2026-12-09 사용자 요청: 건물마다 얇은 선, 칸 색보다 어두운 색): 가게 칸(공실 포함) 윗면·벽의 테두리를
+      // 선 하나(LineSegments, 꼭짓점 색)로 모은다 — 그리기 1번. 선 굵기는 WebGL에서 항상 1px. 칠하지 않은 칸(공실)은 회색 재질 복제에 polygonOffset만 준다
       let plainMat = null;
-      const pos = [];
+      const pos = [], cols = [];
+      const lineColor = new THREE.Color();
       const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
       const v = new THREE.Vector3();
       tops.forEach(cp => {
         const parts = cellParts(cp);
+        const sh = owner.get(cp);
+        if (sh) lineColor.copy(mats.get(shopGroupInfo(sh).label).top.color).multiplyScalar(SHOP_OUTLINE_SHADE);
+        else lineColor.copy(cp.mesh.material.color).multiplyScalar(SHOP_OUTLINE_SHADE);
         [cp.mesh, ...parts].forEach(o => {
           if (!owner.has(cp)) {
             if (!plainMat) plainMat = offsetMat(o.material.clone());
@@ -3658,6 +3661,7 @@
           for (let i = 0; i < arr.length; i += 3) {
             v.set(arr[i], arr[i + 1], arr[i + 2]).applyMatrix4(mtx);
             pos.push(v.x, v.y, v.z);
+            cols.push(lineColor.r, lineColor.g, lineColor.b);
           }
           eg.dispose();
         });
@@ -3665,7 +3669,8 @@
       if (pos.length) {
         const lg = new THREE.BufferGeometry();
         lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-        const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: SHOP_OUTLINE_COLOR, transparent: true, opacity: SHOP_OUTLINE_OPACITY }));
+        lg.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+        const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true }));
         lines.name = "shop-outlines";
         lines.raycast = () => {};   // 지도 탭(핀 등록·경로 지점)이 선에 맞지 않게
         model.add(lines);
