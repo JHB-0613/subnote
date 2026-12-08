@@ -639,10 +639,12 @@
       display: none;
       flex-direction: column;
       overflow-y: auto;
+      scrollbar-width: none;   /* 스크롤은 되고 옆 막대만 숨김 (2026-12-09 사용자 요청) */
       padding: 20px;
       box-shadow: 0 20px 45px rgba(0,0,0,0.12);
       animation: slideRight 0.25s ease-out;
     }
+    #explore-panel::-webkit-scrollbar { display: none; }
 
     @keyframes slideRight {
       from { transform: translateX(-20px); opacity: 0; }
@@ -836,6 +838,17 @@
       cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.02);
     }
     .explore-place-item:focus-visible { outline: 2px solid #367b67; outline-offset: 2px; }
+    /* 아무것도 안 골랐을 때의 '역 시설' 종류별 묶음 (펼치면 항목) */
+    .explore-place-section { border: 1px solid #edf0f2; border-radius: 14px; background: #ffffff; padding: 0 10px; }
+    .explore-place-section > summary {
+      display: flex; align-items: center; gap: 8px; padding: 10px 2px; cursor: pointer; list-style: none;
+      font-size: 12px; font-weight: 800; color: #1e293b;
+    }
+    .explore-place-section > summary::-webkit-details-marker { display: none; }
+    .explore-place-section > summary::after { content: "›"; color: #367b67; font-size: 13px; transition: transform 0.15s; }
+    .explore-place-section[open] > summary::after { transform: rotate(90deg); }
+    .explore-place-section > summary:focus-visible { outline: 2px solid #367b67; outline-offset: 2px; border-radius: 8px; }
+    .explore-place-section .explore-place-item { box-shadow: none; padding: 8px 12px; }
     /* 핀 공유 켜기/끄기 줄 */
     .pin-share-row { border: 1px solid var(--border-color); border-radius: 12px; padding: 8px 10px; }
     .pin-share-row[hidden] { display: none; }
@@ -1852,7 +1865,7 @@
         </div>
       </section>
       <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-08</p>
+      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-09</p>
     </div>
   </div>
 
@@ -2553,14 +2566,98 @@
 
     /* ---------- 핀 찾기 패널의 '역 시설' 목록 (배치도 시설 자료: getStationPlaces) ----------
        검색어(이름·종류·업종) 또는 상황·시설 칩으로 고른다. 칩은 핀 카테고리라 시설 종류로 바꿔 맞춘다 (PLACE_TYPES_BY_CATEGORY).
-       아무것도 안 고르면 목록이 너무 길어(가게 178곳) 안내만 보인다. 누르면 그 시설로 이동 + 시설 창(출발·도착) */
+       아무것도 안 고르면 보는 층의 시설을 종류별 접이식 묶음으로 보여 준다(가게는 업종 묶음 SHOP_TYPE_GROUPS). 누르면 그 시설로 이동 + 시설 창(출발·도착) */
     const PLACE_TYPES_BY_CATEGORY = {
       '출입구': ['출구'], '개찰구': ['개찰구'], '탑승구': ['승강장'], '엘리베이터': ['엘리베이터'], '에스컬레이터': ['에스컬레이터'],
-      '계단': ['계단'], '화장실': ['화장실'], '상가': ['상가', '매장'], 'ATM기': ['ATM'], '소화전': ['소화전'],
+      '계단': ['계단'], '화장실': ['화장실'], '상가': ['매장'], '벤치': ['쉼터'], 'ATM기': ['ATM'], '소화전': ['소화전'],
       '휴대용 비상손전등': ['휴대용 비상조명등'], '구호용품 보관함': ['인명구조기구함'],
     };
     const EXPLORE_PLACES_MAX = 40;
     let explorePlacesToken = 0;
+    // 가게 업종 묶음 (2026-12-09, 상가구역.txt 업종 → 비슷한 가게끼리). 목록에 없는 업종·'매장'(업종 모름)은 '기타 가게'
+    // color = 지도 가게 칸 색(applyShopCellColors). 한눈에 어지럽지 않게 밝기·채도를 비슷한 옅은 색으로 맞추고 색상만 고르게 벌렸다.
+    // 가장 많은 의류(71곳)는 거의 무채색 모래색, 업종을 모르는 곳은 회색
+    const SHOP_TYPE_GROUPS = [
+      { label: '의류', color: '#ece3d8', types: ['여성 옷가게', '옷가게'] },
+      { label: '카페·음식', color: '#f1c9a2', types: ['카페', '식당', '빵집', '사라다 빵집', '커피·토스트', '타르트집', '삼각김밥집·카페', '분식집'] },
+      { label: '휴대폰·전자', color: '#b6c9e6', types: ['휴대폰 판매점', '휴대폰 할인매장', '전자기기 상점', '폰 액세서리', '폰 액세서리 상점', '폰 케이스·필름 샵',
+        '폰 케이스·필름 부착·액세서리 샵', '폰 케이스·필름 부착·액세서리 상점'] },
+      { label: '선물·취미', color: '#c8dbab', types: ['꽃집', '꽃가게', '가챠샵', '서울 기념품 샵', '소품샵', '네임택 공예', '반려동물 용품샵', '위스키 샵', '주류 상점'] },
+      { label: '속옷·양말', color: '#efc5d3', types: ['속옷 가게', '여성 속옷 가게', '잠옷·속옷 가게', '양말 가게', '양말·속옷'] },
+      { label: '신발·가방', color: '#cdb39c', types: ['신발 가게', '구두 가게', '가방 가게'] },
+      { label: '액세서리', color: '#ebdca2', types: ['피어싱 샵', '모자·액세서리', '모자·액세서리 상점', '모자·잡화', '헤어 액세서리'] },
+      { label: '편의·서비스', color: '#d0c4e8', types: ['편의점', '환전소', '전자담배 상점', '전자담배 무인 판매점', '프린트 카페', '사주타로관상'] },
+      { label: '뷰티·건강', color: '#abd8cc', types: ['약국', '화장품', '안경점', '렌즈·뷰티', '뷰티·헬스케어'] },
+    ];
+    const SHOP_OTHER_GROUP = { label: '기타 가게', color: '#d6d6d6', types: [] };
+    function shopGroupInfo(pl) {
+      if (pl.group !== '매장') return null;
+      return SHOP_TYPE_GROUPS.find(g => g.types.includes(pl.type)) || SHOP_OTHER_GROUP;
+    }
+    function shopGroupOf(pl) {
+      const g = shopGroupInfo(pl);
+      return g ? g.label : null;
+    }
+    function sortPlaces(list) {
+      const rank = pl => (FACILITY_STYLE[pl.styleType] || FACILITY_STYLE_DEFAULT).rank;
+      return list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "ko"));
+    }
+    function makeExplorePlaceItem(pl) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "explore-place-item";
+      const st = FACILITY_STYLE[pl.styleType] || FACILITY_STYLE_DEFAULT;
+      const sub = [pl.group === "매장" ? `가게 · ${pl.type}` : pl.type, pl.floor, pl.near ? pl.near.split(" · ")[0] + " 근처" : null].filter(Boolean).join(" · ");
+      item.append(
+        styledEl("span", `width:8px; height:8px; border-radius:50%; flex-shrink:0; background:${st.color};`, ""),
+        styledEl("span", "flex:1; min-width:0; text-align:left;", [
+          styledEl("div", "font-size:12px; font-weight:800; color:#1e293b;", pl.name),
+          styledEl("div", "font-size:10px; color:#808691; margin-top:3px;", sub),
+        ]),
+        styledEl("span", "font-size:13px; color:#367b67; font-weight:800;", "›"),
+      );
+      item.onclick = () => {
+        toggleExplorePanel(false);
+        focusAiPlace(pl.id, true);
+      };
+      return item;
+    }
+    // 아무것도 안 고르면: 보는 층의 등록된 시설을 종류별 접이식 묶음으로 (가게는 업종 묶음별). 펼친 묶음은 다시 그려도 유지
+    const exploreOpenSections = new Set();
+    function renderExplorePlacesBrowse(listEl, countEl, places) {
+      const onFloor = places.filter(pl => pl.floor === activeFloor);
+      if (!onFloor.length) {
+        listEl.replaceChildren(styledEl("div", "padding:10px; text-align:center; color:#9ca3af; font-size:11px;", `${activeFloor}은 시설 자료가 아직 없어요.`));
+        countEl.textContent = "";
+        return;
+      }
+      const sections = new Map();   // 이름 → { color, rank, items }
+      const shopOrder = SHOP_TYPE_GROUPS.map(g => g.label).concat('기타 가게');
+      onFloor.forEach(pl => {
+        const shop = shopGroupOf(pl);
+        const key = shop ? `가게 · ${shop}` : pl.type;
+        const st = FACILITY_STYLE[pl.styleType] || FACILITY_STYLE_DEFAULT;
+        if (!sections.has(key)) sections.set(key, { color: shop ? shopGroupInfo(pl).color : st.color, rank: shop ? 10 + shopOrder.indexOf(shop) : st.rank, items: [] });
+        sections.get(key).items.push(pl);
+      });
+      const ordered = [...sections.entries()].sort((a, b) => a[1].rank - b[1].rank || a[0].localeCompare(b[0], "ko"));
+      listEl.replaceChildren(...ordered.map(([name, sec]) => {
+        const det = document.createElement("details");
+        det.className = "explore-place-section";
+        det.open = exploreOpenSections.has(name);
+        det.ontoggle = () => { if (det.open) exploreOpenSections.add(name); else exploreOpenSections.delete(name); };
+        const sum = document.createElement("summary");
+        sum.append(
+          styledEl("span", `width:10px; height:10px; border-radius:${name.startsWith("가게") ? "3px" : "50%"}; flex-shrink:0; background:${sec.color};${name.startsWith("가게") ? " box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12);" : ""}`, ""),
+          styledEl("span", "flex:1; min-width:0;", name),
+          styledEl("span", "color:#9ca3af; font-weight:700;", `${sec.items.length}곳`),
+        );
+        const body = styledEl("div", "display:flex; flex-direction:column; gap:6px; padding:6px 0 2px;", sortPlaces(sec.items).map(makeExplorePlaceItem));
+        det.append(sum, body);
+        return det;
+      }));
+      countEl.textContent = `${onFloor.length}곳`;
+    }
     function placeMatchesCategory(pl, cat) {
       const types = PLACE_TYPES_BY_CATEGORY[cat] || [];
       return types.includes(pl.type) || (!!pl.group && types.includes(pl.group));
@@ -2577,9 +2674,9 @@
       if (!FACILITY_DATA_URLS[stName]) { hint("이 역은 시설 자료가 아직 없어요."); return; }
       if (myPinsOnly) { hint("'내 핀만 보기'를 켜 두면 시설은 나오지 않아요."); return; }
       const filtering = !!q || activeGroup !== 'all' || activeCategory !== '전체';
-      if (!filtering) { hint("검색하거나 시설을 고르면 출구·화장실·가게도 함께 찾아 드려요."); return; }
       const places = await getStationPlaces(stName).catch(() => []);
       if (token !== explorePlacesToken) return;   // 그 사이 검색어가 바뀜
+      if (!filtering) { renderExplorePlacesBrowse(listEl, countEl, places); return; }
       const numM = q && q.match(/^(\d+)\s*번/);
       const numQ = numM ? new RegExp(`(^|[^0-9])${numM[1]}\\s*번`) : null;
       const groupCats = activeGroup === 'all' ? null
@@ -2591,31 +2688,12 @@
         if (!q) return true;
         // '1번'이 11번·12번 출구까지 잡지 않게 숫자 앞은 숫자가 아니어야 한다
         if (numQ) return numQ.test(pl.name);
-        return [pl.name, pl.text, pl.type, pl.group].some(s => s && String(s).toLowerCase().includes(q));
-      }).sort((a, b) => (FACILITY_STYLE[a.styleType] || FACILITY_STYLE_DEFAULT).rank - (FACILITY_STYLE[b.styleType] || FACILITY_STYLE_DEFAULT).rank
-        || a.name.localeCompare(b.name, "ko"));
+        return [pl.name, pl.text, pl.type, pl.group, shopGroupOf(pl)].some(s => s && String(s).toLowerCase().includes(q));
+      });
+      sortPlaces(matched);
       countEl.textContent = `${matched.length}곳`;
       if (!matched.length) { hint(`${activeFloor}에서 맞는 시설이 없어요.`); countEl.textContent = "0곳"; return; }
-      listEl.replaceChildren(...matched.slice(0, EXPLORE_PLACES_MAX).map(pl => {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "explore-place-item";
-        const st = FACILITY_STYLE[pl.styleType] || FACILITY_STYLE_DEFAULT;
-        const sub = [pl.group === "매장" ? `가게 · ${pl.type}` : pl.type, pl.floor, pl.near ? pl.near.split(" · ")[0] + " 근처" : null].filter(Boolean).join(" · ");
-        item.append(
-          styledEl("span", `width:8px; height:8px; border-radius:50%; flex-shrink:0; background:${st.color};`, ""),
-          styledEl("span", "flex:1; min-width:0; text-align:left;", [
-            styledEl("div", "font-size:12px; font-weight:800; color:#1e293b;", pl.name),
-            styledEl("div", "font-size:10px; color:#808691; margin-top:3px;", sub),
-          ]),
-          styledEl("span", "font-size:13px; color:#367b67; font-weight:800;", "›"),
-        );
-        item.onclick = () => {
-          toggleExplorePanel(false);
-          focusAiPlace(pl.id, true);
-        };
-        return item;
-      }));
+      listEl.replaceChildren(...matched.slice(0, EXPLORE_PLACES_MAX).map(makeExplorePlaceItem));
       if (matched.length > EXPLORE_PLACES_MAX) {
         listEl.append(styledEl("div", "padding:6px; text-align:center; color:#9ca3af; font-size:11px;",
           `외 ${matched.length - EXPLORE_PLACES_MAX}곳 — 검색어를 더 넣어 보세요.`));
@@ -3434,6 +3512,167 @@
       return root;
     }
 
+    /* ---------- 가게 칸 색칠 (2026-12-09) ----------
+       B1 새 모델은 가게 칸마다 윗면(바닥 + 약 2.3m) 메시가 따로 있다. 가게를 업종 묶음 색(SHOP_TYPE_GROUPS.color)으로 칠한다.
+       1) 가게마다 글자 자리(x·z)가 든 윗면 하나 (가장 높은 평평한 면, 같은 높이면 가장 작은 면. 한 칸에 두 가게면 먼저 나온 가게).
+          글자가 칸 사이 벽 위면 1m 안의 가장 가까운 빈 윗면
+       2) 여러 칸 가게(code 'A-10, 11' = 2칸, 'A-24~29' = 6칸, 같은 code 항목이 여럿이면 나눔)는 맞닿은 빈 윗면을 더한다 —
+          합친 모양이 사각형에 가깝고(넓이 SHOP_MERGE_FILL 이상) 가운데가 글자 자리에서 SHOP_MERGE_CENTER_M 안일 때만 (공실·옆 가게를 먹지 않게)
+       윗면은 빛을 받지 않는 재질, 같은 칸 벽(윗면과 같은 부모 묶음)은 빛을 받는 같은 색 재질 — 3D에서 칸 전체가 색 상자로 보인다.
+       같은 묶음은 재질을 같이 쓴다(층 모델을 지울 때 함께 dispose). 칸을 못 찾은 가게는 그대로 회색 */
+    const SHOP_CAP_MAX_AREA = 80;
+    const SHOP_MERGE_GAP_M = 0.6;      // 맞닿음 = 벽 두께 안
+    const SHOP_MERGE_CENTER_M = 0.8;
+    const SHOP_MERGE_FILL = 0.8;
+    const SHOP_WALL_SNAP_M = 1;
+    const SHOP_CELL_MAX_PARTS = 8;     // 칸 하나의 메시 수 (지금 모델 = 벽 4 + 바닥 1, 윗면 빼고)
+    const SHOP_WALL_SHADE = 0.8;       // 벽면 색 = 묶음 색 × 이 값 (선형)
+    const SHOP_OUTLINE_COLOR = 0x000000;   // 가게 칸 윤곽선 (얇은 검은 선, 1px)
+    const SHOP_OUTLINE_OPACITY = 0.55;
+    async function applyShopCellColors(model, floor) {
+      const stName = currentSelectedStation ? currentSelectedStation.name : "강남역";
+      const url = (FACILITY_DATA_URLS[stName] || {})[floor];
+      if (!url) return;
+      const data = await loadFacilityData(url).catch(() => null);
+      if (model !== loadedStationModel || !data) return;   // 그 사이 층이 바뀜
+      const shops = (data.facilities || []).filter(f => f.group === '매장' && Number.isFinite(f.x) && Number.isFinite(f.z));
+      if (!shops.length) return;
+      const caps = [];
+      model.traverse(c => {
+        if (!c.isMesh || !c.geometry || Array.isArray(c.material)) return;
+        const b = new THREE.Box3().setFromObject(c);
+        const area = (b.max.x - b.min.x) * (b.max.z - b.min.z);
+        if (b.max.y - b.min.y < 0.1 && area > 0.5 && area < SHOP_CAP_MAX_AREA) caps.push({ mesh: c, b, area });
+      });
+      if (!caps.length) return;
+      const topY = Math.max(...caps.map(cp => cp.b.max.y));
+      const tops = caps.filter(cp => cp.b.max.y > topY - 0.3);   // 가게 칸 윗면 높이
+      const onWall = [];
+      const owner = new Map();   // 윗면 → 가게
+      const chosen = new Map();  // 가게 → [윗면]
+      shops.forEach(sh => {
+        let best = null;
+        tops.forEach(cp => {
+          if (sh.x < cp.b.min.x || sh.x > cp.b.max.x || sh.z < cp.b.min.z || sh.z > cp.b.max.z) return;
+          if (!best || cp.area < best.area) best = cp;
+        });
+        if (!best) { onWall.push(sh); return; }
+        if (owner.has(best)) return;
+        owner.set(best, sh);
+        chosen.set(sh, [best]);
+      });
+      // 글자 자리가 두 칸 사이 벽 위인 가게(합친 칸 가운데)는 SHOP_WALL_SNAP_M 안의 가장 가까운 빈 윗면에서 시작 → 아래 합치기에서 나머지 칸
+      const capDist = (sh, cp) => Math.hypot(Math.max(cp.b.min.x - sh.x, 0, sh.x - cp.b.max.x), Math.max(cp.b.min.z - sh.z, 0, sh.z - cp.b.max.z));
+      onWall.forEach(sh => {
+        let best = null, bestD = SHOP_WALL_SNAP_M;
+        tops.forEach(cp => { const d = capDist(sh, cp); if (!owner.has(cp) && d <= bestD) { best = cp; bestD = d; } });
+        if (!best) return;
+        owner.set(best, sh);
+        chosen.set(sh, [best]);
+      });
+      const perCode = {};
+      shops.forEach(sh => { if (sh.code) perCode[sh.code] = (perCode[sh.code] || 0) + 1; });
+      // 칸 수: 'A-10, 11' = 2, 'A-24~29' = 6
+      const codeCells = code => code.split(",").reduce((n, t) => {
+        const r = t.match(/(\d+)\s*~\s*(\d+)/);
+        return n + (r ? Math.max(1, Number(r[2]) - Number(r[1]) + 1) : (t.trim() ? 1 : 0));
+      }, 0);
+      const cellsOf = sh => sh.code ? Math.max(1, Math.round(codeCells(sh.code) / perCode[sh.code])) : 1;
+      const gap = (a, b) => Math.max(a.b.min.x - b.b.max.x, b.b.min.x - a.b.max.x, a.b.min.z - b.b.max.z, b.b.min.z - a.b.max.z);
+      const unionOf = list => {
+        const u = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, area: 0 };
+        list.forEach(cp => {
+          u.minX = Math.min(u.minX, cp.b.min.x); u.maxX = Math.max(u.maxX, cp.b.max.x);
+          u.minZ = Math.min(u.minZ, cp.b.min.z); u.maxZ = Math.max(u.maxZ, cp.b.max.z); u.area += cp.area;
+        });
+        return u;
+      };
+      chosen.forEach((list, sh) => {
+        const need = cellsOf(sh) - 1;
+        if (need <= 0) return;
+        const near = tops.filter(cp => !owner.has(cp) && gap(cp, list[0]) < 12);
+        let bestSet = null, bestD = SHOP_MERGE_CENTER_M;
+        const tryAdd = (set, start) => {
+          if (set.length > 1) {
+            const u = unionOf(set);
+            const fill = u.area / ((u.maxX - u.minX) * (u.maxZ - u.minZ));
+            const d = Math.hypot((u.minX + u.maxX) / 2 - sh.x, (u.minZ + u.maxZ) / 2 - sh.z);
+            if (fill >= SHOP_MERGE_FILL && (d < bestD || (d === bestD && bestSet && set.length > bestSet.length))) { bestSet = set.slice(); bestD = d; }
+          }
+          if (set.length - 1 >= need) return;
+          for (let k = start; k < near.length; k++) {
+            if (!set.some(cp => gap(cp, near[k]) <= SHOP_MERGE_GAP_M)) continue;
+            set.push(near[k]); tryAdd(set, k + 1); set.pop();
+          }
+        };
+        tryAdd(list.slice(), 0);
+        if (bestSet) {
+          bestSet.slice(1).forEach(cp => owner.set(cp, sh));
+          chosen.set(sh, bestSet);
+        }
+      });
+      // 같은 칸의 벽(같은 부모 묶음 = 벽 4 + 바닥 + 윗면). 칸 밖으로 나가는 메시가 있으면 묶음이 아니라 보고 건드리지 않는다
+      const cellParts = cp => {
+        const sibs = cp.mesh.parent ? cp.mesh.parent.children.filter(o => o !== cp.mesh && o.isMesh && !Array.isArray(o.material)) : [];
+        if (!sibs.length || sibs.length > SHOP_CELL_MAX_PARTS) return [];
+        const inside = sibs.every(o => {
+          const ob = new THREE.Box3().setFromObject(o);
+          return ob.min.x >= cp.b.min.x - 0.05 && ob.max.x <= cp.b.max.x + 0.05 && ob.min.z >= cp.b.min.z - 0.05 && ob.max.z <= cp.b.max.z + 0.05;
+        });
+        return inside ? sibs : [];
+      };
+      // 면을 조금 뒤로 밀어(polygonOffset) 같은 자리의 윤곽선이 깜빡이지 않게
+      const offsetMat = m => { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 1; return m; };
+      const mats = new Map();   // 묶음 이름 → { top, wall }
+      owner.forEach((sh, cp) => {
+        const g = shopGroupInfo(sh);
+        if (!mats.has(g.label)) {
+          // 윗면: 빛을 받지 않는 재질 — 위에서 비추는 빛(2D)에 옅은 색이 흰색으로 날아가지 않고 SHOP_TYPE_GROUPS 색 그대로 보인다
+          const top = offsetMat(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+          top.color.set(g.color).convertSRGBToLinear();
+          // 벽면(3D에서 보임): 원래 재질에 같은 색 — 빛을 받아 면마다 명암이 생기도록. 조금 어둡게 해 윗면과 모서리가 구분되게
+          const wall = offsetMat(cp.mesh.material.clone());
+          wall.color.copy(top.color).multiplyScalar(SHOP_WALL_SHADE);
+          mats.set(g.label, { top, wall });
+        }
+        const m = mats.get(g.label);
+        cp.mesh.material = m.top;
+        cellParts(cp).forEach(o => { o.material = m.wall; });
+      });
+      // 윤곽선 (2026-12-09 사용자 요청: 건물마다 얇은 검은 선): 가게 칸(공실 포함) 윗면·벽의 테두리를 선 하나(LineSegments)로 모은다 — 그리기 1번.
+      // 선 굵기는 WebGL에서 항상 1px. 칠하지 않은 칸(공실)은 회색 재질 복제에 polygonOffset만 준다
+      let plainMat = null;
+      const pos = [];
+      const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+      const v = new THREE.Vector3();
+      tops.forEach(cp => {
+        const parts = cellParts(cp);
+        [cp.mesh, ...parts].forEach(o => {
+          if (!owner.has(cp)) {
+            if (!plainMat) plainMat = offsetMat(o.material.clone());
+            o.material = plainMat;
+          }
+          const eg = new THREE.EdgesGeometry(o.geometry);
+          const arr = eg.attributes.position.array;
+          const mtx = new THREE.Matrix4().multiplyMatrices(toModel, o.matrixWorld);
+          for (let i = 0; i < arr.length; i += 3) {
+            v.set(arr[i], arr[i + 1], arr[i + 2]).applyMatrix4(mtx);
+            pos.push(v.x, v.y, v.z);
+          }
+          eg.dispose();
+        });
+      });
+      if (pos.length) {
+        const lg = new THREE.BufferGeometry();
+        lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: SHOP_OUTLINE_COLOR, transparent: true, opacity: SHOP_OUTLINE_OPACITY }));
+        lines.name = "shop-outlines";
+        lines.raycast = () => {};   // 지도 탭(핀 등록·경로 지점)이 선에 맞지 않게
+        model.add(lines);
+      }
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    }
+
     let cameraAnimFrameId = null; // 실행 중인 애니메이션 프레임 추적 변수
 
     function setIndoorMode(mode) {
@@ -3934,7 +4173,7 @@
       if (loadedStationModel) {
         scene.remove(loadedStationModel);
         loadedStationModel.traverse((child) => {
-          if (child.isMesh) {
+          if (child.isMesh || child.isLineSegments) {   // 가게 칸 윤곽선(LineSegments)도
             child.geometry.dispose();
             if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
             else if (child.material) child.material.dispose();
@@ -3988,6 +4227,7 @@
           if (routeModeOn && indoorRoute) { fitCameraToRoute(); updateRoutePanel(); }
           loadFloorConnectors().then(() => renderConnectorDebug());   // 연결점 자료를 불러온 뒤 (?navedit=1·?posedit=1에서 보라색 글자표)
           renderFacilityLabels();   // 시설 이름 글자 (출구·개찰구·화장실 등, 자료가 있는 층만)
+          applyShopCellColors(model, floor);   // 가게 칸을 업종 묶음 색으로
 
           // 층 전환 전에 예약된 핀 포커스 (카메라 초기화 뒤에 적용해야 덮어써지지 않음)
           if (pendingFocusPin && pendingFocusPin.floor === floor) focusOnPin(pendingFocusPin);
@@ -7015,7 +7255,7 @@
     //   배율: 처음 화면 = 1, 축소 끝 0.45, 확대 끝 2D 4 · 3D 4 (INDOOR_MAX_ZOOM, 3D는 같은 배율이라도 더 넓게 보인다).
     //   지금 배율은 위치 편집 모드(?posedit=1) 막대에 나온다. 이 규칙은 겹침 규칙보다 먼저이고, 최대 확대('모두 보임')에서도 지킨다.
     // 확대 배율 규칙 (2026-12-03 사용자 지정, 2D·3D 같은 값. 처음 화면 = 1배, 최대 축소 0.3배):
-    //   최대 축소부터 출구 → 0.5배 엘리베이터·에스컬레이터 → 1배 개찰구·화장실·상가·구역 이름(연결통로) → 1.75배 나머지 모두
+    //   최대 축소부터 출구 → 0.5배 엘리베이터·에스컬레이터 → 1배 개찰구·화장실·쉼터·가게·구역 이름(연결통로) → 1.75배 나머지 모두
     //   규칙 안에서도 화면에서 겹치면 rank 순으로 숨고, 최대 확대에서는 규칙에 맞는 것이 모두 보인다
     const FACILITY_STYLE = {
       "출구":         { color: "#15803d", rank: 0 },
@@ -7024,7 +7264,8 @@
       "에스컬레이터": { color: "#c2410c", rank: 1, minZoom: 0.5 },
       "개찰구":       { color: "#1d4ed8", rank: 2, minZoom: 1 },
       "화장실":       { color: "#0369a1", rank: 2, minZoom: 1 },
-      "상가":         { color: "#a16207", rank: 2, minZoom: 1 },
+      // 쉼터 (2026-12-09): 허브플라자·미디어 포레·페스타스퀘어(예전 type "상가")·시민 쉼터. 구역 이름이라 near 기준도 된다
+      "쉼터":         { color: "#0f766e", rank: 2, minZoom: 1 },
       // 가게 하나하나 (B1, 2026-12-06): 자료의 type은 업종(여성 옷가게·카페·편의점…), group "매장"이 이 규칙을 쓴다.
       // 업종은 PLACE_NEAR_TYPES(near 기준)에 없어 가게가 출구 거리를 밀어내지 않는다. 글자는 칸 가운데에서 비켜 놓지 않는다
       "매장":         { color: "#a16207", rank: 3, minZoom: 1 },
@@ -7139,7 +7380,7 @@
     /* ---------- AI가 아는 배치도 시설 (규격 0.7 context.places) ----------
        시설 자료를 역 단위로 모아 AI 요청에 보내고(좌표 대신 가까운 출구·개찰구 이름 near), AI가 준 placeId를
        지도 위치·길안내 지점으로 바꾼다. 글자 Sprite가 없는 층(아직 안 본 층)도 자료에서 바로 찾는다. */
-    const PLACE_NEAR_TYPES = ["출구", "개찰구", "연결통로", "상가", "승강장"];   // near 기준이 되는 이름 있는 곳
+    const PLACE_NEAR_TYPES = ["출구", "개찰구", "연결통로", "쉼터", "승강장"];   // near 기준이 되는 이름 있는 곳
     const PLACE_NEAR_MAX_M = 30;
     const PLACE_NEAR_COUNT = 3;
     const stationPlacesPromise = {};   // 역 → Promise<시설 목록>
@@ -7153,7 +7394,7 @@
             const data = await loadFacilityData(url);
             if (data) facilityItemsFromData(data, floor).forEach(it => list.push(it));
           }
-          // near: 가까운 출구·개찰구·연결통로·상가 최대 PLACE_NEAR_COUNT곳과 거리 (예: '신분당선 연결통로 4m · 5·6·7번 출구 11m · 2·3·4번 출구 18m').
+          // near: 가까운 출구·개찰구·연결통로·쉼터·승강장 최대 PLACE_NEAR_COUNT곳과 거리 (예: '신분당선 연결통로 4m · 5·6·7번 출구 11m · 2·3·4번 출구 18m').
           // 하나만 주면 '3번 출구에서 가까운 엘리베이터'를 AI가 못 고른다 (2026-12-03 실제 AI 시험: 먼 북서쪽 엘리베이터를 고름)
           list.forEach(it => {
             const hasWalk = Number.isFinite(it.walkX) && Number.isFinite(it.walkZ);
@@ -7821,6 +8062,16 @@
     const btnSavePin = document.getElementById("btn-save-pin");
     const btnDeletePin = document.getElementById("btn-delete-pin");
 
+    // 지도 위에 떠 있는 패널을 닫는다. 하나라도 닫았으면 true (setup3DInteraction: 패널 밖 지도 탭 = 패널 닫기)
+    function closeMapOverlayPanels() {
+      let closed = false;
+      if (explorePanel.style.display === "flex") { toggleExplorePanel(false); closed = true; }
+      if (toolsPopover.style.display === "flex") { toolsPopover.style.display = "none"; closed = true; }
+      if (aiCapsule.classList.contains("expanded")) { toggleAiCapsule(); closed = true; }
+      if (document.getElementById("ai-reply-panel").classList.contains("show")) { closeAiReply(); closed = true; }
+      return closed;   // 뒤로가기 가드는 탭마다 scheduleBackGuardSync가 맞춘다
+    }
+
     function setup3DInteraction() {
       const raycaster = new THREE.Raycaster();
       const mouse = new THREE.Vector2();
@@ -7843,6 +8094,8 @@
         // 두 손가락 조작 중·직후에 손가락을 떼는 것은 탭이 아니다 (가만히 짚고 있던 손가락)
         if (touchGesture.on || performance.now() - touchGesture.endedAt < 350) return;
         if (routeOverviewOn) return;   // 전체 경로 보기(통짜 모델)에서는 지도 탭을 받지 않는다 (층 버튼·패널로 층별 보기)
+        // 지도 위에 떠 있는 패널(핀 찾기·도구·AI 입력·AI 답변)이 열려 있으면 이 탭은 그 패널을 닫는 데만 쓴다 (핀 등록 창을 올리지 않음)
+        if (closeMapOverlayPanels()) return;
 
         const rect = renderer.domElement.getBoundingClientRect();
         mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
