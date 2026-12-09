@@ -32,13 +32,21 @@
     :root {
       --bg-main: #f7f8fa;
       --card-bg: rgba(255, 255, 255, 0.96);
-      --primary-mint: #c6e8dc;
-      --primary-dark: #367b67;
-      --accent-mint-bg: #e4f6ef;
+      --primary-mint: #e6e8fb;
+      --primary-dark: #4f55c4;
+      --accent-mint-bg: #eceefd;
       --text-main: #1f2937;
       --text-sub: #808691;
       --border-color: #e5e8eb;
       --border-light: #edf0f2;
+      /* 2026-12-10 새 화면 느낌: 남보라 그라데이션 + 옅은 라벤더 바탕 */
+      --brand: #5a5fd0;
+      --brand-ink: #3d41a8;
+      --brand-soft: #eef0fd;
+      --brand-grad: linear-gradient(120deg, #5b6bd5 0%, #7a5cc0 100%);
+      --page-bg: #f6f6fc;
+      --header-h: 90px;        /* 공통 머리글 높이 (전체 화면에서는 아래 미디어 규칙에서 바꾼다) */
+      --home-handle-h: 46px;   /* 홈 시트 아래 손잡이 줄 높이 = 지도 화면에서 위에 남는 줄 */
     }
 
     * {
@@ -100,13 +108,11 @@
       }
 
       /* 상단바가 사라진 만큼 헤더 여백 최적화 (노치 및 펀치홀 대응) */
+      :root { --header-h: calc(60px + env(safe-area-inset-top, 0px)); }
       .figma-header {
         padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important;
       }
-      .subpage-overlay {
-        padding-top: calc(20px + env(safe-area-inset-top, 0px)) !important;
-      }
-      .zoom-controls, .map-notice-badge, .btn-indoor-back, .indoor-top-controls {
+      .btn-indoor-back, .indoor-top-controls {
         top: calc(72px + env(safe-area-inset-top, 0px)) !important;
       }
     }
@@ -157,14 +163,20 @@
     }
 
     /* 공통 상단 헤더 바 */
+    /* 모든 화면이 함께 쓰는 머리글 하나(#app-header): 홈·지도·실내 지도·마이페이지·저장 위에 떠 있다 */
     .figma-header {
-      padding: 44px 18px 12px 18px;
-      background: #ffffff;
-      border-bottom: 1px solid var(--border-color);
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: var(--header-h);
+      padding: 44px 18px 10px 18px;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid #ececf6;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      z-index: 60;
+      z-index: 240;   /* 서브페이지(200)·실내 지도(150) 위, 상태표시줄(250) 아래 */
     }
 
     /* 로고 클릭 시 노선도로 복귀 가능한 버튼형 래퍼 */
@@ -202,45 +214,30 @@
       gap: 6px;
     }
 
-    /* 커뮤니티와 MEMO 버튼 크기 및 폰트 통일 */
-    .nav-btn {
-      min-width: 82px;
-      height: 32px;
-      padding: 0 10px;
-      border-radius: 12px;
-      background: #8e93a6;
-      color: #ffffff;
-      font-size: 11px;
-      font-weight: 700;
-      border: none;
-      cursor: pointer;
+    /* 머리글 오른쪽 동그란 버튼: 저장(책갈피) · 마이페이지 */
+    .nav-circle {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #e3e4f3;
+      color: var(--brand-ink);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(61, 65, 168, 0.08);
       transition: background-color 0.2s, transform 0.1s;
     }
-    .nav-btn:active { transform: scale(0.97); }
-    .nav-btn.active { background: #686d82; }
-
-    .nav-user-circle {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      background: #eeedf6;
-      color: #8c8da6;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 14px;
-      cursor: pointer;
-    }
+    .nav-circle:active { transform: scale(0.95); }
+    .nav-circle.active { background: var(--brand-soft); border-color: #c9ccf3; }
+    .nav-circle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
     /* ========================================================
        1. 메인 노선도 화면
     ======================================================== */
     #main-view {
-      background: #f8fafc;
+      background: var(--page-bg);
       overflow: hidden;
       touch-action: none;
     }
@@ -287,34 +284,32 @@
       100% { transform: translate(-50%, -100%); opacity: 1; }
     }
 
-    .figma-header.main-header {
+    /* 지도 화면(page2) 위쪽 제목: 홈 시트 손잡이 줄 바로 아래. 지도 위에 겹치므로 아래로 갈수록 투명 */
+    .map-title-block {
       position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 90;
-    }
-
-    .map-notice-badge {
-      position: absolute;
-      top: 104px;
-      left: 18px;
-      background: rgba(255, 255, 255, 0.92);
-      border: 1px solid var(--border-color);
-      border-radius: 20px;
-      padding: 6px 14px;
-      font-size: 11px;
-      font-weight: 700;
-      color: #64748b;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+      top: calc(var(--header-h) + var(--home-handle-h));
+      left: 0; right: 0;
+      padding: 14px 20px 26px;
+      background: linear-gradient(180deg, var(--page-bg) 72%, rgba(246, 246, 252, 0));
       z-index: 60;
       pointer-events: none;
     }
+    .map-title-block h2 { font-size: 21px; font-weight: 800; color: #14163a; letter-spacing: -0.4px; }
+    .map-title-block p { font-size: 12px; color: #6b7090; margin-top: 3px; }
+    .map-support-chip {
+      pointer-events: auto;
+      margin-top: 10px;
+      display: inline-flex; align-items: center; gap: 6px;
+      border: 1px solid #dfe1f5; background: #ffffff; color: var(--brand-ink);
+      border-radius: 999px; padding: 6px 12px; font-size: 11px; font-weight: 800; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(61, 65, 168, 0.06);
+    }
+    .map-support-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
     .zoom-controls {
       position: absolute;
       right: 18px;
-      top: 104px;
+      top: calc(var(--header-h) + var(--home-handle-h) + 150px);
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -449,11 +444,11 @@
     }
 
     .btn-detail.active-btn {
-      background: #bfe7da;
-      color: #367b67;
-      box-shadow: 0 4px 14px rgba(102, 182, 157, 0.25);
+      background: var(--brand-grad);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(91, 95, 208, 0.3);
     }
-    .btn-detail.active-btn:hover { background: #b0dfd0; }
+    .btn-detail.active-btn:hover { filter: brightness(1.05); }
 
     .btn-detail.disabled-btn {
       background: #edf0f2;
@@ -681,8 +676,8 @@
       cursor: pointer;
     }
     .cat-item-btn.active {
-      border-color: #a7d7c9;
-      background: #e6f5ee;
+      border-color: #c7cbf5;
+      background: #eef0fd;
       color: var(--primary-dark);
     }
     .cat-item-btn.empty { opacity: 0.45; }
@@ -713,7 +708,7 @@
       cursor: pointer;
       white-space: nowrap;
     }
-    .explore-chip.active { border-color: #a7d7c9; background: #e6f5ee; color: var(--primary-dark); }
+    .explore-chip.active { border-color: #c7cbf5; background: #eef0fd; color: var(--primary-dark); }
     .explore-chip .chip-count { margin-left: 4px; font-size: 10px; color: #94a3b8; }
     .explore-chip.active .chip-count { color: var(--primary-dark); }
     .explore-chip.emergency.active { border-color: #f1a9a6; background: #fdecea; color: #9b2c29; }
@@ -773,8 +768,8 @@
       background: #d4d9de; cursor: pointer; display: flex; align-items: center;
     }
     .switch span { width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
-    .switch[aria-checked="true"] { background: var(--primary-dark, #367b67); justify-content: flex-end; }
-    .switch:focus-visible { outline: 2px solid #367b67; outline-offset: 2px; }
+    .switch[aria-checked="true"] { background: var(--primary-dark, #4f55c4); justify-content: flex-end; }
+    .switch:focus-visible { outline: 2px solid #4f55c4; outline-offset: 2px; }
     /* 지도에 보기 3칸 슬라이드 (시설 이름 / 함께 / 핀만). 고른 칸으로 흰 손잡이가 미끄러져 간다 */
     .layer-mode { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px; }
     .layer-seg { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); background: #e2e8f0; border-radius: 10px; padding: 3px; }
@@ -789,8 +784,8 @@
       position: relative; border: none; background: none; padding: 6px 0; font-size: 11px; font-weight: 700;
       color: #64748b; cursor: pointer; border-radius: 8px; white-space: nowrap;
     }
-    .layer-seg button[aria-checked="true"] { color: var(--primary-dark, #367b67); }
-    .layer-seg button:focus-visible { outline: 2px solid #367b67; outline-offset: -2px; }
+    .layer-seg button[aria-checked="true"] { color: var(--primary-dark, #4f55c4); }
+    .layer-seg button:focus-visible { outline: 2px solid #4f55c4; outline-offset: -2px; }
     @media (prefers-reduced-motion: reduce) { .layer-seg-thumb { transition: none; } }
 
     /* 핀 창: 등록자·즐겨찾기 줄, 읽기 전용 */
@@ -824,7 +819,7 @@
     /* 핀 창 머리 줄 오른쪽: 수정하기 + 닫기 */
     .pin-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .pin-edit-btn {
-      border: 1px solid #cfe3db; background: #f0f8f5; color: #367b67; border-radius: 10px;
+      border: 1px solid #d9dcf8; background: #f3f4fe; color: #4f55c4; border-radius: 10px;
       padding: 5px 10px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
     }
     .pin-edit-btn.cancel { border-color: #e2e8f0; background: #f8fafc; color: #64748b; }
@@ -837,7 +832,7 @@
       padding: 10px 14px; background: #ffffff; border: 1px solid #edf0f2; border-radius: 14px;
       cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.02);
     }
-    .explore-place-item:focus-visible { outline: 2px solid #367b67; outline-offset: 2px; }
+    .explore-place-item:focus-visible { outline: 2px solid #4f55c4; outline-offset: 2px; }
     /* 아무것도 안 골랐을 때의 '역 시설' 종류별 묶음 (펼치면 항목) */
     .explore-place-section { border: 1px solid #edf0f2; border-radius: 14px; background: #ffffff; padding: 0 10px; }
     .explore-place-section > summary {
@@ -845,15 +840,15 @@
       font-size: 12px; font-weight: 800; color: #1e293b;
     }
     .explore-place-section > summary::-webkit-details-marker { display: none; }
-    .explore-place-section > summary::after { content: "›"; color: #367b67; font-size: 13px; transition: transform 0.15s; }
+    .explore-place-section > summary::after { content: "›"; color: #4f55c4; font-size: 13px; transition: transform 0.15s; }
     .explore-place-section[open] > summary::after { transform: rotate(90deg); }
-    .explore-place-section > summary:focus-visible { outline: 2px solid #367b67; outline-offset: 2px; border-radius: 8px; }
+    .explore-place-section > summary:focus-visible { outline: 2px solid #4f55c4; outline-offset: 2px; border-radius: 8px; }
     .explore-place-section .explore-place-item { box-shadow: none; padding: 8px 12px; }
     /* 핀 공유 켜기/끄기 줄 */
     .pin-share-row { border: 1px solid var(--border-color); border-radius: 12px; padding: 8px 10px; }
     .pin-share-row[hidden] { display: none; }
     .pin-private-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 8px; background: #f1f5f9; color: #475569; font-weight: 800; }
-    .nav-user-circle.signed-in { background: #e4f6ef; color: #367b67; }
+    .nav-user-circle.signed-in { background: #eceefd; color: #4f55c4; }
 
     /* 로그인 필요 안내 시트 (핀 창과 같은 자리·모양) */
     .login-required-sheet { gap: 12px; }
@@ -865,7 +860,7 @@
     .facility-sheet-desc { font-size: 12px; color: #334155; line-height: 1.5; max-height: 6.2em; overflow-y: auto; }
     .facility-sheet-note { font-size: 11px; color: #94a3b8; line-height: 1.4; }
 
-    /* 계정 폼 · 마이페이지 · 커뮤니티 · 메모 */
+    /* 계정 폼 · 마이페이지 · 메모 */
     .account-card {
       background: #ffffff; border: 1px solid #edf0f2; border-radius: 20px; padding: 18px;
       display: flex; flex-direction: column; gap: 10px;
@@ -875,10 +870,10 @@
     .account-error { font-size: 12px; color: #b91c1c; min-height: 16px; }
     .nickname-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; }
     .nickname-form[hidden] { display: none; }
-    .link-btn { border: none; background: none; color: #367b67; font-size: 12px; font-weight: 700; cursor: pointer; padding: 2px 0; text-align: left; }
+    .link-btn { border: none; background: none; color: #4f55c4; font-size: 12px; font-weight: 700; cursor: pointer; padding: 2px 0; text-align: left; }
     .stat-row { display: flex; gap: 8px; }
-    .stat-row div { flex: 1; background: #f6faf8; border-radius: 14px; padding: 10px; text-align: center; }
-    .stat-row b { display: block; font-size: 18px; color: #367b67; }
+    .stat-row div { flex: 1; background: #f5f6fe; border-radius: 14px; padding: 10px; text-align: center; }
+    .stat-row b { display: block; font-size: 18px; color: #4f55c4; }
     .stat-row span { font-size: 11px; color: #64748b; }
     .withdraw-link { color: #b91c1c; font-weight: 600; font-size: 11px; align-self: flex-end; }
     .withdraw-box { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #fde2e2; padding-top: 10px; }
@@ -886,24 +881,84 @@
     .withdraw-box p { font-size: 12px; color: #7f1d1d; background: #fef2f2; border-radius: 10px; padding: 8px 10px; line-height: 1.5; }
     .demo-badge { font-size: 11px; color: #92400e; background: #fef3c7; border-radius: 10px; padding: 8px 10px; line-height: 1.5; }
 
-    .comm-card {
-      background: #ffffff; border: 1px solid #edf0f2; border-radius: 18px; padding: 14px 16px;
-      display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+    /* ---- 저장 페이지(책갈피): 저장한 장소(내 핀 + 즐겨찾기) · 메모 탭 ---- */
+    .saved-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #e9eaf6; border-radius: 14px; padding: 4px; margin-top: 4px; }
+    .saved-tabs button {
+      border: none; background: none; border-radius: 11px; padding: 9px 0; font-size: 13px; font-weight: 800; color: #6b7090; cursor: pointer;
     }
-    .comm-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-    .comm-card-head b { font-size: 14px; color: #0f172a; }
-    .comm-card .excerpt {
-      font-size: 12px; color: #64748b; line-height: 1.45;
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    .saved-tabs button[aria-selected="true"] { background: #ffffff; color: var(--brand-ink); box-shadow: 0 2px 6px rgba(61, 65, 168, 0.1); }
+    .saved-tabs button span { margin-left: 4px; color: var(--brand); }
+    .saved-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+    .saved-pane { display: flex; flex-direction: column; gap: 10px; flex: 1 0 auto; }
+    .saved-pane[hidden] { display: none; }
+    .saved-card {
+      background: #ffffff; border: 1px solid #ececf6; border-radius: 18px; padding: 14px 16px;
+      display: flex; align-items: center; gap: 12px; cursor: pointer; box-shadow: 0 2px 10px rgba(61, 65, 168, 0.04);
     }
-    .comm-card.open .excerpt { -webkit-line-clamp: unset; display: block; white-space: pre-wrap; }
-    .comm-card .meta { font-size: 11px; color: #367b67; font-weight: 700; }
-    .comm-card .detail { display: none; flex-direction: column; gap: 8px; }
-    .comm-card.open .detail { display: flex; }
-    .comm-card .detail img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; }
-    .comm-card .detail small { font-size: 11px; color: #94a3b8; }
-    .mine-tag { font-size: 10px; font-weight: 800; color: #367b67; background: #e6f5ee; border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
+    .saved-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .saved-card-icon {
+      width: 40px; height: 40px; border-radius: 12px; background: var(--brand-soft); flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 18px; overflow: hidden;
+    }
+    .saved-card-icon img { width: 100%; height: 100%; object-fit: cover; }
+    .saved-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .saved-card-text b { font-size: 14px; color: #14163a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .saved-card-text small { font-size: 11px; color: #6b7090; }
+    .saved-card-text p { font-size: 12px; color: #8a8fac; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .saved-card .fav-btn { flex-shrink: 0; }
+    .saved-card-go { color: var(--brand); font-weight: 800; font-size: 16px; flex-shrink: 0; }
+    .mine-tag { font-size: 10px; font-weight: 800; color: #4f55c4; background: #eef0fd; border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
     .empty-note { font-size: 12px; color: #94a3b8; text-align: center; padding: 20px 0; }
+    /* 비어 있을 때 큰 안내 상자 */
+    .empty-card {
+      background: #f0f0f8; border-radius: 22px; padding: 30px 22px 22px; text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .empty-card-icon {
+      width: 54px; height: 54px; border-radius: 16px; background: #ffffff; color: var(--brand-ink);
+      display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(61, 65, 168, 0.08); margin-bottom: 6px;
+    }
+    .empty-card b { font-size: 15px; color: #14163a; }
+    .empty-card p { font-size: 12px; color: #6b7090; line-height: 1.55; }
+    .btn-grad {
+      width: 100%; border: none; border-radius: 16px; padding: 14px; margin-top: 10px;
+      background: var(--brand-grad); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer;
+      box-shadow: 0 8px 18px rgba(91, 95, 208, 0.28);
+    }
+    .btn-grad:disabled { opacity: 0.6; }
+    .btn-grad:focus-visible { outline: 3px solid #c9ccf3; outline-offset: 2px; }
+
+    /* ---- 마이페이지 ---- */
+    .profile-card {
+      border-radius: 22px; padding: 20px 18px; display: flex; align-items: center; gap: 14px;
+      background: linear-gradient(120deg, #eceefd 0%, #f1e9fb 100%); border: 1px solid #e3e1f6;
+    }
+    .profile-avatar {
+      width: 48px; height: 48px; border-radius: 50%; background: #ffffff; color: var(--brand-ink); flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800;
+      box-shadow: 0 2px 8px rgba(61, 65, 168, 0.1);
+    }
+    .profile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .profile-text b { font-size: 17px; color: #14163a; overflow-wrap: anywhere; }
+    .profile-text small { font-size: 11px; color: #6b7090; overflow-wrap: anywhere; }
+    .menu-card { background: #ffffff; border: 1px solid #ececf6; border-radius: 20px; overflow: hidden; }
+    .menu-row {
+      width: 100%; display: flex; align-items: center; gap: 10px; padding: 16px 18px; border: none; background: none;
+      font-size: 14px; font-weight: 700; color: #14163a; cursor: pointer; text-align: left;
+    }
+    .menu-row + .menu-row { border-top: 1px solid #f0f0f7; }
+    .menu-row svg { color: var(--brand-ink); flex-shrink: 0; }
+    .menu-row .menu-count { margin-left: auto; color: #6b7090; font-weight: 800; }
+    .menu-row .menu-arrow { color: #a3a7c4; }
+    .menu-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+    .info-card h3, .settings-card h3 { font-size: 14px; }
+    .info-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #6b7090; }
+    .info-row b { color: #14163a; }
+    .auth-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 800; color: #14163a; }
+    .auth-field input { padding: 13px 14px; border-radius: 14px; border: 1px solid #e3e4f3; background: #fbfbfe; font-size: 14px; }
+    .auth-field input:focus { border-color: var(--brand); outline: none; background: #fff; }
+    .auth-links { display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 12px; color: #a3a7c4; }
+    .auth-links .link-btn { color: #4b4f7a; }
 
     /* 새 메모 + 버튼: 메모 페이지(세로 flex, 스크롤 영역) 안에서 오른쪽 아래에 붙어 있다.
        margin-top:auto로 내용이 짧아도 맨 아래로, sticky로 내용이 길어 스크롤해도 화면 아래에 남는다 */
@@ -914,13 +969,13 @@
       align-self: flex-end;
       flex-shrink: 0;
       width: 56px; height: 56px; border-radius: 50%; border: none;
-      background: var(--primary-dark, #367b67); color: #fff;
+      background: var(--primary-dark, #4f55c4); color: #fff;
       display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 8px 20px rgba(54, 123, 103, 0.35);
+      box-shadow: 0 8px 20px rgba(79, 85, 196, 0.35);
       cursor: pointer; z-index: 5;
     }
     .memo-fab:active { transform: scale(0.95); }
-    .memo-fab:focus-visible { outline: 3px solid #a7d7c9; outline-offset: 2px; }
+    .memo-fab:focus-visible { outline: 3px solid #c7cbf5; outline-offset: 2px; }
     .memo-fab[hidden] { display: none; }
     #memo-card-list { padding-bottom: 12px; }
     .memo-editor { background: #fff; border: 1px solid #edf0f2; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
@@ -933,7 +988,7 @@
     .memo-card b { font-size: 14px; color: #0f172a; }
     .memo-card p { font-size: 12px; color: #64748b; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .pin-chip-btn {
-      align-self: flex-start; border: 1px solid #a7d7c9; background: #e6f5ee; color: #367b67; font-size: 11px; font-weight: 700;
+      align-self: flex-start; border: 1px solid #c7cbf5; background: #eef0fd; color: #4f55c4; font-size: 11px; font-weight: 700;
       border-radius: 10px; padding: 3px 9px; cursor: pointer;
     }
 
@@ -1000,8 +1055,8 @@
     .route-summary { font-size: 13px; font-weight: 800; color: #1e40af; background: #eff6ff; border-radius: 10px; padding: 8px 10px; }
     .route-summary.error { color: #b91c1c; background: #fef2f2; font-weight: 700; font-size: 12px; }
     .route-summary[hidden] { display: none; }
-    .route-ai-note { margin: 0; font-size: 12px; color: #334155; background: #f0fdf4; border-radius: 10px; padding: 8px 10px; line-height: 1.45; }
-    .route-ai-note::before { content: "AI "; font-weight: 800; color: var(--primary-dark, #367b67); }
+    .route-ai-note { margin: 0; font-size: 12px; color: #334155; background: var(--brand-soft); border-radius: 10px; padding: 8px 10px; line-height: 1.45; }
+    .route-ai-note::before { content: "AI "; font-weight: 800; color: var(--primary-dark, #4f55c4); }
     .route-ai-note[hidden] { display: none; }
     /* 층을 넘는 경로: 층별 단계 */
     .route-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -1057,11 +1112,11 @@
     .setting-item + .setting-item { border-top: 1px solid #edf0f2; padding-top: 12px; }
     .setting-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
     .setting-head b { font-size: 13px; color: #1e293b; }
-    .setting-value { font-size: 13px; font-weight: 800; color: #367b67; }
+    .setting-value { font-size: 13px; font-weight: 800; color: #4f55c4; }
     .stride-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #334155; }
     .stride-line label { min-width: 28px; font-weight: 800; }
     .stride-line input { width: 80px; padding: 8px; border: 1px solid #dfe5e5; border-radius: 10px; font-size: 13px; user-select: text; }
-    .stride-line button { margin-left: auto; border: 1px solid #367b67; background: #fff; color: #367b67; border-radius: 10px; padding: 7px 12px; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .stride-line button { margin-left: auto; border: 1px solid #4f55c4; background: #fff; color: #4f55c4; border-radius: 10px; padding: 7px 12px; font-size: 12px; font-weight: 800; cursor: pointer; }
     .route-walk-note[hidden] { display: none; }
 
     .floating-ai-capsule {
@@ -1069,12 +1124,13 @@
       bottom: calc(20px + env(safe-area-inset-bottom, 0px));
       right: 14px;
       height: 48px;
-      background: var(--primary-mint);
+      background: var(--brand-grad);
+      border: 1px solid transparent;
       border-radius: 24px;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 8px 20px rgba(108, 162, 139, 0.25);
+      box-shadow: 0 8px 20px rgba(91, 95, 208, 0.25);
       z-index: 50;
       overflow: hidden;
       transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.2);
@@ -1085,7 +1141,11 @@
       width: calc(100% - 28px);
       left: 14px;
       justify-content: space-between;
+      background: #ffffff;
+      border-color: #dfe1f5;
+      padding-right: 3px;
     }
+    .floating-ai-capsule.expanded .btn-ai-toggle { width: 40px; height: 40px; background: var(--brand-grad); }
 
     .ai-input-wrap {
       display: none;
@@ -1104,9 +1164,9 @@
       outline: none;
       font-size: 13px;
       font-weight: 600;
-      color: #2b5545;
+      color: #2f337a;
     }
-    .ai-input::placeholder { color: #598775; }
+    .ai-input::placeholder { color: #7a7fb8; }
 
     .btn-ai-toggle {
       width: 48px;
@@ -1114,7 +1174,7 @@
       border-radius: 50%;
       border: none;
       background: transparent;
-      color: #326851;
+      color: #ffffff;
       font-size: 15px;
       font-weight: 900;
       line-height: 1;
@@ -1151,7 +1211,7 @@
       margin-bottom: 8px;
       font-size: 11px;
       font-weight: 800;
-      color: #326851;
+      color: #ffffff;
     }
     .ai-reply-close { border: none; background: none; font-size: 14px; cursor: pointer; color: #6b7280; }
     .ai-reply-text { line-height: 1.55; white-space: pre-wrap; }
@@ -1178,7 +1238,7 @@
     .ai-bullets { margin: 0; padding-left: 18px; line-height: 1.5; display: flex; flex-direction: column; gap: 3px; }
     .ai-table-wrap { overflow-x: auto; border: 1px solid #edf0f2; border-radius: 12px; }
     .ai-table { border-collapse: collapse; width: 100%; font-size: 12px; }
-    .ai-table th { background: #f0f7f4; color: #326851; font-weight: 800; text-align: left; white-space: nowrap; }
+    .ai-table th { background: #f0f7f4; color: #ffffff; font-weight: 800; text-align: left; white-space: nowrap; }
     .ai-table th, .ai-table td { padding: 7px 9px; border-bottom: 1px solid #edf0f2; vertical-align: top; }
     .ai-table tr:last-child td { border-bottom: none; }
     .ai-callout { display: flex; gap: 8px; align-items: flex-start; padding: 9px 11px; border-radius: 12px; line-height: 1.45; font-size: 12px; }
@@ -1197,7 +1257,7 @@
     .ai-pin-card .pc-title { font-size: 12px; font-weight: 800; color: #1e293b; }
     .ai-pin-card .pc-meta { font-size: 10px; color: #64748b; margin-top: 2px; }
     .ai-pin-card .pc-desc { font-size: 11px; color: #475569; margin-top: 2px; }
-    .ai-pin-card .pc-go { margin-left: auto; color: #367b67; font-weight: 800; }
+    .ai-pin-card .pc-go { margin-left: auto; color: #4f55c4; font-weight: 800; }
 
     /* 경로 단계 (route) */
     .ai-route-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
@@ -1218,7 +1278,7 @@
     .ai-sources:empty { display: none; }
     .ai-sources-label { color: #9ca3af; font-weight: 700; }
     .ai-sources a {
-      color: #326851;
+      color: #ffffff;
       text-decoration: underline;
       max-width: 100%;
       overflow: hidden;
@@ -1229,7 +1289,7 @@
     .ai-pin-chip {
       border: 1px solid var(--primary-mint);
       background: #f0f7f4;
-      color: #326851;
+      color: #ffffff;
       border-radius: 14px;
       padding: 5px 10px;
       font-size: 12px;
@@ -1318,7 +1378,7 @@
     .pin-photo-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .pin-photo-actions { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
     .pin-photo-btn {
-      border: 1px solid #dfe5e5; background: #ffffff; color: #367b67;
+      border: 1px solid #dfe5e5; background: #ffffff; color: #4f55c4;
       border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 800; cursor: pointer; text-align: left;
     }
     .pin-photo-btn.remove { color: #dc2626; }
@@ -1339,7 +1399,8 @@
       font-size: 13px;
       cursor: pointer;
     }
-    .btn-pin-save { background: var(--primary-mint); color: var(--primary-dark); }
+    .btn-pin-save { background: var(--brand-grad); color: #ffffff; box-shadow: 0 4px 12px rgba(91, 95, 208, 0.22); }
+    .btn-pin-save:disabled { opacity: 0.6; }
     .btn-pin-delete { background: #fee2e2; color: #dc2626; }
 
     /* 서브페이지 */
@@ -1349,14 +1410,124 @@
       left: 0;
       width: 100%;
       height: 100%;
-      background: #f7f8fa;
+      background: var(--page-bg);
       z-index: 200;
       display: none;
       flex-direction: column;
-      padding: 58px 22px 20px 22px;
+      gap: 12px;
+      /* 위는 공통 머리글(#app-header) 아래부터 */
+      padding: calc(var(--header-h) + 14px) 20px calc(20px + env(safe-area-inset-bottom, 0px)) 20px;
       overflow-y: auto;
       animation: slideUp 0.25s ease;
     }
+    .subpage-overlay > * { flex-shrink: 0; }
+    .subpage-overlay { scrollbar-width: none; }
+    .subpage-overlay::-webkit-scrollbar { display: none; }
+
+    /* 서브페이지 머리 (← 돌아가기 · 제목 · 설명) */
+    .subpage-back {
+      align-self: flex-start; border: none; background: none; padding: 4px 0;
+      font-size: 13px; font-weight: 700; color: #4b4f7a; cursor: pointer;
+    }
+    .page-kicker { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: var(--brand); margin-top: 4px; }
+    .page-title { font-size: 26px; font-weight: 800; color: #14163a; letter-spacing: -0.6px; line-height: 1.25; }
+    .page-sub { font-size: 13px; color: #6b7090; line-height: 1.55; margin-top: -6px; }
+    .page-sub b { color: var(--brand); }
+    .page-section-title { font-size: 14px; font-weight: 800; color: #14163a; margin-top: 6px; }
+
+    /* ========================================================
+       홈 시트 (page1: AI에게 묻기). 노선도(page2) 위를 덮고 있다가
+       아래 손잡이 줄을 끌어 올리면 위로 접혀 손잡이 줄만 머리글 밑에 남는다 (setHomeSheet / setupHomeSheetDrag)
+    ======================================================== */
+    .home-sheet {
+      position: absolute;
+      top: var(--header-h); left: 0; right: 0; bottom: 0;
+      z-index: 120;   /* 노선도·역 카드·검색창 위, 머리글 아래 */
+      display: flex; flex-direction: column;
+      background:
+        radial-gradient(circle at 92% 6%, rgba(196, 189, 245, 0.55) 0, rgba(196, 189, 245, 0) 38%),
+        radial-gradient(circle at 0% 42%, rgba(205, 220, 250, 0.6) 0, rgba(205, 220, 250, 0) 40%),
+        var(--page-bg);
+      box-shadow: 0 10px 24px rgba(61, 65, 168, 0.1);
+      transform: translateY(0);
+      transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+      touch-action: pan-y;
+    }
+    .home-sheet.collapsed { transform: translateY(calc(-100% + var(--home-handle-h))); }
+    .home-sheet.dragging { transition: none; }
+    @media (prefers-reduced-motion: reduce) { .home-sheet { transition: none; } }
+    .home-scroll {
+      flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+      padding: 18px 20px 12px; display: flex; flex-direction: column; gap: 14px;
+      scrollbar-width: none;
+    }
+    .home-scroll::-webkit-scrollbar { display: none; }
+    .home-sheet.collapsed .home-scroll { visibility: hidden; transition: visibility 0s 0.38s; }
+    .home-badge {
+      align-self: flex-start; display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(255, 255, 255, 0.85); border: 1px solid #e3e4f3; border-radius: 999px;
+      padding: 5px 12px 5px 6px; font-size: 12px; font-weight: 800; color: #14163a;
+    }
+    .home-badge-icon { width: 20px; height: 20px; border-radius: 50%; background: var(--brand-soft); display: flex; align-items: center; justify-content: center; }
+    .home-badge-icon::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
+    .home-badge-sep { width: 1px; height: 11px; background: #d6d8ec; }
+    .home-badge span:last-child { color: #6b7090; font-weight: 700; }
+    .home-kicker { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--brand); margin-top: 6px; }
+    .home-kicker::before { content: ""; width: 18px; height: 2px; border-radius: 1px; background: var(--brand); }
+    .home-title { font-size: 30px; font-weight: 800; color: #14163a; letter-spacing: -0.8px; margin-top: -6px; }
+    .home-sub { font-size: 14px; font-weight: 700; color: #3d4166; margin-top: -8px; }
+    .home-sub b { color: var(--brand); }
+    .home-ask {
+      background: #ffffff; border: 1px solid #e6e7f5; border-radius: 22px; padding: 14px 14px 12px;
+      box-shadow: 0 10px 26px rgba(61, 65, 168, 0.09);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .home-ask textarea {
+      border: none; outline: none; resize: none; background: transparent; min-height: 78px;
+      font: inherit; font-size: 15px; color: #14163a; line-height: 1.5; user-select: text;
+    }
+    .home-ask textarea::placeholder { color: #a3a7c4; }
+    .home-ask-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .home-ask-hint { font-size: 11px; color: #8a8fac; font-weight: 600; }
+    .home-ask-send {
+      width: 44px; height: 44px; border-radius: 14px; border: none; flex-shrink: 0;
+      background: var(--brand-grad); color: #fff; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; box-shadow: 0 6px 14px rgba(91, 95, 208, 0.3);
+    }
+    .home-ask-send:focus-visible { outline: 3px solid #c9ccf3; outline-offset: 2px; }
+    .home-quick-head { display: flex; justify-content: space-between; align-items: baseline; margin-top: 4px; }
+    .home-quick-head b { font-size: 14px; color: #14163a; }
+    .home-quick-head span { font-size: 10px; font-weight: 800; letter-spacing: 1px; color: #a3a7c4; }
+    .home-quick-list { display: flex; flex-direction: column; gap: 10px; }
+    .quick-card {
+      width: 100%; text-align: left; font: inherit; cursor: pointer;
+      display: flex; align-items: flex-start; gap: 12px;
+      background: rgba(255, 255, 255, 0.92); border: 1px solid #ececf6; border-radius: 18px; padding: 14px;
+      box-shadow: 0 2px 10px rgba(61, 65, 168, 0.04);
+    }
+    .quick-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .quick-card:active { transform: scale(0.99); }
+    .quick-icon {
+      width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+      background: var(--brand-soft); color: var(--brand-ink);
+    }
+    .quick-card:nth-child(2) .quick-icon { background: #f1e9fb; color: #6d3fb0; }
+    .quick-card:nth-child(3) .quick-icon { background: #fdf1e2; color: #b45309; }
+    .quick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .quick-text b { font-size: 13px; color: #14163a; }
+    .quick-text span { font-size: 12px; color: #6b7090; line-height: 1.45; word-break: keep-all; }
+    .quick-arrow { color: #a3a7c4; font-size: 14px; flex-shrink: 0; }
+    .home-handle {
+      flex-shrink: 0; height: var(--home-handle-h);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+      background: rgba(255, 255, 255, 0.92); border-top: 1px solid #ececf6;
+      border-radius: 18px 18px 0 0;
+      cursor: grab; touch-action: none; user-select: none;
+    }
+    .home-sheet.collapsed .home-handle { border-radius: 0 0 18px 18px; border-top: none; border-bottom: 1px solid #ececf6; flex-direction: column-reverse; }
+    .home-handle:focus-visible { outline: 2px solid var(--brand); outline-offset: -3px; }
+    .home-handle-bar { width: 40px; height: 4px; border-radius: 2px; background: #c9cbe3; }
+    .home-handle-text { font-size: 11px; font-weight: 700; color: #6b7090; display: flex; align-items: center; gap: 4px; }
 
     .toast-msg {
       position: absolute;
@@ -1449,30 +1620,32 @@
 
     <div id="toast" class="toast-msg">알림 메시지</div>
 
-
-    <!-- 1. 메인 노선도 화면 -->
-    <div id="main-view" class="view">
-      <header class="figma-header main-header">
-        <!-- 앱 로고 버튼 (이미지 적용) -->
-        <button class="header-logo-group" onclick="exitIndoorView()" title="노선도 홈으로 이동">
-          <img src="logo/subnote.png" alt="sub note" class="brand-logo-img">
+    <!-- 공통 머리글: 로고 = 홈(page1), 책갈피 = 저장한 장소·메모, 사람 = 마이페이지 -->
+    <header class="figma-header" id="app-header">
+      <button class="header-logo-group" onclick="goHome()" title="홈으로 이동">
+        <img src="logo/subnote.png" alt="sub note 홈" class="brand-logo-img">
+      </button>
+      <nav class="header-nav">
+        <button type="button" class="nav-circle" id="btn-nav-saved" onclick="toggleSubpage('saved')" aria-label="저장한 장소·메모" title="저장한 장소·메모">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
         </button>
-        <nav class="header-nav">
-          <button class="nav-btn" id="btn-main-comm" onclick="toggleSubpage('community')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            커뮤니티
-          </button>
-          <button class="nav-btn" id="btn-main-memo" onclick="toggleSubpage('memo')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-            MEMO
-          </button>
-          <div class="nav-user-circle" onclick="toggleSubpage('mypage')" title="마이페이지">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          </div>
-        </nav>
-      </header>
+        <button type="button" class="nav-circle nav-user-circle" id="btn-nav-mypage" onclick="toggleSubpage('mypage')" aria-label="마이페이지" title="마이페이지">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </button>
+      </nav>
+    </header>
 
-      <div class="map-notice-badge">표시된 역을 눌러 살펴보세요</div>
+    <!-- 1. 메인 화면: 노선도(page2) 위에 홈 시트(page1)가 덮여 있다 -->
+    <div id="main-view" class="view">
+      <!-- 지도 화면 제목 (홈 시트를 올리면 보인다) -->
+      <div class="map-title-block">
+        <h2>서울, 어디로 갈까요?</h2>
+        <p>역을 누르면 역 정보와 실내 지도로 이동해요.</p>
+        <button type="button" class="map-support-chip" onclick="openIndoorStationFromMap()">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>
+          실내 지도 지원 역 · 강남역
+        </button>
+      </div>
 
       <div class="metro-canvas-container" id="metro-container">
         <div id="map-wrapper">
@@ -1480,9 +1653,9 @@
 
           <!-- 역 선택 드롭 핀 -->
           <svg id="pin-general" class="map-pin" width="38" height="52" viewBox="0 0 384 512">
-            <path fill="#367b67" stroke="#ffffff" stroke-width="14" d="M172.268 501.67C26.97 291.031 0 269.413 0 192 0 85.961 86.039 0 192 0s192 85.961 192 192c0 77.413-26.97 99.031-172.268 309.67-9.535 13.774-29.93 13.773-39.464 0z"/>
+            <path fill="#4f55c4" stroke="#ffffff" stroke-width="14" d="M172.268 501.67C26.97 291.031 0 269.413 0 192 0 85.961 86.039 0 192 0s192 85.961 192 192c0 77.413-26.97 99.031-172.268 309.67-9.535 13.774-29.93 13.773-39.464 0z"/>
             <circle cx="192" cy="192" r="75" fill="#ffffff"/>
-            <circle cx="192" cy="192" r="45" fill="#c6e8dc"/>
+            <circle cx="192" cy="192" r="45" fill="#e6e8fb"/>
           </svg>
         </div>
       </div>
@@ -1503,7 +1676,7 @@
           <button class="btn-close-card" onclick="event.stopPropagation(); deselectStation();">✕</button>
         </div>
 
-        <p class="station-card-desc" id="card-station-desc">층별 지도와 커뮤니티 핀을 확인해 보세요.</p>
+        <p class="station-card-desc" id="card-station-desc">층별 실내 지도와 사람들이 남긴 핀을 확인해 보세요.</p>
 
         <button class="btn-detail active-btn" id="btn-station-detail" onclick="enterIndoorView()">
           <span id="btn-detail-text">실내 지도 자세히 보기</span>
@@ -1517,29 +1690,36 @@
         <button id="main-clear-search" style="border:none; background:none; color:#9ca3af; display:none; cursor:pointer;" onclick="clearMainSearch()">✕</button>
         <div class="search-suggestions" id="main-suggestions"></div>
       </div>
+      <!-- 홈 시트 (page1: AI에게 묻기). 아래 손잡이 줄을 끌어 올리면 노선도(page2)가 보인다 -->
+      <section class="home-sheet" id="home-sheet" aria-label="홈 - AI에게 길 묻기">
+        <div class="home-scroll" id="home-scroll">
+          <div class="home-badge"><span class="home-badge-icon" aria-hidden="true"></span>강남역<span class="home-badge-sep" aria-hidden="true"></span><span>실내 지도 지원</span></div>
+          <p class="home-kicker">지하에서도, 당신의 방향으로</p>
+          <h1 class="home-title">어디로 갈까요?</h1>
+          <p class="home-sub">현재 실내지도를 지원하는 지역은 <b>강남역</b>입니다.</p>
+          <form class="home-ask" id="home-ask-form" onsubmit="event.preventDefault(); askFromHome();">
+            <textarea id="home-ask-input" rows="3" maxlength="300" aria-label="AI에게 물어보기"
+                      placeholder="강남역에서 찾는 곳이나 가는 길을 물어보세요"></textarea>
+            <div class="home-ask-bar">
+              <span class="home-ask-hint">강남역 실내 지도로 안내해요</span>
+              <button type="submit" class="home-ask-send" aria-label="질문 보내기">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+          </form>
+          <div class="home-quick-head"><b>이렇게 물어보세요</b><span>QUICK ASK</span></div>
+          <div class="home-quick-list" id="home-quick-list"></div>
+        </div>
+        <!-- 끌거나 누르면 시트를 접고 편다 (접힌 동안에는 머리글 바로 밑에 이 줄만 보인다) -->
+        <div class="home-handle" id="home-handle" role="button" tabindex="0" aria-controls="home-sheet" aria-expanded="true">
+          <span class="home-handle-bar" aria-hidden="true"></span>
+          <span class="home-handle-text" id="home-handle-text"></span>
+        </div>
+      </section>
     </div>
 
     <!-- 2. 실내 지도 화면 -->
     <div id="indoor-view" class="view hidden">
-      <header class="figma-header">
-        <!-- 실내 지도 상단 로고 버튼 (이미지 적용) -->
-        <button class="header-logo-group" onclick="exitIndoorView()" title="노선도 홈으로 이동">
-          <img src="logo/subnote.png" alt="sub note" class="brand-logo-img">
-        </button>
-        <nav class="header-nav">
-          <button class="nav-btn" id="btn-nav-comm" onclick="toggleSubpage('community')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            커뮤니티
-          </button>
-          <button class="nav-btn" id="btn-nav-memo" onclick="toggleSubpage('memo')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-            MEMO
-          </button>
-          <div class="nav-user-circle" onclick="toggleSubpage('mypage')" title="마이페이지">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          </div>
-        </nav>
-      </header>
 
       <!-- 우측 상단 모드 및 층(B1~B4) 선택기 -->
       <div class="indoor-top-controls">
@@ -1790,22 +1970,20 @@
       </dialog>
     </div>
 
-    <!-- 3. 공통 커뮤니티 / MEMO / 마이페이지 오버레이 -->
-    <div class="subpage-overlay" id="subpage-community">
-      <div style="margin-bottom:18px;">
-        <span style="font-size:12px; color:#367b67; font-weight:700; cursor:pointer;" onclick="toggleSubpage(null)">← 이전으로 돌아가기</span>
-        <h2 style="font-size:24px; font-weight:800; color:#0f172a; margin-top:14px;">커뮤니티</h2>
-        <p style="font-size:12px; color:#64748b; margin-top:4px;">다른 사람들이 등록한 핀을 둘러보고, 마음에 드는 핀은 ☆ 즐겨찾기 하세요.</p>
+    <!-- 3. 공통 서브페이지: 저장(책갈피) / 마이페이지. 머리글(#app-header)은 그대로 위에 보인다 -->
+    <div class="subpage-overlay" id="subpage-saved">
+      <button type="button" class="subpage-back" onclick="toggleSubpage(null)">← 돌아가기</button>
+      <p class="page-kicker">MY PLACES</p>
+      <h2 class="page-title">다음에도, 헤매지 않도록.</h2>
+      <p class="page-sub">자주 찾는 장소는 가까이 두세요.<br>내가 등록한 핀과 즐겨찾기한 핀, 메모가 여기 모여요.</p>
+      <div class="saved-tabs" role="tablist" aria-label="저장 종류">
+        <button type="button" role="tab" id="saved-tab-places" aria-controls="saved-places-pane" aria-selected="true" onclick="setSavedTab('places')">저장한 장소<span id="saved-places-count"></span></button>
+        <button type="button" role="tab" id="saved-tab-memos" aria-controls="saved-memos-pane" aria-selected="false" tabindex="-1" onclick="setSavedTab('memos')">메모<span id="saved-memos-count"></span></button>
       </div>
-      <div id="community-card-list" style="display:flex; flex-direction:column; gap:12px;"></div>
-    </div>
-
-    <div class="subpage-overlay" id="subpage-memo">
-      <div style="margin-bottom:18px;">
-        <span style="font-size:12px; color:#367b67; font-weight:700; cursor:pointer;" onclick="toggleSubpage(null)">← 이전으로 돌아가기</span>
-        <h2 style="font-size:24px; font-weight:800; color:#0f172a; margin-top:14px;">나의 메모</h2>
-        <p style="font-size:12px; color:#64748b; margin-top:4px;">나만 볼 수 있는 메모입니다. 사진과 관련 핀을 함께 남길 수 있어요.</p>
+      <div class="saved-pane" id="saved-places-pane" role="tabpanel" aria-labelledby="saved-tab-places">
+        <div id="saved-places-list" style="display:flex; flex-direction:column; gap:10px;"></div>
       </div>
+      <div class="saved-pane" id="saved-memos-pane" role="tabpanel" aria-labelledby="saved-tab-memos" hidden>
       <div id="memo-editor" class="memo-editor" hidden>
         <input type="text" class="pin-input" id="memo-title-input" maxlength="60" placeholder="제목">
         <textarea class="pin-textarea memo-body" id="memo-body-input" maxlength="3000" placeholder="내용"></textarea>
@@ -1830,15 +2008,21 @@
       <button type="button" class="memo-fab" id="btn-new-memo" aria-label="새 메모 쓰기" title="새 메모 쓰기" onclick="openMemoEditor(null)">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       </button>
+      </div>
     </div>
 
     <div class="subpage-overlay" id="subpage-mypage">
-      <div style="margin-bottom:18px;">
-        <span style="font-size:12px; color:#367b67; font-weight:700; cursor:pointer;" onclick="toggleSubpage(null)">← 이전으로 돌아가기</span>
-        <h2 style="font-size:24px; font-weight:800; color:#0f172a; margin-top:14px;" id="mypage-heading">마이페이지</h2>
-      </div>
-      <!-- 로그인 상태면 프로필, 아니면 로그인·회원가입 폼 (renderMypage가 채운다) -->
-      <div id="mypage-content"></div>
+      <button type="button" class="subpage-back" onclick="toggleSubpage(null)">← 돌아가기</button>
+      <h2 class="page-title" id="mypage-heading">마이페이지</h2>
+      <p class="page-sub">나만의 지하 여행을 한눈에 모아보세요.</p>
+      <!-- 로그인 상태면 프로필 + 저장한 장소·메모 줄, 아니면 로그인·회원가입 폼 (renderMypage가 채운다) -->
+      <div id="mypage-content" style="display:flex; flex-direction:column; gap:12px;"></div>
+      <!-- 앱 정보: 버전은 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
+      <section class="account-card info-card" aria-labelledby="app-info-title">
+        <h3 id="app-info-title">앱 정보</h3>
+        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10</b></div>
+        <div class="info-row"><span>실내 지도 지원</span><b>강남역</b></div>
+      </section>
       <!-- 설정: 로그인과 상관없이 보이고, 이 휴대폰(localStorage)에만 저장한다. 새 설정은 .setting-item으로 이어 붙인다 -->
       <section class="account-card settings-card" aria-labelledby="settings-title">
         <h3 id="settings-title">설정</h3>
@@ -1864,8 +2048,8 @@
           <button type="button" class="link-btn" id="btn-stride-reset" onclick="resetWalkStride()">기본값(0.70m)으로 되돌리기</button>
         </div>
       </section>
-      <!-- 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
-      <p style="margin-top:auto; padding-top:24px; font-size:11px; color:#94a3b8; text-align:center;">앱 버전 2026-12-09</p>
+      <!-- 로그아웃·회원 탈퇴 (로그인했을 때만, renderMypage가 채운다) -->
+      <div id="mypage-account-actions" style="display:flex; flex-direction:column; gap:8px;"></div>
     </div>
   </div>
 
@@ -1989,7 +2173,7 @@
       // 강남역만 3D 실내지도가 존재하므로 상태 분기 (이름에 '강남'이 들어간 강남구청역·강남대역은 아니다)
       const isGangnam = isIndoorMapStation(stationObj);
       if (isGangnam) {
-        descEl.innerText = "층별 지도와 커뮤니티 핀을 확인해 보세요.";
+        descEl.innerText = "층별 실내 지도와 사람들이 남긴 핀을 확인해 보세요.";
         btnText.innerText = "실내 지도 자세히 보기";
         btnArrow.style.display = "inline";
         btnDetail.className = "btn-detail active-btn";
@@ -2212,7 +2396,7 @@
 
     function handleMapClick(clientX, clientY) {
       const targetEl = document.elementFromPoint(clientX, clientY);
-      if (targetEl && (targetEl.closest(".station-popup-card") || targetEl.closest(".bottom-search-wrapper") || targetEl.closest(".zoom-controls") || targetEl.closest(".figma-header"))) return;
+      if (targetEl && (targetEl.closest(".station-popup-card") || targetEl.closest(".bottom-search-wrapper") || targetEl.closest(".zoom-controls") || targetEl.closest(".figma-header") || targetEl.closest(".map-support-chip") || targetEl.closest(".home-sheet"))) return;
 
       const rect = metroContainer.getBoundingClientRect();
       const mapX = (clientX - rect.left - panX) / scale;
@@ -2302,7 +2486,7 @@
     }
 
     // 역별 핀 목록. 강남역 핀은 답사 자료로 다시 넣을 예정이라 지금은 비어 있다.
-    // 앱 시작 시(initAccount)와 커뮤니티를 열 때 reloadPins가 서버(Supabase pins 테이블, 체험 모드는 localStorage) 핀을 받아
+    // 앱 시작 시(initAccount)와 저장 페이지를 열 때 reloadPins가 서버(Supabase pins 테이블, 체험 모드는 localStorage) 핀을 받아
     // STATIC_GANGNAM_PINS 뒤에 붙여 다시 채운다 (로그인 여부와 무관하게 누구나 읽기).
     const STATION_PINS_DB = {
       "강남역": []
@@ -2435,13 +2619,14 @@
       return INDOOR_MAP_STATIONS.includes(name);
     }
 
-    // startFloor: 처음 보여줄 층 (커뮤니티·메모에서 핀 위치로 바로 갈 때 그 핀의 층)
+    // startFloor: 처음 보여줄 층 (저장 페이지·메모에서 핀 위치로 바로 갈 때 그 핀의 층)
     function enterIndoorView(startFloor) {
       if (!isIndoorMapStation(currentSelectedStation)) {
         showToast("이 역의 실내 지도는 아직 준비 중입니다.");
         return;
       }
 
+      setHomeSheet(false);   // 실내 지도에서 돌아오면 노선도(page2)가 보이게
       floorList.replaceChildren();
       // 강남역 지하 4층까지 지원
       const floors = ["B1", "B2", "B3", "B4"];
@@ -2540,7 +2725,7 @@
             styledEl("div", "font-size:10px; color:#808691; margin-top:3px;",
               `${getCategoryEmoji(pin.category)} ${getCategoryGroup(pin.category).label} · #${normalizeCategory(pin.category)} · ${pin.floor}`)
           ]),
-          styledEl("span", "font-size:13px; color:#367b67; font-weight:800;", "›")
+          styledEl("span", "font-size:13px; color:#4f55c4; font-weight:800;", "›")
         );
         // 사진이 있는 핀은 왼쪽에 작은 썸네일
         if (pin.photo) {
@@ -2614,7 +2799,7 @@
           styledEl("div", "font-size:12px; font-weight:800; color:#1e293b;", pl.name),
           styledEl("div", "font-size:10px; color:#808691; margin-top:3px;", sub),
         ]),
-        styledEl("span", "font-size:13px; color:#367b67; font-weight:800;", "›"),
+        styledEl("span", "font-size:13px; color:#4f55c4; font-weight:800;", "›"),
       );
       item.onclick = () => {
         toggleExplorePanel(false);
@@ -2751,7 +2936,11 @@
       if (!query) return;
       aiQueryInput.value = "";
       toggleAiCapsule();
+      submitAiQuery(query);
+    }
 
+    // 질문 하나를 보내고 답을 그린다 (실내 화면 AI 입력창, 홈의 묻기 칸이 함께 쓴다)
+    async function submitAiQuery(query) {
       const seq = ++aiRequestSeq;
       showAiLoading();
       try {
@@ -3432,38 +3621,137 @@
       };
     }
 
+    // 서브페이지: 'saved'(머리글 책갈피 = 저장한 장소·메모) / 'mypage'. 같은 것을 다시 누르거나 null이면 닫는다
+    const SUBPAGES = ["saved", "mypage"];
     function toggleSubpage(tab) {
-      const commEl = document.getElementById("subpage-community");
-      const memoEl = document.getElementById("subpage-memo");
-      const mypageEl = document.getElementById("subpage-mypage");
-
-      const isCommOpen = commEl.style.display === "flex";
-      const isMemoOpen = memoEl.style.display === "flex";
-      const isMypageOpen = mypageEl.style.display === "flex";
-
-      if ((tab === 'community' && isCommOpen) || (tab === 'memo' && isMemoOpen) || (tab === 'mypage' && isMypageOpen) || !tab) {
-        commEl.style.display = "none";
-        memoEl.style.display = "none";
-        mypageEl.style.display = "none";
-        document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
-        return;
-      }
-
-      const commBtns = [document.getElementById("btn-nav-comm"), document.getElementById("btn-main-comm")];
-      const memoBtns = [document.getElementById("btn-nav-memo"), document.getElementById("btn-main-memo")];
-
-      commBtns.forEach(b => { if (b) b.classList.toggle("active", tab === 'community'); });
-      memoBtns.forEach(b => { if (b) b.classList.toggle("active", tab === 'memo'); });
-
-      commEl.style.display = tab === 'community' ? "flex" : "none";
-      memoEl.style.display = tab === 'memo' ? "flex" : "none";
-      mypageEl.style.display = tab === 'mypage' ? "flex" : "none";
-
+      const open = SUBPAGES.find(isSubpageOpen) || null;
+      const next = (!tab || tab === open) ? null : tab;
+      SUBPAGES.forEach(t => { document.getElementById("subpage-" + t).style.display = t === next ? "flex" : "none"; });
+      document.getElementById("btn-nav-saved").classList.toggle("active", next === "saved");
+      document.getElementById("btn-nav-mypage").classList.toggle("active", next === "mypage");
+      if (next !== "saved") closeMemoEditor();
       // 각 화면 내용은 계정·클라우드 저장소 영역에서 그린다
-      if (tab === 'community') renderCommunity();
-      else if (tab === 'memo') renderMemoPage();
-      else if (tab === 'mypage') { renderMypage(); updateStrideSetting(); }
+      if (next === "saved") renderSavedPage();
+      else if (next === "mypage") { renderMypage(); updateStrideSetting(); }
     }
+
+    /* ========================================================
+       홈 (page1 ↔ page2)
+       - 앱을 열면 홈 시트(AI에게 묻기)가 노선도를 덮고 있다. 아래 손잡이 줄을 끌어 올리면(또는 누르면)
+         시트가 위로 접혀 머리글 밑에 손잡이 줄만 남고 노선도가 보인다. 그 줄을 끌어 내리면 다시 홈.
+       - 머리글 로고 = goHome (서브페이지·실내 지도를 닫고 홈 시트를 편다)
+       - 홈에서 묻기 = 강남역 실내 지도로 들어가서 그 화면의 AI 흐름(submitAiQuery)으로 보낸다
+    ======================================================== */
+    const homeSheet = document.getElementById("home-sheet");
+    const homeHandle = document.getElementById("home-handle");
+    const homeAskInput = document.getElementById("home-ask-input");
+
+    // 예시 질문: 지금 AI가 잘 답하는 강남역 안내(내린 승강장 → 출구, 출구 쪽 시설, 쉼터)
+    const HOME_QUICK_ASKS = [
+      { title: "내린 곳에서 출구까지", q: "교대역에서 2호선 타고 와서 강남역에서 내렸어. 11번 출구로 가는 길 알려줘",
+        icon: '<path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M15 8l5 4-5 4M20 12H9"/>' },
+      { title: "가까운 화장실", q: "10번 출구 쪽에서 가장 가까운 화장실이 어디야?",
+        icon: '<circle cx="12" cy="10" r="3"/><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/>' },
+      { title: "잠깐 쉬어 갈 곳", q: "지하상가에서 잠깐 앉아 쉴 수 있는 곳 있어?",
+        icon: '<path d="M4 18v-5h16v5M6 13V9a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4M4 21v-3M20 21v-3"/>' },
+    ];
+
+    function renderHomeQuickAsks() {
+      const list = document.getElementById("home-quick-list");
+      list.replaceChildren(...HOME_QUICK_ASKS.map(item => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "quick-card";
+        const icon = document.createElement("span");
+        icon.className = "quick-icon";
+        icon.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${item.icon}</svg>`;   // 코드에 고정된 SVG
+        const text = document.createElement("span");
+        text.className = "quick-text";
+        text.append(styledEl("b", "", item.title), styledEl("span", "", item.q));
+        const arrow = styledEl("span", "", "↗");
+        arrow.className = "quick-arrow";
+        arrow.setAttribute("aria-hidden", "true");
+        btn.append(icon, text, arrow);
+        btn.onclick = () => askFromHome(item.q);
+        return btn;
+      }));
+    }
+
+    function setHomeSheet(open) {
+      homeSheet.classList.toggle("collapsed", !open);
+      homeSheet.style.transform = "";
+      homeHandle.setAttribute("aria-expanded", String(open));
+      homeHandle.setAttribute("aria-label", open ? "홈 접고 서울 지도 보기" : "홈 펼쳐서 AI에게 질문하기");
+      document.getElementById("home-handle-text").textContent = open ? "⌃ 바를 끌어 올려 서울 지도 보기" : "⌄ 바를 아래로 내려 AI에게 질문하기";
+      homeSheet.querySelector(".home-scroll").inert = !open;
+      if (open) clearMainSearch();
+      else homeAskInput.blur();
+    }
+
+    // 손잡이 줄 끌기: 손가락을 따라 시트가 움직이고, 놓으면 많이(1/4) 또는 빠르게 민 쪽으로 붙는다. 그냥 누르면 접기·펴기
+    function setupHomeSheetDrag() {
+      let drag = null;
+      homeHandle.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        homeHandle.setPointerCapture(e.pointerId);
+        const h = homeSheet.offsetHeight, peek = homeHandle.offsetHeight;
+        drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), base: homeSheet.classList.contains("collapsed") ? -(h - peek) : 0, max: h - peek, moved: false, dy: 0 };
+        homeSheet.classList.add("dragging");
+      });
+      homeHandle.addEventListener("pointermove", (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        drag.dy = e.clientY - drag.y0;
+        if (Math.abs(drag.dy) > 6) drag.moved = true;
+        if (!drag.moved) return;
+        const y = Math.min(0, Math.max(-drag.max, drag.base + drag.dy));
+        homeSheet.style.transform = `translateY(${y}px)`;
+      });
+      const end = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const d = drag; drag = null;
+        homeSheet.classList.remove("dragging");
+        const wasOpen = d.base === 0;
+        if (!d.moved) { setHomeSheet(!wasOpen); return; }
+        const v = d.dy / Math.max(1, performance.now() - d.t0);   // px/ms (음수 = 위로)
+        const far = Math.abs(d.dy) > d.max / 4 || Math.abs(v) > 0.5;
+        if (wasOpen) setHomeSheet(!(d.dy < 0 && far));
+        else setHomeSheet(d.dy > 0 && far);
+      };
+      homeHandle.addEventListener("pointerup", end);
+      homeHandle.addEventListener("pointercancel", end);
+      homeHandle.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setHomeSheet(homeSheet.classList.contains("collapsed")); }
+      });
+    }
+
+    function goHome() {
+      toggleSubpage(null);
+      if (!indoorView.classList.contains("hidden")) exitIndoorView();
+      setHomeSheet(true);
+    }
+
+    // 지도 화면의 '실내 지도 지원 역' 칩: 강남역을 고른 상태(역 카드)로 보여 준다
+    function openIndoorStationFromMap() {
+      const st = STATIONS_LIST.find(s => s.name === "강남" || s.name === "강남역");
+      if (st) selectStation(st);
+    }
+
+    // 홈에서 묻기: 강남역 실내 지도로 들어가 그 화면의 AI 답변 창으로 보낸다
+    function askFromHome(text) {
+      const q = String(text != null ? text : homeAskInput.value).trim();
+      if (!q) { homeAskInput.focus(); return; }
+      homeAskInput.value = "";
+      homeAskInput.blur();
+      openGangnamIndoor();
+      submitAiQuery(q);
+    }
+    homeAskInput.addEventListener("keydown", (e) => {
+      // Enter = 보내기, Shift+Enter = 줄바꿈 (한글 조합 중 Enter는 무시)
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); askFromHome(); }
+    });
+    renderHomeQuickAsks();
+    setupHomeSheetDrag();
+    setHomeSheet(true);
 
     /* ========================================================
        4. Three.js 엔진 및 2D/3D 전용 핀 그래픽 렌더러
@@ -5675,7 +5963,7 @@
         minX = Math.min(minX, sx); maxX = Math.max(maxX, sx); minY = Math.min(minY, sy); maxY = Math.max(maxY, sy);
       });
       // 보이는 영역: 위는 실내 화면 머리글 아래(캔버스가 머리글 밑까지 깔려 있다), 아래는 경로 패널 위
-      const header = indoorView.querySelector(".figma-header");
+      const header = document.getElementById("app-header");
       const visibleTop = Math.max(rect.top, header ? header.getBoundingClientRect().bottom : rect.top);
       let visibleBottom = rect.bottom;
       if (!routePanel.hidden) visibleBottom = Math.min(visibleBottom, routePanel.getBoundingClientRect().top);
@@ -6543,7 +6831,7 @@
       camera.updateMatrixWorld();
       const v = new THREE.Vector3(at.x, at.y, at.z).project(camera);
       const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height;
-      const header = indoorView.querySelector(".figma-header");
+      const header = document.getElementById("app-header");
       const top = Math.max(rect.top, header ? header.getBoundingClientRect().bottom : rect.top);
       const bottom = routePanel.hidden ? rect.bottom : Math.min(rect.bottom, routePanel.getBoundingClientRect().top);
       const floorCol = document.getElementById("floor-list");
@@ -8660,7 +8948,7 @@
     }
 
     /* ========================================================
-       계정·클라우드 저장소 (로그인, 핀 저장, 즐겨찾기, 메모, 커뮤니티)
+       계정·클라우드 저장소 (로그인, 핀 저장, 즐겨찾기, 메모)
        - Backend 하나의 인터페이스로 다룬다. SUPABASE_URL·KEY가 있으면 Supabase, 없으면 체험 모드(이 브라우저 localStorage).
        - 권한(내 핀만 수정, 메모는 나만)은 Supabase에서는 DB의 RLS 규칙(supabase/schema.sql)이 서버에서 강제한다.
          화면은 그 규칙에 맞춰 버튼을 숨기고 막을 뿐이다 (화면 코드를 조작해도 서버가 거절한다).
@@ -8769,7 +9057,7 @@
           check(await sb.storage.from("photos").upload(path, blob, { contentType: "image/jpeg", upsert: false }));
           return sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
         },
-        // 닉네임 바꾸기: profiles가 기준(커뮤니티·핀 등록자 이름). RLS '본인만 수정' + update(nickname) 권한만 있다.
+        // 닉네임 바꾸기: profiles가 기준(핀 등록자 이름). RLS '본인만 수정' + update(nickname) 권한만 있다.
         // 0개 행이면(권한·세션 문제) 오류. 가입 때 넣은 user_metadata.nickname도 맞춰 둔다(프로필을 못 읽을 때 대신 쓰는 값)
         // 이 이름을 쓸 수 있는지 (대소문자·앞뒤 공백 무시, 내 이름은 가능). 서버 함수가 아직 없으면(005 SQL 실행 전) 막지 않는다
         async nicknameAvailable(nickname) {
@@ -8981,8 +9269,7 @@
       });
       refreshPinViews();
       if (isSubpageOpen("mypage")) renderMypage();
-      if (isSubpageOpen("memo")) renderMemoPage();
-      if (isSubpageOpen("community")) renderCommunity();
+      if (isSubpageOpen("saved")) renderSavedPage();
       if (pinModal.open && currentEditingPin) applyPinModalPermissions(currentEditingPin, pinEditMode && isMyPin(currentEditingPin));
     }
 
@@ -9119,7 +9406,7 @@
     }, true);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && loginSheet.open) { e.preventDefault(); closeLoginRequiredSheet(); } });
 
-    // ---- 목록에서 핀 위치로 이동 (커뮤니티·메모) ----
+    // ---- 목록에서 핀 위치로 이동 (저장한 장소·메모) ----
     function goToPinFromList(pin) {
       toggleSubpage(null);
       if (!pinMatchesFilter(pin)) {
@@ -9141,7 +9428,7 @@
 
     function makeField(labelText, input) {
       const label = document.createElement("label");
-      label.style.cssText = "display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:700; color:#64748b;";
+      label.className = "auth-field";
       label.append(labelText, input);
       return label;
     }
@@ -9172,34 +9459,35 @@
       const form = document.createElement("form");
       form.className = "account-card";
       form.noValidate = false;
-      const title = styledEl("h3", "", signup ? "회원가입" : "로그인");
-      const nick = makeInput("text", "nickname", "nickname", { maxLength: 20, placeholder: "커뮤니티에 보일 이름" });
+      const nick = makeInput("text", "nickname", "nickname", { maxLength: 20, placeholder: "다른 사람에게 보일 이름 (1~20자)" });
       const email = makeInput("text", "username", "username", {
-        maxLength: signup ? 20 : 254, placeholder: signup ? "영문 소문자·숫자·_ 4~20자" : "아이디",
+        maxLength: signup ? 20 : 254, placeholder: signup ? "영문 소문자·숫자·_ 4~20자" : "아이디를 입력하세요",
         autocapitalize: "none", spellcheck: false,
       });
-      const pw = makeInput("password", "password", signup ? "new-password" : "current-password", { minLength: 6, placeholder: "6자 이상" });
+      const pw = makeInput("password", "password", signup ? "new-password" : "current-password", { minLength: 6, placeholder: signup ? "6자 이상" : "비밀번호를 입력하세요" });
       const err = styledEl("div", "", "");
       err.className = "account-error";
       err.setAttribute("role", "alert");
       const submit = document.createElement("button");
       submit.type = "submit";
-      submit.className = "btn-pin-action btn-pin-save";
-      submit.textContent = signup ? "가입하기" : "로그인";
+      submit.className = "btn-grad";
+      submit.style.marginTop = "0";
+      submit.textContent = signup ? "가입하기 →" : "로그인 →";
       const switchBtn = document.createElement("button");
       switchBtn.type = "button";
       switchBtn.className = "link-btn";
-      switchBtn.textContent = signup ? "이미 계정이 있어요 → 로그인" : "처음이에요 → 회원가입";
+      switchBtn.textContent = signup ? "이미 계정이 있어요 · 로그인" : "회원가입";
       switchBtn.onclick = () => { authFormMode = signup ? "login" : "signup"; renderMypage(); };
 
-      form.append(title);
       if (Backend.demo) {
         form.append(styledEl("p", "", "⚠️ 체험 모드: 서버 연결 전이라 계정·핀·메모가 이 브라우저에만 저장돼요. 다른 기기·사람에게는 보이지 않아요."));
         form.lastChild.className = "demo-badge";
       }
       form.append(makeField("아이디", email), makeField("비밀번호", pw));
-      if (signup) form.append(makeField("닉네임 (커뮤니티에 보이는 이름)", nick));
-      form.append(err, submit, switchBtn);
+      if (signup) form.append(makeField("닉네임", nick));
+      const links = styledEl("div", "", [switchBtn]);
+      links.className = "auth-links";
+      form.append(err, submit, links);
 
       form.onsubmit = async (e) => {
         e.preventDefault();
@@ -9243,7 +9531,7 @@
     function buildNicknameForm(onDone) {
       const form = document.createElement("form");
       form.className = "nickname-form";
-      const input = makeInput("text", "nickname", "nickname", { maxLength: 20, placeholder: "커뮤니티에 보일 이름 (1~20자)" });
+      const input = makeInput("text", "nickname", "nickname", { maxLength: 20, placeholder: "다른 사람에게 보일 이름 (1~20자)" });
       input.setAttribute("aria-label", "새 이름");
       const err = styledEl("div", "", "");
       err.className = "account-error";
@@ -9271,7 +9559,7 @@
           if (!(await Backend.nicknameAvailable(name))) { err.textContent = "이미 사용 중인 이름이에요. 다른 이름을 써 주세요."; save.disabled = cancel.disabled = false; input.focus(); return; }
           const saved = await Backend.updateNickname(currentUser.id, name);
           await applyAuthUser({ ...currentUser, nickname: saved || name });   // 머리글·마이페이지 다시 그림
-          reloadPins().catch(() => {});   // 내 핀·커뮤니티의 등록자 이름
+          reloadPins().catch(() => {});   // 내 핀의 등록자 이름
           showToast("이름을 바꿨어요.");
         } catch (ex) {
           console.warn("[계정] 이름 수정 실패:", ex);
@@ -9282,29 +9570,63 @@
       return form;
     }
 
+    // 마이페이지 (2026-12-10 새 화면): 위 프로필 상자 → 로그인 폼 또는 '저장한 장소·메모' 줄 → (HTML) 앱 정보·설정 → 로그아웃·탈퇴
+    const ICON_BOOKMARK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+    const ICON_MEMO = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>';
+    const ICON_USER = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+
+    function buildProfileCard(titleText, subText, initial) {
+      const card = document.createElement("div");
+      card.className = "profile-card";
+      const avatar = document.createElement("div");
+      avatar.className = "profile-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      if (initial) avatar.textContent = initial; else avatar.innerHTML = ICON_USER;   // 고정 SVG만 innerHTML
+      const text = document.createElement("div");
+      text.className = "profile-text";
+      text.append(styledEl("b", "", titleText));
+      if (subText) text.append(styledEl("small", "", subText));
+      card.append(avatar, text);
+      return { card, text };
+    }
+
+    // '저장한 장소 3 ›' 같은 한 줄 버튼
+    function buildMenuRow(iconSvg, label, countEl, onClick) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "menu-row";
+      row.innerHTML = iconSvg;   // 고정 SVG
+      row.append(styledEl("span", "", label));
+      countEl.className = "menu-count";
+      const arrow = styledEl("span", "", "›");
+      arrow.className = "menu-arrow";
+      row.append(countEl, arrow);
+      row.onclick = onClick;
+      return row;
+    }
+
     function renderMypage() {
       const box = document.getElementById("mypage-content");
-      document.getElementById("mypage-heading").textContent = currentUser ? "마이페이지" : (authFormMode === "signup" ? "회원가입" : "로그인");
-      if (!currentUser) { box.replaceChildren(buildAuthForm()); return; }
+      const actions = document.getElementById("mypage-account-actions");
+      document.getElementById("mypage-heading").textContent = currentUser ? "마이페이지" : (authFormMode === "signup" ? "회원가입" : "마이페이지");
+      if (!currentUser) {
+        const signup = authFormMode === "signup";
+        const { card } = buildProfileCard(signup ? "처음 오셨나요?" : "로그인이 필요해요",
+          signup ? "아이디와 닉네임만 있으면 바로 시작할 수 있어요." : "로그인하면 핀을 등록하고 메모를 남길 수 있어요.");
+        box.replaceChildren(card, buildAuthForm());
+        actions.replaceChildren();
+        return;
+      }
 
-      const card = document.createElement("div");
-      card.className = "account-card";
-      const avatar = styledEl("div", "width:44px; height:44px; border-radius:50%; background:#e4f6ef; color:#367b67; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:800; flex-shrink:0;",
+      const { card, text } = buildProfileCard(`반가워요 ${currentUser.nickname}님`, `아이디 ${displayAccountId(currentUser.email)}`,
         (currentUser.nickname || "?").slice(0, 1));
-      // 이름(닉네임) 줄: '이름 수정'을 누르면 그 자리에 입력 칸이 펼쳐진다 (2026-12-03 사용자 요청)
-      const nameRow = styledEl("div", "display:flex; align-items:center; gap:8px; flex-wrap:wrap;", [
-        styledEl("b", "font-size:15px; color:#0f172a; overflow-wrap:anywhere;", currentUser.nickname),
-      ]);
+      // 이름(닉네임) 수정: 누르면 프로필 아래에 입력 칸이 펼쳐진다 (2026-12-03 사용자 요청)
       const editNameBtn = document.createElement("button");
       editNameBtn.type = "button";
       editNameBtn.className = "link-btn";
       editNameBtn.textContent = "✏️ 이름 수정";
       editNameBtn.setAttribute("aria-expanded", "false");
-      nameRow.append(editNameBtn);
-      const who = styledEl("div", "min-width:0; flex:1;", [
-        nameRow,
-        styledEl("p", "font-size:11px; color:#94a3b8; margin-top:2px; overflow-wrap:anywhere;", `아이디 ${displayAccountId(currentUser.email)}`),
-      ]);
+      text.append(editNameBtn);
       const nameForm = buildNicknameForm(() => { nameForm.hidden = true; editNameBtn.setAttribute("aria-expanded", "false"); });
       nameForm.hidden = true;
       editNameBtn.onclick = () => {
@@ -9312,15 +9634,23 @@
         editNameBtn.setAttribute("aria-expanded", String(!nameForm.hidden));
         if (!nameForm.hidden) { const inp = nameForm.querySelector("input"); inp.value = currentUser.nickname; inp.focus(); inp.select(); }
       };
+
       const myPinCount = getGangnamPins().filter(isMyPin).length;
-      const memoCount = styledEl("b", "", "…");
-      const stats = document.createElement("div");
-      stats.className = "stat-row";
-      stats.append(
-        styledEl("div", "", [styledEl("b", "", String(myPinCount)), styledEl("span", "", "내 핀")]),
-        styledEl("div", "", [styledEl("b", "", String(favoriteIds.size)), styledEl("span", "", "즐겨찾기")]),
-        styledEl("div", "", [memoCount, styledEl("span", "", "메모")]),
+      const placesCount = styledEl("span", "", String(getSavedPins().length));
+      const memoCount = styledEl("span", "", "…");
+      const menu = document.createElement("div");
+      menu.className = "menu-card";
+      menu.append(
+        buildMenuRow(ICON_BOOKMARK, "저장한 장소", placesCount, () => openSavedPage("places")),
+        buildMenuRow(ICON_MEMO, "메모", memoCount, () => openSavedPage("memos")),
       );
+      box.replaceChildren(card, nameForm, menu);
+      if (Backend.demo) {
+        const note = styledEl("p", "", "⚠️ 체험 모드: 이 브라우저에만 저장돼요 (서버 연결 전).");
+        note.className = "demo-badge";
+        box.append(note);
+      }
+
       const logout = document.createElement("button");
       logout.type = "button";
       logout.className = "btn-pin-action btn-pin-cancel";
@@ -9334,14 +9664,6 @@
         }
         catch (e) { showToast(friendlyError(e)); logout.disabled = false; }
       };
-      card.append(styledEl("div", "display:flex; align-items:center; gap:12px;", [avatar, who]), nameForm, stats);
-      if (Backend.demo) {
-        const note = styledEl("p", "", "⚠️ 체험 모드: 이 브라우저에만 저장돼요 (서버 연결 전).");
-        note.className = "demo-badge";
-        card.append(note);
-      }
-      card.append(logout);
-
       // 회원 탈퇴: 누르면 아래에 확인 상자가 펼쳐진다 (실수로 누르지 않게 비밀번호 확인)
       const withdrawBtn = document.createElement("button");
       withdrawBtn.type = "button";
@@ -9355,9 +9677,7 @@
         withdrawBtn.setAttribute("aria-expanded", String(!withdrawBox.hidden));
         if (!withdrawBox.hidden) withdrawBox.querySelector("input").focus();
       };
-      card.append(withdrawBtn, withdrawBox);
-
-      box.replaceChildren(card);
+      actions.replaceChildren(logout, withdrawBtn, withdrawBox);
       Backend.listMemos().then(m => { myMemos = m; memoCount.textContent = String(m.length); }).catch(() => { memoCount.textContent = "-"; });
     }
 
@@ -9404,99 +9724,147 @@
       return form;
     }
 
-    // 로그인이 필요한 화면에 넣는 안내 카드
-    function loginPromptCard(message) {
-      const card = document.createElement("div");
-      card.className = "account-card";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn-pin-action btn-pin-save";
-      btn.textContent = "로그인하기";
-      btn.onclick = () => openSubpage("mypage");
-      card.append(styledEl("p", "font-size:13px; color:#334155; line-height:1.5;", message), btn);
-      return card;
-    }
 
-    // ---- 커뮤니티: 모든 사람이 등록한 핀 ----
+
     function formatDate(iso) {
       const d = new Date(iso);
       return isNaN(d) ? "" : `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
     }
 
-    async function renderCommunity() {
-      const list = document.getElementById("community-card-list");
-      if (!list.childElementCount) list.replaceChildren(styledEl("p", "", "불러오는 중…"));
-      await reloadPins();
-      const pins = getGangnamPins().filter(p => p.cloud)
+    // ---- 저장 페이지(머리글 책갈피 버튼): 저장한 장소 = 내가 등록한 핀 + 즐겨찾기한 핀, 메모 ----
+    // (커뮤니티 화면은 2026-12-10 삭제. 나중에 링크로 특정 사람에게만 공유하는 방식으로 바꿀 예정)
+    let savedTab = "places";   // "places" | "memos"
+
+    function getSavedPins() {
+      if (!currentUser) return [];
+      return getGangnamPins().filter(p => p.cloud && (isMyPin(p) || isFavorite(p)))
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-      if (!pins.length) {
-        const empty = styledEl("p", "", "아직 등록된 핀이 없어요. 실내 지도에서 빈 곳을 눌러 첫 핀을 남겨보세요.");
-        empty.className = "empty-note";
-        list.replaceChildren(empty);
-        return;
-      }
-      list.replaceChildren(...pins.map(buildCommunityCard));
     }
 
-    function buildCommunityCard(pin) {
+    function openSavedPage(tab) {
+      savedTab = tab === "memos" ? "memos" : "places";
+      openSubpage("saved");
+    }
+
+    function setSavedTab(tab) {
+      savedTab = tab === "memos" ? "memos" : "places";
+      [["places", "saved-tab-places", "saved-places-pane"], ["memos", "saved-tab-memos", "saved-memos-pane"]].forEach(([k, tabId, paneId]) => {
+        const on = savedTab === k;
+        const t = document.getElementById(tabId);
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(paneId).hidden = !on;
+      });
+      if (savedTab === "memos") renderMemoPage();
+      else { closeMemoEditor(); renderSavedPlaces(); }
+    }
+
+    // 탭 사이 ←/→ 키 이동 (WAI-ARIA 탭 패턴)
+    document.querySelector(".saved-tabs").addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      setSavedTab(savedTab === "places" ? "memos" : "places");
+      document.getElementById(savedTab === "places" ? "saved-tab-places" : "saved-tab-memos").focus();
+    });
+
+    function renderSavedPage() {
+      setSavedTab(savedTab);
+      if (currentUser) Backend.listMemos().then(m => { myMemos = m; updateSavedCounts(); }).catch(() => {});
+      updateSavedCounts();
+    }
+
+    function updateSavedCounts() {
+      document.getElementById("saved-places-count").textContent = currentUser ? String(getSavedPins().length) : "";
+      document.getElementById("saved-memos-count").textContent = currentUser ? String(myMemos.length) : "";
+    }
+
+    // 비어 있을 때의 큰 안내 상자 (page5)
+    function buildEmptyCard(iconSvg, title, desc, btnText, onClick) {
+      const card = document.createElement("div");
+      card.className = "empty-card";
+      const icon = document.createElement("div");
+      icon.className = "empty-card-icon";
+      icon.innerHTML = iconSvg;   // 고정 SVG
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-grad";
+      btn.textContent = btnText;
+      btn.onclick = onClick;
+      card.append(icon, styledEl("b", "", title), styledEl("p", "", desc), btn);
+      return card;
+    }
+
+    // 강남역 실내 지도로 (저장 페이지 '지도에서 찾아보기', 지도 화면 '실내 지도 지원 역')
+    function openGangnamIndoor() {
+      const st = STATIONS_LIST.find(s => s.name === "강남" || s.name === "강남역");
+      if (!st) return;
+      toggleSubpage(null);
+      setHomeSheet(false);
+      selectStation(st);
+      enterIndoorView();
+    }
+
+    async function renderSavedPlaces() {
+      const list = document.getElementById("saved-places-list");
+      if (!currentUser) {
+        list.replaceChildren(buildEmptyCard(ICON_BOOKMARK, "로그인하고 장소를 모아보세요",
+          "로그인하면 내가 등록한 핀과 즐겨찾기한 핀이 여기에 모여요.", "로그인하기 →", () => openSubpage("mypage")));
+        return;
+      }
+      if (!list.childElementCount) list.replaceChildren(styledEl("p", "", "불러오는 중…"));
+      await reloadPins();
+      if (!isSubpageOpen("saved") || savedTab !== "places") return;
+      const pins = getSavedPins();
+      updateSavedCounts();
+      if (!pins.length) {
+        list.replaceChildren(buildEmptyCard(ICON_BOOKMARK, "나만의 장소를 모아보세요",
+          "실내 지도에서 핀을 등록하거나, 다른 핀을 ☆ 즐겨찾기하면 여기에 모여요.", "지도에서 찾아보기 →", openGangnamIndoor));
+        return;
+      }
+      list.replaceChildren(...pins.map(buildSavedPlaceCard));
+    }
+
+    function buildSavedPlaceCard(pin) {
       const mine = isMyPin(pin);
       const card = document.createElement("div");
-      card.className = "comm-card";
+      card.className = "saved-card";
       card.tabIndex = 0;
       card.setAttribute("role", "button");
-      card.setAttribute("aria-expanded", "false");
-
+      card.setAttribute("aria-label", `${pin.title} 지도에서 보기`);
+      const cat = normalizeCategory(pin.category);
+      const icon = document.createElement("div");
+      icon.className = "saved-card-icon";
+      if (pin.photo) {
+        const img = document.createElement("img");
+        img.src = pin.photo; img.alt = ""; img.loading = "lazy";
+        icon.append(img);
+      } else {
+        icon.textContent = getCategoryEmoji(cat);
+      }
       const titleEl = styledEl("b", "", pin.title);
       if (mine) { const tag = styledEl("span", "", "내 핀"); tag.className = "mine-tag"; titleEl.append(tag); }
-      const head = styledEl("div", "", [titleEl]);
-      head.className = "comm-card-head";
+      const text = document.createElement("div");
+      text.className = "saved-card-text";
+      text.append(titleEl, styledEl("small", "", `${pin.floor} · ${cat}${pin.isPublic === false ? " · 🔒 나만 보기" : ""}`));
+      if (pin.desc) text.append(styledEl("p", "", pin.desc));
+      card.append(icon, text);
       if (!mine) {
+        // 즐겨찾기한 남의 핀: 여기서 바로 해제할 수 있다
         const fav = document.createElement("button");
         fav.type = "button";
         fav.className = "fav-btn";
-        const paint = () => {
-          fav.setAttribute("aria-pressed", String(isFavorite(pin)));
-          fav.textContent = isFavorite(pin) ? "★" : "☆";
-          fav.setAttribute("aria-label", isFavorite(pin) ? "즐겨찾기 해제" : "즐겨찾기");
-        };
-        paint();
-        fav.onclick = async (e) => { e.stopPropagation(); await toggleFavorite(pin); paint(); };
-        head.append(fav);
+        fav.textContent = "★";
+        fav.setAttribute("aria-pressed", "true");
+        fav.setAttribute("aria-label", "즐겨찾기 해제");
+        fav.onclick = async (e) => { e.stopPropagation(); await toggleFavorite(pin); renderSavedPlaces(); };
+        card.append(fav);
+      } else {
+        const go = styledEl("span", "", "›");
+        go.className = "saved-card-go";
+        card.append(go);
       }
-
-      const excerpt = styledEl("p", "", pin.desc || "설명이 없어요.");
-      excerpt.className = "excerpt";
-      const cat = normalizeCategory(pin.category);
-      const meta = styledEl("div", "", `${getCategoryEmoji(cat)} ${cat} · ${pin.floor} · ${mine ? "나" : (pin.ownerName || "알 수 없음")}`);
-      meta.className = "meta";
-
-      const detail = document.createElement("div");
-      detail.className = "detail";
-      if (pin.photo) {
-        const img = document.createElement("img");
-        img.src = pin.photo;
-        img.alt = `${pin.title} 사진`;
-        img.loading = "lazy";
-        detail.append(img);
-      }
-      detail.append(styledEl("small", "", `${getCategoryGroup(cat).label} > ${cat} · 등록일 ${formatDate(pin.createdAt)}`));
-      const go = document.createElement("button");
-      go.type = "button";
-      go.className = "pin-chip-btn";
-      go.textContent = "📍 지도에서 위치 보기";
-      go.onclick = (e) => { e.stopPropagation(); goToPinFromList(pin); };
-      detail.append(go);
-
-      const toggle = () => {
-        const open = card.classList.toggle("open");
-        card.setAttribute("aria-expanded", String(open));
-      };
-      card.onclick = toggle;
-      card.onkeydown = (e) => {
-        if (e.target !== card) return;
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
-      };
-      card.append(head, excerpt, meta, detail);
+      card.onclick = () => goToPinFromList(pin);
+      card.onkeydown = (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); goToPinFromList(pin); } };
       return card;
     }
 
@@ -9511,16 +9879,17 @@
       if (!currentUser) {
         btnNewMemo.hidden = true;
         memoEditor.hidden = true;
-        list.replaceChildren(loginPromptCard("메모는 로그인 후 작성할 수 있어요. 메모는 나만 볼 수 있어요."));
+        list.replaceChildren(buildEmptyCard(ICON_MEMO, "로그인하고 메모를 남겨보세요",
+          "메모는 나만 볼 수 있어요. 사진과 관련 핀을 함께 남길 수 있어요.", "로그인하기 →", () => openSubpage("mypage")));
         return;
       }
       btnNewMemo.hidden = !memoEditor.hidden;
       try { myMemos = await Backend.listMemos(); }
       catch (e) { console.warn("[메모] 불러오기 실패:", e); showToast("메모를 불러오지 못했어요."); }
+      updateSavedCounts();
       if (!myMemos.length) {
-        const empty = styledEl("p", "", "아직 메모가 없어요. 오른쪽 아래 ＋ 버튼으로 첫 기록을 남겨보세요.");
-        empty.className = "empty-note";
-        list.replaceChildren(empty);
+        list.replaceChildren(buildEmptyCard(ICON_MEMO, "아직 메모가 없어요",
+          "역에서 기억해 둘 것을 적어 두세요. 오른쪽 아래 ＋ 버튼으로도 쓸 수 있어요.", "새 메모 쓰기 →", () => openMemoEditor(null)));
         return;
       }
       list.replaceChildren(...myMemos.map(buildMemoCard));
@@ -9719,17 +10088,19 @@
     ======================================================== */
     // 위에서부터 먼저 닫는다. [열려 있나, 닫기]
     const BACK_LAYERS = [
-      [() => isSubpageOpen("memo") && !memoEditor.hidden, () => closeMemoEditor()],
+      [() => isSubpageOpen("saved") && !memoEditor.hidden, () => closeMemoEditor()],
       [() => loginSheet.open, () => closeLoginRequiredSheet()],
       [() => facilitySheet.open, () => closeFacilitySheet()],
       [() => pinModal.open, () => closePinModal()],
       [() => document.getElementById("ai-reply-panel").classList.contains("show"), () => closeAiReply()],
       [() => aiCapsule.classList.contains("expanded"), () => toggleAiCapsule()],
-      [() => ["community", "memo", "mypage"].some(isSubpageOpen), () => toggleSubpage(null)],
+      [() => ["saved", "mypage"].some(isSubpageOpen), () => toggleSubpage(null)],
       [() => routeModeOn, () => closeRouteMode()],
       [() => explorePanel.style.display === "flex", () => toggleExplorePanel(false)],
       [() => !indoorView.classList.contains("hidden"), () => exitIndoorView()],
       [() => stationCard.style.display === "block", () => deselectStation()],
+      // 지도 화면(page2)에서 뒤로가기 → 홈(page1)
+      [() => homeSheet.classList.contains("collapsed") && indoorView.classList.contains("hidden"), () => setHomeSheet(true)],
     ];
     // 종료 안내는 휴대폰(터치)에서만. PC 브라우저의 뒤로 버튼은 그대로 이전 페이지로
     const WANT_EXIT_GUARD = matchMedia("(pointer: coarse)").matches || matchMedia("(display-mode: standalone)").matches;
