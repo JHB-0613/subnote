@@ -1,5 +1,5 @@
 sub note 변경 기록 — 2026-12-11
-커밋 1개 (오래된 것부터)
+커밋 2개 (오래된 것부터)
 ============================================================
 
 1. [00:06] 신분당선 쪽 가게 업종을 사용자 상가 목록에 맞춤, 영업 안 하는 가게 3곳 '(영업 안함)' 표시, 앱 버전 2026-12-11a
@@ -22,3 +22,25 @@ sub note 변경 기록 — 2026-12-11
     [수정] ai-backend/lib/ai-chat.js
     [수정] index.html
     [수정] reference/gangnam/B1_facilities.json
+
+------------------------------------------------------------
+
+2. [00:26] 하단 '경로 찾기' 버튼을 '전체 지도' 버튼으로 (역 전체 3D ↔ 층별), 앱 버전 2026-12-11b
+   커밋 0f67470 · 500₩
+
+   사용자 요청: 하단 경로 버튼을 누르면 전체 지도를 보여 주게
+   - #btn-tool-route: 아이콘을 층이 겹친 모양으로, onclick toggleStationOverview, aria-label '전체 지도 보기', aria-pressed
+   - toggleStationOverview: 언제나 통짜 모델(B1~B4) 3D ↔ 층별. 경로가 있으면 toggleRouteOverview와 같음(전체 경로도 그림)
+     - enterRouteOverview가 경로 없이도 동작(route null), 경로 패널은 열려 있을 때만 갱신
+     - fitCameraToRoute: 경로 없는 전체 지도면 통짜 모델 꼭짓점 표본 약 3000개(overviewSamplePoints)에 맞춤, 최소 배율 0.05
+       (상자 꼭짓점으로 맞추면 비스듬한 모델 둘레에 빈 곳이 많아 작게 보였음)
+     - transitionCamera 끝: 경로 없는 전체 지도도 맞춤
+     - 나올 때 경로가 없으면 들어가기 전 카메라로 되돌림(overviewPrevCamera → restoreOverviewPrevCamera, 2D 전환이 끝난 뒤)
+     - 버튼 켜짐 표시 syncStationOverviewButton (enter·exit에서), openRouteMode·closeRouteMode의 active 표시는 뺌
+   - 경로 찾기는 핀·시설 창의 출발·도착 버튼과 AI로 연다
+   - 시험(미리보기): 2D·3D에서 켜고 끄면 원래 화면, 4번 출구 → 신분당선 승강장 경로에서 전체 ↔ 층별·경로 닫기, 빠른 연타
+   - README·앱 버전 2026-12-11b
+
+   바뀐 파일 (2개)
+    [수정] README.md
+    [수정] index.html
