@@ -2031,7 +2031,7 @@
       <!-- 앱 정보: 버전은 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
       <section class="account-card info-card" aria-labelledby="app-info-title">
         <h3 id="app-info-title">앱 정보</h3>
-        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10b</b></div>
+        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10c</b></div>
         <div class="info-row"><span>실내 지도 지원</span><b>강남역</b></div>
       </section>
       <!-- 설정: 로그인과 상관없이 보이고, 이 휴대폰(localStorage)에만 저장한다. 새 설정은 .setting-item으로 이어 붙인다 -->
@@ -3906,10 +3906,16 @@
     };
     // 모델 파일을 앱 월드 좌표로 옮기는 값 {scale, x, y, z} (없으면 파일 좌표 그대로).
     // 새 B1(2026-12-06)은 배치도를 따라 그린 축소 모델(1 = 약 18.4m, 바닥 y≈0.027)이라
-    // 예전 층 모델(B2~B4)·층 연결점·시설 자료와 같은 자리(바닥 y≈11.4)에 맞춘다. 모델을 바꾸면 이 값과 시설 자료 mapping을 다시 잡는다.
+    // 예전 층 모델·층 연결점·시설 자료와 같은 자리(바닥 y≈11.4)에 맞춘다. 모델을 바꾸면 이 값과 시설 자료 mapping을 다시 잡는다.
+    // 새 B2~B4·통짜 모델(2026-12-10)도 B1과 같은 축소 좌표라 같은 값을 쓴다 → 바닥 B1 11.4, B2 3.5, B3 -5.7, B4 -17.3.
     // gray = 면 재질 밝기(선형 0~1). 새 B1은 거의 흰색(0.96) 한 재질이라 3D에서 바닥·벽이 구분되지 않아 예전 모델과 같은 0.36으로 맞춘다 (검은 선은 그대로)
+    const GANGNAM_MODEL_TRANSFORM = { scale: 18.44, x: 34.48, y: 10.9, z: 1.53, gray: 0.36 };
     const FLOOR_MODEL_TRANSFORM = {
-      "models/gangnam/gangnam_B1.glb": { scale: 18.44, x: 34.48, y: 10.9, z: 1.53, gray: 0.36 }
+      "models/gangnam/gangnam_B1.glb": GANGNAM_MODEL_TRANSFORM,
+      "models/gangnam/gangnam_B2.glb": GANGNAM_MODEL_TRANSFORM,
+      "models/gangnam/gangnam_B3.glb": GANGNAM_MODEL_TRANSFORM,
+      "models/gangnam/gangnam_B4.glb": GANGNAM_MODEL_TRANSFORM,
+      "models/gangnam/gangnam.glb": GANGNAM_MODEL_TRANSFORM
     };
     function applyFloorModelTransform(root, file) {
       const t = FLOOR_MODEL_TRANSFORM[file];
@@ -5472,9 +5478,8 @@
        - 층별 보기에서는 층 이동 구간의 앞 절반은 앞 층, 뒤 절반은 다음 층에 그린다. 수평 거리가 0.3m 미만(엘리베이터, 지금 임시 연결점)이면
          층별 보기에서는 안 그리고, 전체 보기에서만 세로 선으로 잇는다.
        connectors.json 연결점에 선택 필드 path: [{x, z}] (ends[0] 쪽에서 마지막 끝 쪽 순서, 계단참 등 꺾이는 곳)를 넣을 수 있다. */
-    // 통짜 모델. 사용자가 올린 models/gangnam/gangnam.glb(2026-12-06)는 새 B1과 같은 축소 좌표지만 아래층 높이가 지금 B2~B4 모델과 달라
-    // (B1→B2 약 7m vs 지금 12.2m) 경로선이 어긋난다 → 새 B2~B4가 오면 이 이름을 gangnam.glb로 바꾸고 FLOOR_MODEL_TRANSFORM에 같은 값을 넣는다.
-    const OVERVIEW_MODEL_MAP = { "강남역": "models/gangnam/gangnam_all.glb" };
+    // 통짜 모델. 사용자 models/gangnam/gangnam.glb(2026-12-10)는 새 층 모델 4개와 같은 축소 좌표·높이 → FLOOR_MODEL_TRANSFORM에 같은 값.
+    const OVERVIEW_MODEL_MAP = { "강남역": "models/gangnam/gangnam.glb" };
     const OVERVIEW_MODEL_OPACITY = 0.35;
     const ROUTE_TRANSFER_MIN_XZ = 0.3;   // 이보다 짧으면 수직 이동(엘리베이터)으로 본다
     let routeOverviewOn = false;
