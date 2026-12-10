@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subnote · 길 안내 3D</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/screens.css">
+</head>
+<body style="margin:0;background:#e9ebf2">
+<div class="sn-app">
+
+  <!-- 공통 헤더 -->
+  <header class="sn-header">
+    <a href="01-home.html" aria-label="Subnote 홈"><img class="sn-header__logo" src="../assets/logo.png" alt="Subnote"></a>
+    <nav class="sn-header__actions">
+      <a class="sn-icon-btn" href="07-saved.html" aria-label="저장한 장소"><img class="sn-icon" src="../assets/icon-header-bookmark.svg" alt=""></a>
+      <a class="sn-icon-btn" href="08-mypage-login.html" aria-label="마이페이지"><img class="sn-icon" src="../assets/icon-header-user.svg" alt=""></a>
+    </nav>
+  </header>
+
+  <!-- 서브바 -->
+  <div class="sn-subbar">
+    <a class="sn-back" href="02-seoul-map.html"><img class="sn-icon sn-back__arrow" src="../assets/icon-back-arrow.svg" alt="">전체 지도</a>
+    <h1 class="sn-subbar__title">강남역 실내 지도</h1>
+    <span></span>
+  </div>
+
+  <main class="sn-map">
+    <div class="sn-map__canvas"></div>
+    <div class="sn-map__layer"><!-- 3D 경로선·현재 위치 표시 자리 (피그마에 아직 없음) --></div>
+
+    <!-- 지도 컨트롤 -->
+    <div class="sn-map-controls">
+      <div class="sn-zoom">
+        <button class="sn-zoom__btn" type="button" aria-label="축소"><img class="sn-icon" src="../assets/icon-zoom-minus.svg" alt=""></button>
+        <span class="sn-zoom__divider"></span>
+        <button class="sn-zoom__btn" type="button" aria-label="확대"><img class="sn-icon" src="../assets/icon-zoom-plus.svg" alt=""></button>
+      </div>
+      <button class="sn-map-btn" type="button" aria-label="지도 표시 설정"><img class="sn-icon" src="../assets/icon-layers.svg" alt=""></button>
+      <span class="sn-map-controls__spacer"></span>
+      <div class="sn-segment" role="group" aria-label="지도 보기 방식">
+        <button class="sn-segment__item" type="button" aria-pressed="false">2D</button>
+        <button class="sn-segment__item is-active" type="button" aria-pressed="true">3D</button>
+      </div>
+    </div>
+    <div class="sn-segment sn-floors" role="group" aria-label="층 선택">
+      <button class="sn-segment__item is-active" type="button" aria-label="지하 1층 (현재 보는 층)">B1</button>
+      <button class="sn-segment__item" type="button">B2</button>
+      <button class="sn-segment__item" type="button">B3</button>
+      <button class="sn-segment__item" type="button">B4</button>
+    </div>
+
+    <!-- 바텀시트: 길 안내 -->
+    <section class="sn-sheet sn-guide">
+      <div class="sn-guide__status">길 안내 중 · 1 / 4<button class="sn-guide__end" type="button">안내 종료</button></div>
+      <div class="sn-guide__now">
+        <span class="sn-guide__icon"><img class="sn-icon" src="../assets/icon-guide-start.svg" alt=""></span>
+        <div>
+          <p class="sn-guide__title">10번 출구 앞에서 출발</p>
+          <p class="sn-guide__next">다음 · 앞쪽 통로를 따라 30m 직진</p>
+        </div>
+      </div>
+      <div class="sn-progress" aria-label="4단계 중 1단계">
+        <span class="sn-progress__seg is-done"></span>
+        <span class="sn-progress__seg"></span>
+        <span class="sn-progress__seg"></span>
+        <span class="sn-progress__seg"></span>
+      </div>
+      <div class="sn-sheet__actions">
+        <button class="sn-btn-square" type="button" aria-label="이전 안내" disabled><img class="sn-icon" src="../assets/icon-chevron-left.svg" alt=""></button>
+        <button class="sn-btn-primary" type="button">다음 안내<img class="sn-icon" src="../assets/icon-arrow-right.svg" alt=""></button>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

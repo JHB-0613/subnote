@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subnote · 강남역 실내 지도 2D</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/screens.css">
+</head>
+<body style="margin:0;background:#e9ebf2">
+<div class="sn-app">
+
+  <!-- 공통 헤더 -->
+  <header class="sn-header">
+    <a href="01-home.html" aria-label="Subnote 홈"><img class="sn-header__logo" src="../assets/logo.png" alt="Subnote"></a>
+    <nav class="sn-header__actions">
+      <a class="sn-icon-btn" href="07-saved.html" aria-label="저장한 장소"><img class="sn-icon" src="../assets/icon-header-bookmark.svg" alt=""></a>
+      <a class="sn-icon-btn" href="08-mypage-login.html" aria-label="마이페이지"><img class="sn-icon" src="../assets/icon-header-user.svg" alt=""></a>
+    </nav>
+  </header>
+
+  <!-- 서브바 -->
+  <div class="sn-subbar">
+    <a class="sn-back" href="02-seoul-map.html"><img class="sn-icon sn-back__arrow" src="../assets/icon-back-arrow.svg" alt="">전체 지도</a>
+    <h1 class="sn-subbar__title">강남역 실내 지도</h1>
+    <span></span>
+  </div>
+
+  <main class="sn-map">
+    <!-- 강남역 B1 실내 지도 자리 -->
+    <div class="sn-map__canvas"></div>
+
+    <div class="sn-map__layer">
+      <span class="sn-pin-poi" style="left:123px;top:709px">
+        <span class="sn-pin-poi__icon"><img class="sn-icon" src="../assets/icon-poi-coffee.svg" alt=""></span>
+        <span class="sn-pin-poi__label">커피 한 잔</span>
+      </span>
+    </div>
+
+    <!-- 지도 컨트롤 -->
+    <div class="sn-map-controls">
+      <div class="sn-zoom">
+        <button class="sn-zoom__btn" type="button" aria-label="축소"><img class="sn-icon" src="../assets/icon-zoom-minus.svg" alt=""></button>
+        <span class="sn-zoom__divider"></span>
+        <button class="sn-zoom__btn" type="button" aria-label="확대"><img class="sn-icon" src="../assets/icon-zoom-plus.svg" alt=""></button>
+      </div>
+      <button class="sn-map-btn" type="button" aria-label="지도 표시 설정"><img class="sn-icon" src="../assets/icon-layers.svg" alt=""></button>
+      <span class="sn-map-controls__spacer"></span>
+      <div class="sn-segment" role="group" aria-label="지도 보기 방식">
+        <button class="sn-segment__item is-active" type="button" aria-pressed="true">2D</button>
+        <button class="sn-segment__item" type="button" aria-pressed="false">3D</button>
+      </div>
+    </div>
+    <div class="sn-segment sn-floors" role="group" aria-label="층 선택">
+      <button class="sn-segment__item is-active" type="button" aria-label="지하 1층 (현재 보는 층)">B1</button>
+      <button class="sn-segment__item" type="button">B2</button>
+      <button class="sn-segment__item" type="button">B3</button>
+      <button class="sn-segment__item" type="button">B4</button>
+    </div>
+
+    <!-- 바텀시트: 장소 및 길찾기 -->
+    <section class="sn-sheet">
+      <h2 class="sn-sheet__title">어디로 갈까요?</h2>
+      <div class="sn-categories">
+        <button class="sn-category" type="button"><span class="sn-category__icon"><img class="sn-icon" src="../assets/icon-cat-exit.svg" alt=""></span>출구</button>
+        <button class="sn-category" type="button"><span class="sn-category__icon"><img class="sn-icon" src="../assets/icon-cat-restroom.svg" alt=""></span>화장실</button>
+        <button class="sn-category" type="button"><span class="sn-category__icon"><img class="sn-icon" src="../assets/icon-cat-cafe.svg" alt=""></span>카페</button>
+        <button class="sn-category" type="button"><span class="sn-category__icon"><img class="sn-icon" src="../assets/icon-cat-gate.svg" alt=""></span>개찰구</button>
+      </div>
+      <div class="sn-start">
+        <span class="sn-start__marker"></span>
+        <div class="sn-start__text">
+          <p class="sn-start__label">출발 위치</p>
+          <p class="sn-start__value">10번 출구 앞</p>
+        </div>
+        <button class="sn-start__change" type="button">변경</button>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

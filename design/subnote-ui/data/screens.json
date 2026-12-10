@@ -1,0 +1,111 @@
+{
+  "figmaFile": "https://www.figma.com/design/VZrcOk6Wd5oHkbkVKTPsEn",
+  "frameSize": {
+    "width": 402,
+    "height": 874
+  },
+  "screens": [
+    {
+      "id": "01",
+      "html": "screens/01-home.html",
+      "figmaFrame": "01 홈 · AI 질문",
+      "figmaNodeId": "3:2",
+      "keyBlocks": [
+        "sn-ask (질문 입력 폼)",
+        "sn-quick__item (질문 예시 3개)",
+        "sn-drag-hint (서울 지도로 전환)"
+      ]
+    },
+    {
+      "id": "02",
+      "html": "screens/02-seoul-map.html",
+      "figmaFrame": "02 서울 지도",
+      "figmaNodeId": "3:71",
+      "keyBlocks": [
+        "sn-map__canvas (노선도 이미지 자리)",
+        "sn-station (역 포인트, style left/top = 점 중심 좌표)",
+        "sn-seoul__zoom",
+        "sn-btn-pill (역 목록 보기, 실내지도 지원 역)"
+      ]
+    },
+    {
+      "id": "03",
+      "html": "screens/03-indoor-map-2d.html",
+      "figmaFrame": "03 강남역 실내 지도 · 2D",
+      "figmaNodeId": "4:2",
+      "keyBlocks": [
+        "sn-map__canvas (실내 지도 자리)",
+        "sn-map-controls / sn-floors",
+        "sn-category (출구·화장실·카페·개찰구)",
+        "sn-start (출발 위치 + 변경)"
+      ]
+    },
+    {
+      "id": "04",
+      "html": "screens/04-place-detail.html",
+      "figmaFrame": "04 장소 상세",
+      "figmaNodeId": "5:2",
+      "keyBlocks": [
+        "sn-pin-exit / sn-pin-me / sn-pin-dest (지도 마커)",
+        "sn-place (바텀시트)",
+        "sn-btn-primary (길찾기)",
+        "sn-btn-square (장소 저장)",
+        "sn-report (정보가 달라요)"
+      ]
+    },
+    {
+      "id": "05",
+      "html": "screens/05-route.html",
+      "figmaFrame": "05 추천 경로",
+      "figmaNodeId": "5:83",
+      "keyBlocks": [
+        "sn-route (바텀시트)",
+        "sn-steps / sn-step (경로 단계 목록)",
+        "sn-btn-primary (안내 시작)"
+      ]
+    },
+    {
+      "id": "06",
+      "html": "screens/06-guidance-3d.html",
+      "figmaFrame": "06 길 안내 · 3D",
+      "figmaNodeId": "5:171",
+      "keyBlocks": [
+        "sn-guide (바텀시트)",
+        "sn-progress (단계 진행 바)",
+        "sn-btn-square[disabled] (이전 안내)",
+        "sn-btn-primary (다음 안내)"
+      ]
+    },
+    {
+      "id": "07",
+      "html": "screens/07-saved.html",
+      "figmaFrame": "07 저장",
+      "figmaNodeId": "3:154",
+      "keyBlocks": [
+        "sn-saved__count",
+        "sn-empty (빈 상태)"
+      ]
+    },
+    {
+      "id": "08",
+      "html": "screens/08-mypage-login.html",
+      "figmaFrame": "08 마이페이지 · 로그인 전",
+      "figmaNodeId": "4:120",
+      "keyBlocks": [
+        "sn-profile",
+        "sn-login (로그인 폼, input name=username/password)"
+      ]
+    },
+    {
+      "id": "09",
+      "html": "screens/09-mypage.html",
+      "figmaFrame": "09 마이페이지 · 로그인 후",
+      "figmaNodeId": "4:158",
+      "keyBlocks": [
+        "sn-profile",
+        "sn-list-link (저장한 장소)",
+        "sn-info (앱 정보)"
+      ]
+    }
+  ]
+}

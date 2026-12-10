@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subnote · 저장</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/screens.css">
+</head>
+<body style="margin:0;background:#e9ebf2">
+<div class="sn-app">
+
+  <!-- 공통 헤더 -->
+  <header class="sn-header">
+    <a href="01-home.html" aria-label="Subnote 홈"><img class="sn-header__logo" src="../assets/logo.png" alt="Subnote"></a>
+    <nav class="sn-header__actions">
+      <a class="sn-icon-btn is-active" href="07-saved.html" aria-label="저장한 장소"><img class="sn-icon" src="../assets/icon-header-bookmark.svg" alt=""></a>
+      <a class="sn-icon-btn" href="08-mypage-login.html" aria-label="마이페이지"><img class="sn-icon" src="../assets/icon-header-user.svg" alt=""></a>
+    </nav>
+  </header>
+
+  <main class="sn-page sn-saved">
+    <p class="sn-overline">MY PLACES</p>
+    <h1 class="sn-page-title">다음에도, 헤매지 않도록.</h1>
+    <p class="sn-page-desc">자주 찾는 장소를 가까이 두세요.<br>저장한 장소는 이 브라우저에만 보관돼요.</p>
+
+    <h2 class="sn-saved__count">저장한 장소 <span>0</span></h2>
+
+    <!-- 빈 상태 (저장한 장소가 생기면 목록으로 교체) -->
+    <div class="sn-empty">
+      <span class="sn-empty__icon"><img class="sn-icon" src="../assets/icon-empty-bookmark.svg" alt=""></span>
+      <p class="sn-empty__title">나만의 장소를 모아보세요</p>
+      <p class="sn-empty__desc">지도에서 장소를 선택하고<br>저장 버튼을 눌러주세요.</p>
+      <a class="sn-btn-primary sn-btn-primary--lg sn-btn-primary--block" href="02-seoul-map.html">지도에서 찾아보기<img class="sn-icon" src="../assets/icon-arrow-right-2.svg" alt=""></a>
+    </div>
+
+    <p class="sn-footnote">강남역 한 곳부터, 더 세심하게.<br>예시 데이터 기반 프리뷰 · AI·실내 측위 미연결</p>
+  </main>
+</div>
+</body>
+</html>

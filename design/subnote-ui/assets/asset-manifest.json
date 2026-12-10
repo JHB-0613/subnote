@@ -1,0 +1,220 @@
+{
+  "note": "Figma MCP 임시 URL. 2026-12-11 발급, 발급 후 7일(2026-12-18 전후) 만료. scripts/download-assets.mjs 로 내려받으세요.",
+  "assets": [
+    {
+      "file": "logo.png",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/90a73d17b3333d2d.png",
+      "usage": "헤더 Subnote 로고 (모든 화면)"
+    },
+    {
+      "file": "icon-header-bookmark.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/b2228e5da8d97b5f.svg",
+      "usage": "헤더 저장한 장소 버튼"
+    },
+    {
+      "file": "icon-header-user.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/30c9d35387bd1e99.svg",
+      "usage": "헤더 마이페이지 버튼"
+    },
+    {
+      "file": "icon-ai-sparkle.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/3b93ef2a1c8318a2.svg",
+      "usage": "01 AI 모델 뱃지"
+    },
+    {
+      "file": "icon-send.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/d35e1aa6407fc665.svg",
+      "usage": "01 질문 전송(경로 찾기) 버튼"
+    },
+    {
+      "file": "icon-ask-restroom.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/ccbebf28ccf5921d.svg",
+      "usage": "01 질문 예시: 화장실"
+    },
+    {
+      "file": "icon-ask-flower.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/4811d5c4973e6337.svg",
+      "usage": "01 질문 예시: 꽃"
+    },
+    {
+      "file": "icon-ask-battery.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/869b84b41bd63bd2.svg",
+      "usage": "01 질문 예시: 배터리"
+    },
+    {
+      "file": "icon-ask-arrow.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/19993d9260fcf20e.svg",
+      "usage": "01 질문 예시 우상단 화살표 (CSS로 -45° 회전)"
+    },
+    {
+      "file": "icon-map-small.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fe0cb19d-a4da-458d-8801-d1c505153fff/cbb5c21e1ed4d344.svg",
+      "usage": "01 서울 지도 보기 힌트"
+    },
+    {
+      "file": "icon-sparkle-small.svg",
+      "url": "https://www.figma.com/api/mcp/asset/c62195a8-f88d-4af5-8eae-65b7c2204b24/7749b9deddb6a66c.svg",
+      "usage": "02 AI에게 질문하기 힌트"
+    },
+    {
+      "file": "icon-seoul-plus.svg",
+      "url": "https://www.figma.com/api/mcp/asset/c62195a8-f88d-4af5-8eae-65b7c2204b24/17e79720666e5cd4.svg",
+      "usage": "02 서울 지도 확대"
+    },
+    {
+      "file": "icon-seoul-minus.svg",
+      "url": "https://www.figma.com/api/mcp/asset/c62195a8-f88d-4af5-8eae-65b7c2204b24/26155d75eb0538cb.svg",
+      "usage": "02 서울 지도 축소"
+    },
+    {
+      "file": "icon-train.svg",
+      "url": "https://www.figma.com/api/mcp/asset/c62195a8-f88d-4af5-8eae-65b7c2204b24/1c90a5e562773f98.svg",
+      "usage": "02 역 목록 보기"
+    },
+    {
+      "file": "icon-map-outline.svg",
+      "url": "https://www.figma.com/api/mcp/asset/c62195a8-f88d-4af5-8eae-65b7c2204b24/b0af072c6e0aac85.svg",
+      "usage": "02 실내지도 지원 역"
+    },
+    {
+      "file": "icon-back-arrow.svg",
+      "url": "https://www.figma.com/api/mcp/asset/d7cdea94-7e67-412e-b529-990531bd4123/2bf3f23abbd056d3.svg",
+      "usage": "뒤로가기 화살표 (CSS로 180° 회전) 03~06, 08, 09"
+    },
+    {
+      "file": "icon-poi-coffee.svg",
+      "url": "https://www.figma.com/api/mcp/asset/d7cdea94-7e67-412e-b529-990531bd4123/e491d4a943583c63.svg",
+      "usage": "03 지도 위 장소 마커: 커피"
+    },
+    {
+      "file": "icon-zoom-minus.svg",
+      "url": "https://www.figma.com/api/mcp/asset/d7cdea94-7e67-412e-b529-990531bd4123/53809c28fab6f116.svg",
+      "usage": "03~06 지도 축소"
+    },
+    {
+      "file": "icon-zoom-plus.svg",
+      "url": "https://www.figma.com/api/mcp/asset/d7cdea94-7e67-412e-b529-990531bd4123/d501f240c530dcbb.svg",
+      "usage": "03~06 지도 확대"
+    },
+    {
+      "file": "icon-layers.svg",
+      "url": "https://www.figma.com/api/mcp/asset/d7cdea94-7e67-412e-b529-990531bd4123/f62599ae21fd7cf4.svg",
+      "usage": "03~06 지도 표시 설정"
+    },
+    {
+      "file": "icon-cat-exit.svg",
+      "url": "https://www.figma.com/api/mcp/asset/d7cdea94-7e67-412e-b529-990531bd4123/c5fd20ebd416a19c.svg",
+      "usage": "03 카테고리: 출구"
+    },
+    {
+      "file": "icon-cat-restroom.svg",
+      "url": "https://www.figma.com/api/mcp/asset/d7cdea94-7e67-412e-b529-990531bd4123/d57d9651ea03d706.svg",
+      "usage": "03 카테고리: 화장실"
+    },
+    {
+      "file": "icon-cat-cafe.svg",
+      "url": "https://www.figma.com/api/mcp/asset/d7cdea94-7e67-412e-b529-990531bd4123/706a449535c2a87d.svg",
+      "usage": "03 카테고리: 카페"
+    },
+    {
+      "file": "icon-cat-gate.svg",
+      "url": "https://www.figma.com/api/mcp/asset/d7cdea94-7e67-412e-b529-990531bd4123/5a21f8b4e476dfb7.svg",
+      "usage": "03 카테고리: 개찰구"
+    },
+    {
+      "file": "icon-pin-exit.svg",
+      "url": "https://www.figma.com/api/mcp/asset/eedfabb7-647c-4c1e-8c96-c16715f9819b/d123ffb8f2f2cb3e.svg",
+      "usage": "04·05 출구 번호 뱃지"
+    },
+    {
+      "file": "icon-pin-dest.svg",
+      "url": "https://www.figma.com/api/mcp/asset/eedfabb7-647c-4c1e-8c96-c16715f9819b/e31d6fad44081428.svg",
+      "usage": "04·05 목적지 말풍선"
+    },
+    {
+      "file": "icon-close.svg",
+      "url": "https://www.figma.com/api/mcp/asset/eedfabb7-647c-4c1e-8c96-c16715f9819b/72298c6e8a99d4ad.svg",
+      "usage": "04·05 바텀시트 닫기"
+    },
+    {
+      "file": "icon-walk.svg",
+      "url": "https://www.figma.com/api/mcp/asset/eedfabb7-647c-4c1e-8c96-c16715f9819b/a3048aeff6ffb86d.svg",
+      "usage": "04 소요 시간"
+    },
+    {
+      "file": "icon-navigate.svg",
+      "url": "https://www.figma.com/api/mcp/asset/eedfabb7-647c-4c1e-8c96-c16715f9819b/fc8e533ace572c57.svg",
+      "usage": "04 길찾기 버튼"
+    },
+    {
+      "file": "icon-bookmark-outline.svg",
+      "url": "https://www.figma.com/api/mcp/asset/eedfabb7-647c-4c1e-8c96-c16715f9819b/0d8c73f0016179e8.svg",
+      "usage": "04 장소 저장 버튼"
+    },
+    {
+      "file": "icon-flag.svg",
+      "url": "https://www.figma.com/api/mcp/asset/eedfabb7-647c-4c1e-8c96-c16715f9819b/8a77dfa660e7522c.svg",
+      "usage": "04 정보가 달라요"
+    },
+    {
+      "file": "icon-step-start.svg",
+      "url": "https://www.figma.com/api/mcp/asset/74c101d2-ab78-4c09-94f8-eecbf911baf8/fc5f5007635cb3d3.svg",
+      "usage": "05 경로 단계: 출발"
+    },
+    {
+      "file": "icon-step-straight.svg",
+      "url": "https://www.figma.com/api/mcp/asset/74c101d2-ab78-4c09-94f8-eecbf911baf8/da9ba376e4bb92b7.svg",
+      "usage": "05 경로 단계: 직진"
+    },
+    {
+      "file": "icon-step-left.svg",
+      "url": "https://www.figma.com/api/mcp/asset/74c101d2-ab78-4c09-94f8-eecbf911baf8/9e442490231ddc8e.svg",
+      "usage": "05 경로 단계: 좌회전"
+    },
+    {
+      "file": "icon-step-stairs.svg",
+      "url": "https://www.figma.com/api/mcp/asset/74c101d2-ab78-4c09-94f8-eecbf911baf8/7f2196c48d102905.svg",
+      "usage": "05 경로 단계: 계단(도착)"
+    },
+    {
+      "file": "icon-arrow-right.svg",
+      "url": "https://www.figma.com/api/mcp/asset/74c101d2-ab78-4c09-94f8-eecbf911baf8/8f905335dc83649a.svg",
+      "usage": "05 안내 시작, 06 다음 안내"
+    },
+    {
+      "file": "icon-guide-start.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fbe8e15a-77bd-4187-9529-bfb3bca9ac3d/c5e761ef186abd5c.svg",
+      "usage": "06 현재 안내 단계 아이콘"
+    },
+    {
+      "file": "icon-chevron-left.svg",
+      "url": "https://www.figma.com/api/mcp/asset/fbe8e15a-77bd-4187-9529-bfb3bca9ac3d/ef5adbb3245d8733.svg",
+      "usage": "06 이전 안내"
+    },
+    {
+      "file": "icon-empty-bookmark.svg",
+      "url": "https://www.figma.com/api/mcp/asset/925f45f6-e872-4c17-89c9-f757d57495a7/93b00c9d1df19938.svg",
+      "usage": "07 빈 상태 아이콘"
+    },
+    {
+      "file": "icon-arrow-right-2.svg",
+      "url": "https://www.figma.com/api/mcp/asset/925f45f6-e872-4c17-89c9-f757d57495a7/503e2fce3013b0cd.svg",
+      "usage": "07 지도에서 찾아보기, 08 로그인"
+    },
+    {
+      "file": "icon-profile-user.svg",
+      "url": "https://www.figma.com/api/mcp/asset/2a027bbc-1db5-4b3c-9eaf-43d191c8a156/c662a086cbc5f555.svg",
+      "usage": "08·09 프로필 아바타"
+    },
+    {
+      "file": "icon-list-bookmark.svg",
+      "url": "https://www.figma.com/api/mcp/asset/ad9dda7c-8434-4e1e-a395-c19e300499a3/d42eb6e2b8daa3d6.svg",
+      "usage": "09 저장한 장소 바로가기"
+    },
+    {
+      "file": "icon-chevron-right.svg",
+      "url": "https://www.figma.com/api/mcp/asset/ad9dda7c-8434-4e1e-a395-c19e300499a3/9887396c9d7a5471.svg",
+      "usage": "09 저장한 장소 바로가기 꺾쇠"
+    }
+  ]
+}

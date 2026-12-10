@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subnote · 홈 · AI 질문</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/screens.css">
+</head>
+<body style="margin:0;background:#e9ebf2">
+<div class="sn-app">
+
+  <!-- 공통 헤더 -->
+  <header class="sn-header">
+    <a href="01-home.html" aria-label="Subnote 홈"><img class="sn-header__logo" src="../assets/logo.png" alt="Subnote"></a>
+    <nav class="sn-header__actions">
+      <a class="sn-icon-btn" href="07-saved.html" aria-label="저장한 장소"><img class="sn-icon" src="../assets/icon-header-bookmark.svg" alt=""></a>
+      <a class="sn-icon-btn" href="08-mypage-login.html" aria-label="마이페이지"><img class="sn-icon" src="../assets/icon-header-user.svg" alt=""></a>
+    </nav>
+  </header>
+
+  <main class="sn-home">
+    <span class="sn-home__rings" aria-hidden="true"></span>
+
+    <section class="sn-home__intro">
+      <p class="sn-home__eyebrow">지하에서도, 당신의 방향으로</p>
+      <h1 class="sn-home__title">어디로 갈까요?</h1>
+      <p class="sn-home__status">현재 위치는 <em>강남역</em>이에요.<br>강남역은 실내 지도를 지원하는 위치에요.</p>
+    </section>
+
+    <!-- AI 질문 입력 -->
+    <form class="sn-ask">
+      <textarea class="sn-ask__input" aria-label="AI에게 질문하기"></textarea>
+      <div class="sn-ask__footer">
+        <span class="sn-ask__badge"><img class="sn-icon" src="../assets/icon-ai-sparkle.svg" alt=""></span>
+        <span class="sn-ask__model">gpt - 6</span>
+        <span class="sn-chip">데모</span>
+        <button class="sn-ask__send" type="submit" aria-label="경로 찾기"><img class="sn-icon" src="../assets/icon-send.svg" alt=""></button>
+      </div>
+    </form>
+
+    <!-- 질문 예시 -->
+    <section class="sn-quick">
+      <div class="sn-quick__head">
+        <h2 class="sn-quick__title">이렇게 물어보세요</h2>
+        <span class="sn-quick__overline">QUICK ASK</span>
+      </div>
+      <ul class="sn-quick__list">
+        <li>
+          <button class="sn-quick__item" type="button">
+            <span class="sn-quick__icon sn-quick__icon--blue"><img class="sn-icon" src="../assets/icon-ask-restroom.svg" alt=""></span>
+            <span>
+              <span class="sn-quick__label">개찰구 밖으로 나가지 않고</span>
+              <span class="sn-quick__text">홍대역까지 가는데 도중에 화장실을 들리고 싶어 개찰구 안에 화장실이 있는 역을 찾아줘</span>
+            </span>
+            <img class="sn-icon sn-quick__arrow" src="../assets/icon-ask-arrow.svg" alt="">
+          </button>
+        </li>
+        <li>
+          <button class="sn-quick__item" type="button">
+            <span class="sn-quick__icon sn-quick__icon--purple"><img class="sn-icon" src="../assets/icon-ask-flower.svg" alt=""></span>
+            <span>
+              <span class="sn-quick__label">가는 길에 꽃 한 송이</span>
+              <span class="sn-quick__text">홍대역까지 가는 도중에 꽃을 사고 싶어 역 안에 꽃집이 있는 역을 찾아줘</span>
+            </span>
+            <img class="sn-icon sn-quick__arrow" src="../assets/icon-ask-arrow.svg" alt="">
+          </button>
+        </li>
+        <li>
+          <button class="sn-quick__item" type="button">
+            <span class="sn-quick__icon sn-quick__icon--yellow"><img class="sn-icon" src="../assets/icon-ask-battery.svg" alt=""></span>
+            <span>
+              <span class="sn-quick__label">배터리가 부족할 때</span>
+              <span class="sn-quick__text">홍대역까지 가는 도중에 휴대폰을 충전하고 싶어 충전할 수 있는 장소가 있는 역을 알려줘</span>
+            </span>
+            <img class="sn-icon sn-quick__arrow" src="../assets/icon-ask-arrow.svg" alt="">
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 서울 지도로 전환 -->
+    <button class="sn-drag-hint" type="button"><img class="sn-icon" src="../assets/icon-map-small.svg" alt="">바를 잡고 위로 올려 서울 지도 보기</button>
+  </main>
+</div>
+</body>
+</html>

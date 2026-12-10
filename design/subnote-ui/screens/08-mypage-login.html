@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subnote · 마이페이지 로그인 전</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/screens.css">
+</head>
+<body style="margin:0;background:#e9ebf2">
+<div class="sn-app">
+
+  <!-- 공통 헤더 -->
+  <header class="sn-header">
+    <a href="01-home.html" aria-label="Subnote 홈"><img class="sn-header__logo" src="../assets/logo.png" alt="Subnote"></a>
+    <nav class="sn-header__actions">
+      <a class="sn-icon-btn" href="07-saved.html" aria-label="저장한 장소"><img class="sn-icon" src="../assets/icon-header-bookmark.svg" alt=""></a>
+      <a class="sn-icon-btn is-active" href="08-mypage-login.html" aria-label="마이페이지"><img class="sn-icon" src="../assets/icon-header-user.svg" alt=""></a>
+    </nav>
+  </header>
+
+  <main class="sn-page sn-mypage">
+    <a class="sn-back sn-back--regular" href="01-home.html"><img class="sn-icon sn-back__arrow" src="../assets/icon-back-arrow.svg" alt="">돌아가기</a>
+    <h1 class="sn-page-title">마이페이지</h1>
+    <p class="sn-page-desc">나만의 지하 여행을 한눈에 모아보세요.</p>
+
+    <div class="sn-profile">
+      <span class="sn-profile__avatar"><img class="sn-icon" src="../assets/icon-profile-user.svg" alt=""></span>
+      <p class="sn-profile__name">로그인이 필요해요</p>
+    </div>
+
+    <form class="sn-card sn-login">
+      <label class="sn-field">
+        <span class="sn-field__label">아이디</span>
+        <input class="sn-input" type="text" name="username" placeholder="아이디를 입력하세요" autocomplete="username">
+      </label>
+      <label class="sn-field">
+        <span class="sn-field__label">비밀번호</span>
+        <input class="sn-input" type="password" name="password" placeholder="비밀번호를 입력하세요" autocomplete="current-password">
+      </label>
+      <button class="sn-btn-primary sn-btn-primary--lg sn-btn-primary--block" type="submit">로그인<img class="sn-icon" src="../assets/icon-arrow-right-2.svg" alt=""></button>
+      <div class="sn-login__links">
+        <a href="#">회원가입</a><span aria-hidden="true"></span><a href="#">아이디 · 비밀번호 찾기</a>
+      </div>
+    </form>
+
+    <p class="sn-footnote">예시 데이터 기반 프로토타입입니다.<br>입력한 정보는 저장되거나 전송되지 않습니다.</p>
+  </main>
+</div>
+</body>
+</html>

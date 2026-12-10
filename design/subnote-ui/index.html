@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subnote UI 미리보기</title>
+<style>
+  body { margin: 0; padding: 32px; background: #e9ebf2; font-family: "Noto Sans KR", sans-serif; color: #28324c; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { margin: 0 0 24px; color: #5b6382; font-size: 14px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 28px; }
+  figure { margin: 0; }
+  iframe { width: 402px; height: 874px; border: 0; border-radius: 28px; background: #fff; box-shadow: 0 10px 30px rgba(40,50,76,.15); }
+  figcaption { margin-top: 10px; font-size: 14px; font-weight: 700; }
+  figcaption a { color: inherit; }
+</style>
+</head>
+<body>
+  <h1>Subnote UI · 9개 화면</h1>
+  <p>피그마 "Subnote 프로토타입" Page 1에서 추출. 아이콘이 깨져 보이면 먼저 <code>node scripts/download-assets.mjs</code>를 실행하세요.</p>
+  <div class="grid">
+    <figure><iframe src="screens/01-home.html" title="01 홈 · AI 질문"></iframe><figcaption><a href="screens/01-home.html">01 홈 · AI 질문</a></figcaption></figure>
+    <figure><iframe src="screens/02-seoul-map.html" title="02 서울 지도"></iframe><figcaption><a href="screens/02-seoul-map.html">02 서울 지도</a></figcaption></figure>
+    <figure><iframe src="screens/03-indoor-map-2d.html" title="03 강남역 실내 지도 · 2D"></iframe><figcaption><a href="screens/03-indoor-map-2d.html">03 강남역 실내 지도 · 2D</a></figcaption></figure>
+    <figure><iframe src="screens/04-place-detail.html" title="04 장소 상세"></iframe><figcaption><a href="screens/04-place-detail.html">04 장소 상세</a></figcaption></figure>
+    <figure><iframe src="screens/05-route.html" title="05 추천 경로"></iframe><figcaption><a href="screens/05-route.html">05 추천 경로</a></figcaption></figure>
+    <figure><iframe src="screens/06-guidance-3d.html" title="06 길 안내 · 3D"></iframe><figcaption><a href="screens/06-guidance-3d.html">06 길 안내 · 3D</a></figcaption></figure>
+    <figure><iframe src="screens/07-saved.html" title="07 저장"></iframe><figcaption><a href="screens/07-saved.html">07 저장</a></figcaption></figure>
+    <figure><iframe src="screens/08-mypage-login.html" title="08 마이페이지 · 로그인 전"></iframe><figcaption><a href="screens/08-mypage-login.html">08 마이페이지 · 로그인 전</a></figcaption></figure>
+    <figure><iframe src="screens/09-mypage.html" title="09 마이페이지 · 로그인 후"></iframe><figcaption><a href="screens/09-mypage.html">09 마이페이지 · 로그인 후</a></figcaption></figure>
+  </div>
+</body>
+</html>

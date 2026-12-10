@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subnote · 서울 지도</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/screens.css">
+</head>
+<body style="margin:0;background:#e9ebf2">
+<div class="sn-app">
+
+  <!-- 공통 헤더 -->
+  <header class="sn-header">
+    <a href="01-home.html" aria-label="Subnote 홈"><img class="sn-header__logo" src="../assets/logo.png" alt="Subnote"></a>
+    <nav class="sn-header__actions">
+      <a class="sn-icon-btn" href="07-saved.html" aria-label="저장한 장소"><img class="sn-icon" src="../assets/icon-header-bookmark.svg" alt=""></a>
+      <a class="sn-icon-btn" href="08-mypage-login.html" aria-label="마이페이지"><img class="sn-icon" src="../assets/icon-header-user.svg" alt=""></a>
+    </nav>
+  </header>
+
+  <main class="sn-seoul">
+    <!-- AI 홈으로 전환 -->
+    <button class="sn-drag-hint" type="button"><img class="sn-icon" src="../assets/icon-sparkle-small.svg" alt="">바를 아래로 내려 AI에게 질문하기</button>
+
+    <div class="sn-seoul__titlebar">
+      <h1 class="sn-seoul__title">서울, 어디로 갈까요?</h1>
+      <p class="sn-seoul__desc">역 포인트를 누르면 실내 상세로 이동해요.</p>
+    </div>
+
+    <div class="sn-seoul__map">
+      <!-- 서울 지하철 노선도 이미지 자리 -->
+      <div class="sn-map__canvas"></div>
+
+      <span class="sn-seoul__badge">서울 전역 · 주요 역 28곳만 표시</span>
+
+      <!-- 역 포인트: 좌표는 피그마 기준(점의 중심, px) -->
+      <button class="sn-station is-active" type="button" style="left:243.5px;top:387.4px"><span class="sn-station__dot"></span><span class="sn-station__name">강남</span></button>
+      <button class="sn-station" type="button" style="left:184.8px;top:314.5px"><span class="sn-station__dot"></span><span class="sn-station__name">서울</span></button>
+      <button class="sn-station" type="button" style="left:138px;top:311.3px"><span class="sn-station__dot"></span><span class="sn-station__name">홍대입구</span></button>
+      <button class="sn-station" type="button" style="left:321.2px;top:367.1px"><span class="sn-station__dot"></span><span class="sn-station__name">잠실</span></button>
+      <button class="sn-station" type="button" style="left:125.9px;top:321.1px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:129.2px;top:360.8px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:102.8px;top:373.3px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:196px;top:414.9px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:220.1px;top:378.5px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:280.4px;top:373.4px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:254px;top:305.8px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:272.8px;top:327.5px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:288.7px;top:334.6px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:206.6px;top:292.8px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:226.3px;top:292.7px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:268.7px;top:276.6px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:93.8px;top:408.7px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:320.3px;top:400.8px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:342.7px;top:335.4px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:386.9px;top:312px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:209.5px;top:340.4px" aria-label="역"><span class="sn-station__dot"></span></button>
+      <button class="sn-station" type="button" style="left:142.4px;top:405px" aria-label="역"><span class="sn-station__dot"></span></button>
+
+      <div class="sn-seoul__zoom">
+        <button type="button" aria-label="서울 지도 확대"><img class="sn-icon" src="../assets/icon-seoul-plus.svg" alt=""></button>
+        <button type="button" aria-label="서울 지도 축소"><img class="sn-icon" src="../assets/icon-seoul-minus.svg" alt=""></button>
+      </div>
+      <div class="sn-seoul__actions">
+        <button class="sn-btn-pill" type="button"><img class="sn-icon" src="../assets/icon-train.svg" alt="">역 목록 보기</button>
+        <button class="sn-btn-pill" type="button"><img class="sn-icon" src="../assets/icon-map-outline.svg" alt="">실내지도 지원 역</button>
+      </div>
+    </div>
+
+    <p class="sn-footnote">첨부 지도 위 역 · 포인트 위치는 근사치<br>역 클릭 시 실내지도 페이지로 이동 · AI 측위 미연결</p>
+  </main>
+</div>
+</body>
+</html>

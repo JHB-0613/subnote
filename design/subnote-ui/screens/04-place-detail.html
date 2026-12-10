@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subnote · 장소 상세</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/screens.css">
+</head>
+<body style="margin:0;background:#e9ebf2">
+<div class="sn-app">
+
+  <!-- 공통 헤더 -->
+  <header class="sn-header">
+    <a href="01-home.html" aria-label="Subnote 홈"><img class="sn-header__logo" src="../assets/logo.png" alt="Subnote"></a>
+    <nav class="sn-header__actions">
+      <a class="sn-icon-btn" href="07-saved.html" aria-label="저장한 장소"><img class="sn-icon" src="../assets/icon-header-bookmark.svg" alt=""></a>
+      <a class="sn-icon-btn" href="08-mypage-login.html" aria-label="마이페이지"><img class="sn-icon" src="../assets/icon-header-user.svg" alt=""></a>
+    </nav>
+  </header>
+
+  <!-- 서브바 -->
+  <div class="sn-subbar">
+    <a class="sn-back" href="02-seoul-map.html"><img class="sn-icon sn-back__arrow" src="../assets/icon-back-arrow.svg" alt="">전체 지도</a>
+    <h1 class="sn-subbar__title">강남역 실내 지도</h1>
+    <span></span>
+  </div>
+
+  <main class="sn-map">
+    <div class="sn-map__canvas"></div>
+
+    <!-- 지도 위 마커: 좌표는 피그마 기준(px). 실제 앱에서는 지도 좌표로 계산해 넣으세요 -->
+    <div class="sn-map__layer">
+      <span class="sn-pin-exit" style="left:49.4px;top:67.7px"><img class="sn-icon" src="../assets/icon-pin-exit.svg" alt="">10</span>
+      <span class="sn-pin-exit" style="left:316.6px;top:440.4px"><img class="sn-icon" src="../assets/icon-pin-exit.svg" alt="">12</span>
+      <span class="sn-pin-me" style="left:70.9px;top:139.1px"><span class="sn-pin-me__label">출발</span></span>
+      <span class="sn-pin-dest" style="left:279.7px;top:264.7px">
+        <span class="sn-pin-dest__bubble"><span class="sn-pin-dest__icon"><img class="sn-icon" src="../assets/icon-pin-dest.svg" alt=""></span>11번 출구</span>
+        <span class="sn-pin-dest__stem"></span>
+        <span class="sn-pin-dest__dot"></span>
+      </span>
+    </div>
+
+    <!-- 지도 컨트롤 -->
+    <div class="sn-map-controls">
+      <div class="sn-zoom">
+        <button class="sn-zoom__btn" type="button" aria-label="축소"><img class="sn-icon" src="../assets/icon-zoom-minus.svg" alt=""></button>
+        <span class="sn-zoom__divider"></span>
+        <button class="sn-zoom__btn" type="button" aria-label="확대"><img class="sn-icon" src="../assets/icon-zoom-plus.svg" alt=""></button>
+      </div>
+      <button class="sn-map-btn" type="button" aria-label="지도 표시 설정"><img class="sn-icon" src="../assets/icon-layers.svg" alt=""></button>
+      <span class="sn-map-controls__spacer"></span>
+      <div class="sn-segment" role="group" aria-label="지도 보기 방식">
+        <button class="sn-segment__item is-active" type="button" aria-pressed="true">2D</button>
+        <button class="sn-segment__item" type="button" aria-pressed="false">3D</button>
+      </div>
+    </div>
+    <div class="sn-segment sn-floors" role="group" aria-label="층 선택">
+      <button class="sn-segment__item is-active" type="button" aria-label="지하 1층 (현재 보는 층)">B1</button>
+      <button class="sn-segment__item" type="button">B2</button>
+      <button class="sn-segment__item" type="button">B3</button>
+      <button class="sn-segment__item" type="button">B4</button>
+    </div>
+
+    <!-- 바텀시트: 장소 상세 -->
+    <section class="sn-sheet sn-place">
+      <div class="sn-sheet__head">
+        <p class="sn-sheet__overline">B1 · 출구</p>
+        <h2 class="sn-place__title">11번 출구</h2>
+        <button class="sn-sheet__close" type="button" aria-label="닫기"><img class="sn-icon" src="../assets/icon-close.svg" alt=""></button>
+      </div>
+      <p class="sn-place__desc">지상으로 올라가는 계단 출구예요.</p>
+      <div class="sn-eta">
+        <span class="sn-eta__icon"><img class="sn-icon" src="../assets/icon-walk.svg" alt=""></span>
+        <div>
+          <p class="sn-eta__time">약 1분 <small>· 66m</small></p>
+          <p class="sn-eta__from">10번 출구 앞에서 출발</p>
+        </div>
+      </div>
+      <div class="sn-sheet__actions">
+        <button class="sn-btn-primary" type="button"><img class="sn-icon" src="../assets/icon-navigate.svg" alt="">길찾기</button>
+        <button class="sn-btn-square" type="button" aria-label="장소 저장"><img class="sn-icon" src="../assets/icon-bookmark-outline.svg" alt=""></button>
+      </div>
+      <button class="sn-report" type="button"><img class="sn-icon" src="../assets/icon-flag.svg" alt="">정보가 달라요</button>
+    </section>
+  </main>
+</div>
+</body>
+</html>

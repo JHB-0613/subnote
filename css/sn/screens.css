@@ -1,0 +1,972 @@
+/* ==========================================================================
+   Subnote 화면별 스타일
+   - 화면 하나에서만 쓰는 블록을 모았어요. 파일 안 순서 = 화면 번호 순서.
+   ========================================================================== */
+
+/* ==========================================================================
+   01 홈 · AI 질문
+   ========================================================================== */
+.sn-home {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 24px var(--sn-page-padding) 16px;
+  background: var(--sn-grad-home-bg);
+  overflow: hidden;
+}
+
+/* 우상단 동심원 장식 */
+.sn-home__rings {
+  position: absolute;
+  top: -70px;
+  left: 210px;
+  width: 256px;
+  height: 256px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+}
+
+.sn-home__rings::before {
+  content: "";
+  position: absolute;
+  inset: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+.sn-home__rings::after {
+  content: "";
+  position: absolute;
+  inset: 65px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.sn-home__intro {
+  position: relative;
+}
+
+.sn-home__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: var(--sn-weight-medium);
+  letter-spacing: 0.3px;
+  color: var(--sn-text-label);
+}
+
+.sn-home__eyebrow::before {
+  content: "";
+  width: 20px;
+  height: 1px;
+  background: var(--sn-overline-rule);
+}
+
+.sn-home__title {
+  margin-top: 14px;
+  font-size: 32px;
+  line-height: 44.8px;
+  font-weight: var(--sn-weight-bold);
+  letter-spacing: -1.5px;
+  color: var(--sn-text-strong);
+}
+
+.sn-home__status {
+  margin-top: 7px;
+  font-size: 17px;
+  line-height: 26px;
+  font-weight: var(--sn-weight-bold);
+  letter-spacing: -0.5px;
+  color: var(--sn-text-heading-sub);
+}
+
+.sn-home__status em {
+  font-style: normal;
+  color: var(--sn-text-accent-2);
+}
+
+/* AI 질문 입력 카드 */
+.sn-ask {
+  position: relative;
+  margin-top: 115px;
+  height: 156px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 0;
+  border-radius: var(--sn-radius-2xl);
+  background: #fff;
+  border: 1px solid var(--sn-border-ask);
+  box-shadow: var(--sn-shadow-ask);
+}
+
+.sn-ask__input {
+  height: 60px;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--sn-text-strong);
+}
+
+.sn-ask__input::placeholder {
+  color: var(--sn-text-placeholder);
+}
+
+.sn-ask__footer {
+  margin-top: 13px;
+  height: 53px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--sn-border-ask-divider);
+}
+
+.sn-ask__badge {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid #fff;
+  background: var(--sn-grad-ai-badge);
+  box-shadow: 0 3px 5px rgba(100, 118, 173, 0.09);
+}
+
+.sn-ask__badge .sn-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.sn-ask__model {
+  font-size: 12px;
+  font-weight: var(--sn-weight-medium);
+  color: var(--sn-text-chip);
+}
+
+.sn-chip {
+  height: 25px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  margin-left: 2px;
+  border-radius: 12.5px;
+  background: var(--sn-bg-chip);
+  font-size: 12px;
+  font-weight: var(--sn-weight-medium);
+  color: var(--sn-text-chip);
+}
+
+.sn-ask__send {
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  background: var(--sn-grad-send);
+  box-shadow: var(--sn-shadow-send);
+}
+
+.sn-ask__send .sn-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* 질문 예시 */
+.sn-quick {
+  margin-top: 16px;
+}
+
+.sn-quick__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sn-quick__title {
+  font-size: 14px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-section);
+}
+
+.sn-quick__overline {
+  font-size: 12px;
+  letter-spacing: 0.3px;
+  color: var(--sn-text-overline);
+}
+
+.sn-quick__list {
+  margin-top: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sn-quick__item {
+  position: relative;
+  min-height: 80px;
+  display: flex;
+  gap: 10px;
+  padding: 11px 34px 10px 12px;
+  border-radius: var(--sn-radius-lg);
+  background: var(--sn-bg-glass);
+  border: 1px solid #fff;
+  box-shadow: var(--sn-shadow-quick);
+  text-align: left;
+  width: 100%;
+}
+
+.sn-quick__icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+}
+
+.sn-quick__icon .sn-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.sn-quick__icon--blue { background: var(--sn-bg-ask-blue); }
+.sn-quick__icon--purple { background: var(--sn-bg-ask-purple); }
+.sn-quick__icon--yellow { background: var(--sn-bg-ask-yellow); }
+
+.sn-quick__label {
+  display: block;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-quick-title);
+}
+
+.sn-quick__text {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--sn-text-black);
+}
+
+/* 우상단 ↗ 화살표: 오른쪽 화살표를 -45° 돌린 구조 */
+.sn-quick__arrow {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 10px;
+  height: 7.5px;
+  transform: rotate(-45deg);
+}
+
+.sn-home .sn-drag-hint {
+  margin-top: 12px;
+}
+
+/* ==========================================================================
+   02 서울 지도
+   ========================================================================== */
+.sn-seoul {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+
+.sn-seoul > .sn-drag-hint {
+  margin: 8px var(--sn-page-padding) 4px;
+  width: auto;
+}
+
+.sn-seoul__titlebar {
+  height: 72px;
+  padding: 12px 20px 0;
+  background: var(--sn-bg-titlebar);
+  border-bottom: 1px solid var(--sn-border-map);
+}
+
+.sn-seoul__title {
+  font-size: 18px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-strong);
+}
+
+.sn-seoul__desc {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--sn-text-body);
+}
+
+.sn-seoul__map {
+  position: relative;
+  height: 605px;
+  overflow: hidden;
+  background: #fff;
+}
+
+/* 서울 노선도 이미지 자리 (위에서 96px, 높이 325px) */
+.sn-seoul__map .sn-map__canvas {
+  inset: 96px 0 auto 0;
+  height: 325px;
+}
+
+.sn-seoul__badge {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  height: 35px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 17.5px;
+  background: #fff;
+  border: 1px solid var(--sn-border-map);
+  font-size: 12px;
+  color: #414863;
+  z-index: 1;
+}
+
+/* 역 점 + 이름표. left/top은 점의 중심 좌표 */
+.sn-station {
+  position: absolute;
+  width: 0;
+  height: 0;
+  z-index: 1;
+}
+
+.sn-station__dot {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--sn-station-dot);
+  border: 2px solid #fff;
+}
+
+.sn-station.is-active .sn-station__dot {
+  background: var(--sn-indigo);
+}
+
+.sn-station__name {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  transform: translateX(-50%);
+  height: 17px;
+  padding: 0 3px;
+  border-radius: var(--sn-radius-xs);
+  background: #fff;
+  font-size: 12px;
+  font-weight: var(--sn-weight-medium);
+  line-height: 17px;
+  color: var(--sn-station-label);
+  white-space: nowrap;
+}
+
+.sn-seoul__zoom {
+  position: absolute;
+  right: 16px;
+  bottom: 20px;
+  width: 46px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--sn-radius-md);
+  background: #fff;
+  border: 1px solid var(--sn-border-map);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  z-index: 1;
+}
+
+.sn-seoul__zoom button {
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+.sn-seoul__zoom button + button {
+  border-top: 1px solid #dee0ea;
+}
+
+.sn-seoul__zoom .sn-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.sn-seoul__actions {
+  position: absolute;
+  left: 16px;
+  bottom: 20px;
+  display: flex;
+  gap: 8px;
+  z-index: 1;
+}
+
+.sn-seoul > .sn-footnote {
+  padding: 13px 20px 16px;
+}
+
+/* ==========================================================================
+   03 강남역 실내 지도: 카테고리 + 출발 위치
+   ========================================================================== */
+.sn-categories {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.sn-category {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: var(--sn-weight-medium);
+  color: var(--sn-text-section);
+}
+
+.sn-category__icon {
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--sn-radius-xl);
+  background: var(--sn-bg-tile);
+}
+
+.sn-category__icon .sn-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.sn-start {
+  margin-top: 18px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px 0 10px;
+  border-radius: var(--sn-radius-lg);
+  background: #fff;
+  border: 1px solid var(--sn-border-row);
+}
+
+.sn-start__marker {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--sn-bg-tile-active);
+}
+
+.sn-start__marker::after {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background: var(--sn-brand-blue);
+  border: 2px solid #fff;
+}
+
+.sn-start__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sn-start__label {
+  font-size: 12px;
+  color: var(--sn-text-muted);
+}
+
+.sn-start__value {
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-strong);
+}
+
+.sn-start__change {
+  font-size: 13px;
+  font-weight: var(--sn-weight-medium);
+  color: var(--sn-text-brand);
+}
+
+/* ==========================================================================
+   04 장소 상세
+   ========================================================================== */
+.sn-place__title {
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: var(--sn-weight-bold);
+  letter-spacing: -0.6px;
+  color: var(--sn-text-strong);
+}
+
+.sn-place__desc {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 22px;
+  color: #4d5470;
+}
+
+.sn-eta {
+  margin-top: 13px;
+  height: 67px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  border-radius: var(--sn-radius-lg);
+  background: var(--sn-bg-info);
+}
+
+.sn-eta__icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--sn-radius-md);
+  background: #fff;
+}
+
+.sn-eta__icon .sn-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sn-eta__time {
+  font-size: 16px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-strong);
+}
+
+.sn-eta__time small {
+  font-size: 13px;
+  font-weight: var(--sn-weight-medium);
+  color: var(--sn-text-muted);
+}
+
+.sn-eta__from {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--sn-text-muted);
+}
+
+.sn-place .sn-sheet__actions {
+  margin-top: 16px;
+}
+
+.sn-place .sn-btn-primary .sn-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sn-btn-square .sn-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.sn-place {
+  padding-bottom: 37px;
+}
+
+.sn-report {
+  margin-top: 16px;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--sn-text-muted);
+}
+
+.sn-report .sn-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* ==========================================================================
+   05 추천 경로
+   ========================================================================== */
+.sn-route__title {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: var(--sn-weight-bold);
+  letter-spacing: -0.6px;
+  color: var(--sn-text-strong);
+}
+
+.sn-route__title em {
+  font-style: normal;
+  color: var(--sn-text-accent);
+}
+
+.sn-route__meta {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--sn-text-muted);
+}
+
+.sn-steps {
+  margin-top: 17px;
+  padding: 7px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sn-step {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sn-text-step);
+}
+
+.sn-step__icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sn-bg-tile);
+}
+
+.sn-step__icon .sn-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.sn-step--start .sn-step__icon { background: var(--sn-bg-tile-active); }
+.sn-step--end .sn-step__icon { background: var(--sn-indigo); }
+
+.sn-step__text {
+  flex: 1;
+}
+
+.sn-step__distance {
+  font-size: 12px;
+  color: var(--sn-text-muted);
+}
+
+.sn-route .sn-btn-primary {
+  margin-top: 16px;
+}
+
+/* ==========================================================================
+   06 길 안내 · 3D
+   ========================================================================== */
+.sn-guide__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-accent);
+}
+
+.sn-guide__status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sn-brand-blue);
+}
+
+.sn-guide__end {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: var(--sn-weight-medium);
+  color: var(--sn-text-muted);
+}
+
+.sn-guide__now {
+  margin-top: 25px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sn-guide__icon {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--sn-radius-xl);
+  background: var(--sn-grad-primary-diag);
+  box-shadow: 0 6px 8px rgba(83, 101, 165, 0.2);
+}
+
+.sn-guide__icon .sn-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.sn-guide__title {
+  font-size: 19px;
+  line-height: 25.7px;
+  font-weight: var(--sn-weight-bold);
+  letter-spacing: -0.5px;
+  color: var(--sn-text-strong);
+}
+
+.sn-guide__next {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--sn-text-muted);
+}
+
+.sn-progress {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.sn-progress__seg {
+  height: 5px;
+  border-radius: 2.5px;
+  background: var(--sn-progress-off);
+}
+
+.sn-progress__seg.is-done {
+  background: var(--sn-indigo);
+}
+
+.sn-guide .sn-sheet__actions {
+  margin-top: 16px;
+}
+
+.sn-guide .sn-btn-square .sn-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* ==========================================================================
+   07 저장
+   ========================================================================== */
+.sn-saved {
+  padding-top: 21px;
+}
+
+.sn-saved .sn-page-title {
+  margin-top: 17px;
+}
+
+.sn-saved .sn-page-desc {
+  margin-top: 16px;
+}
+
+.sn-saved__count {
+  margin-top: 30px;
+  display: flex;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-strong);
+}
+
+.sn-saved__count span {
+  color: var(--sn-text-count);
+}
+
+.sn-empty {
+  margin-top: 29px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 48px 24px;
+  border-radius: var(--sn-radius-2xl);
+  background: var(--sn-bg-empty);
+  text-align: center;
+}
+
+.sn-empty__icon {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.sn-empty__icon .sn-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.sn-empty__title {
+  margin-top: 20px;
+  font-size: 16px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-strong);
+}
+
+.sn-empty__desc {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--sn-text-body);
+}
+
+.sn-empty .sn-btn-primary {
+  margin-top: 24px;
+}
+
+.sn-saved .sn-footnote {
+  margin-top: 37px;
+  color: #575f7d;
+}
+
+/* ==========================================================================
+   08 · 09 마이페이지
+   ========================================================================== */
+.sn-mypage .sn-page-title {
+  margin-top: 35px;
+}
+
+.sn-mypage .sn-page-desc {
+  margin-top: 14px;
+  line-height: 1.2;
+}
+
+.sn-mypage .sn-profile {
+  margin-top: 27px;
+}
+
+.sn-login {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 20px 34px;
+}
+
+.sn-login .sn-btn-primary {
+  margin-top: 4px;
+}
+
+.sn-login__links {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--sn-text-body);
+}
+
+.sn-login__links span {
+  width: 1px;
+  height: 12px;
+  background: var(--sn-divider-link);
+}
+
+.sn-mypage .sn-footnote {
+  margin-top: 21px;
+}
+
+/* 저장한 장소 바로가기 */
+.sn-list-link {
+  margin-top: 24px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px;
+  border-radius: var(--sn-radius-lg);
+}
+
+.sn-list-link .sn-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.sn-list-link__label {
+  flex: 1;
+  font-size: 16px;
+  font-weight: var(--sn-weight-medium);
+  color: var(--sn-text-strong);
+}
+
+.sn-list-link__count {
+  font-size: 16px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-floor);
+}
+
+.sn-list-link__chevron {
+  width: 16px;
+  height: 16px;
+}
+
+/* 앱 정보 */
+.sn-info {
+  margin-top: 28px;
+  padding: 20px 20px 24px;
+}
+
+.sn-info__title {
+  font-size: 16px;
+  font-weight: var(--sn-weight-bold);
+  color: var(--sn-text-strong);
+}
+
+.sn-info__rows {
+  margin: 21px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+
+.sn-info__row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--sn-text-body);
+}
+
+.sn-info__row dd {
+  margin: 0;
+  font-weight: var(--sn-weight-medium);
+  color: var(--sn-text-strong);
+}
+
+.sn-info__note {
+  margin-top: 19px;
+  padding-top: 15px;
+  border-top: 1px solid var(--sn-border-divider);
+  font-size: 14px;
+}
+
+.sn-info__note-title {
+  font-weight: var(--sn-weight-medium);
+  color: var(--sn-text-strong);
+}
+
+.sn-info__note-text {
+  margin-top: 13px;
+  line-height: 24px;
+  color: var(--sn-text-body);
+}
+
+.sn-mypage--in .sn-footnote {
+  margin-top: 21px;
+}
