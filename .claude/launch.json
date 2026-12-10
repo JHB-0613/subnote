@@ -10,8 +10,8 @@
     {
       "name": "edit",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-u", "tools/edit_server.py", "8080"],
-      "port": 8080
+      "runtimeArgs": ["-u", "tools/edit_server.py", "8090"],
+      "port": 8090
     }
   ]
 }
