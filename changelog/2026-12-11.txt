@@ -1,5 +1,5 @@
 sub note 변경 기록 — 2026-12-11
-커밋 4개 (오래된 것부터)
+커밋 5개 (오래된 것부터)
 ============================================================
 
 1. [00:06] 신분당선 쪽 가게 업종을 사용자 상가 목록에 맞춤, 영업 안 하는 가게 3곳 '(영업 안함)' 표시, 앱 버전 2026-12-11a
@@ -85,3 +85,27 @@ sub note 변경 기록 — 2026-12-11
    바뀐 파일 (2개)
     [수정] README.md
     [수정] ai-backend/lib/ai-chat.js
+
+------------------------------------------------------------
+
+5. [00:57] 위치 편집 모드에서 새 시설 등록('＋ 시설 추가'), B3 시설 자료 파일 추가
+   커밋 f94a84e · 500₩
+
+   사용자 요청: 편집 서버에서 시설물 위치를 등록할 수 있게
+   - 앱(위치 편집 모드 ?posedit=1)
+     - 막대 '＋ 시설 추가' → 줄 #posedit-add: 종류(FACILITY_STYLE 종류 + 물품보관함·수유실·자판기·고객안내센터·기타 + '가게 (매장)'),
+       가게면 업종 칸(type = 업종, group = 매장), 이름(비우면 종류 이름) → '지도에서 자리 고르기'(startPosAdd, posAddDraft)
+     - 지도 탭(setup3DInteraction 위치 편집 분기)이 모델 바닥을 raycast → placePosAdd: walkX·walkZ = posEditWalkPoint(걸을 수 있는 가장 가까운 칸)
+     - 저장 전 새 시설은 posAdds에, 글자 src ["new", uid](pendingAddItems) → 끌어 옮기기·'이것 등록 취소'·'모두 취소' 됨, 이름 고치기는 저장 후
+     - 저장 수 posEditCount() = 고친 곳 + 새 시설, 떠나기 전 확인도 같이. 자리를 고르는 중에는 글자를 눌러도 끌지 않음
+   - 편집 서버(tools/edit_server.py): change {path: ["facilities"], add: {...}} → 고치기를 모두 한 뒤 facilities 끝에 붙임
+     - 받는 값: type(1~20자)·name(1~60자)·x·z 필수, walkX·walkZ는 둘 다, group은 '매장'만, desc(1~300자), 제어 문자 금지, 다른 칸 거절
+   - reference/gangnam/B3_facilities.json 새로 만듦(빈 목록), FACILITY_DATA_URLS에 B3 등록 → 모든 층에 등록 가능
+   - 시험(편집 서버 8090): B3에 화장실 등록·저장 → 파일·지도 글자·AI 시설 목록(B3-1)에 들어감(시험 항목은 지움),
+     가게(카페) 등록·등록 취소, 서버가 틀린 값 6가지 거절
+
+   바뀐 파일 (4개)
+    [수정] README.md
+    [수정] index.html
+    [추가] reference/gangnam/B3_facilities.json
+    [수정] tools/edit_server.py
