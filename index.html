@@ -1990,7 +1990,7 @@
       <!-- 앱 정보: 버전은 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
       <section class="account-card info-card" aria-labelledby="app-info-title">
         <h3 id="app-info-title">앱 정보</h3>
-        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10j</b></div>
+        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10k</b></div>
         <div class="info-row"><span>실내 지도 지원</span><b>강남역</b></div>
       </section>
       <!-- 로그아웃·회원 탈퇴 (로그인했을 때만, renderMypage가 채운다) -->
@@ -5785,7 +5785,7 @@
           const first = pts[0], last = pts[pts.length - 1];
           if (k === 0) routeGroup.add(createRouteMarker("start", first, seg.floor));
           else if (seg.entry) routeGroup.add(createRouteLabel(`${connectorKind(seg.entry.connector)} ${connectorArrow(seg.entry.fromFloor, seg.floor)} ${seg.entry.fromFloor}에서`, ROUTE_TRANSFER_COLOR, first, seg.floor));
-          if (k === segs.length - 1) routeGroup.add(createRouteMarker("end", last, seg.floor));
+          if (k === segs.length - 1) { const em = createRouteMarker("end", last, seg.floor); em.userData.routeEnd = true; routeGroup.add(em); }   // 누르면 길안내 끝 (tapRouteEndMarker)
           else if (seg.viaEnd) routeGroup.add(createRouteLabel(routeViaLabelText(seg.viaEnd), ROUTE_VIA_COLOR, last, seg.floor));   // 경유지 (다음 구간 시작과 같은 자리라 한 번만)
           else if (seg.exit) {
             // 층별 길안내의 '다음 층' 버튼: 누르면 다음 층 지도로 (tapRouteTransferLabel). 전체 보기에서는 글자표만
@@ -6136,6 +6136,24 @@
         const w = o.userData.routeMarker.px, h = w * o.userData.routeMarker.aspect, pad = 8;
         if (clientX >= sx - w / 2 - pad && clientX <= sx + w / 2 + pad && clientY >= sy - h - pad && clientY <= sy + pad) {
           goToRouteFloor(o.userData.transferTo);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 경로 끝의 '도착' 핀을 누르면 길안내를 마친다 (2026-12-10 사용자 요청). 지점을 고르는 중에는 하지 않는다
+    function tapRouteEndMarker(clientX, clientY) {
+      if (!indoorRoute || !routeModeOn || routePick.picking || !camera || !renderer) return false;
+      const rect = renderer.domElement.getBoundingClientRect();
+      for (const o of routeGroup.children) {
+        if (!o.userData.routeEnd || !o.visible || !o.userData.routeMarker) continue;
+        const v = o.position.clone().project(camera);
+        const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height;
+        const w = o.userData.routeMarker.px, h = w * o.userData.routeMarker.aspect, pad = 8;
+        if (clientX >= sx - w / 2 - pad && clientX <= sx + w / 2 + pad && clientY >= sy - h - pad && clientY <= sy + pad) {
+          closeRouteMode();
+          showToast("도착했어요. 길안내를 마쳤어요");
           return true;
         }
       }
@@ -7706,6 +7724,7 @@
         if (Math.hypot(e.clientX - startClientX, e.clientY - startClientY) > 6) return;
         // 두 손가락 조작 중·직후에 손가락을 떼는 것은 탭이 아니다 (가만히 짚고 있던 손가락)
         if (touchGesture.on || performance.now() - touchGesture.endedAt < 350) return;
+        if (tapRouteEndMarker(e.clientX, e.clientY)) return;   // '도착' 핀 = 길안내 끝 (전체 경로 보기에서도)
         if (routeOverviewOn) return;   // 전체 경로 보기(통짜 모델)에서는 지도 탭을 받지 않는다 (층 버튼·패널로 층별 보기)
         // 지도 위에 떠 있는 패널(핀 찾기·도구·AI 입력·AI 답변)이 열려 있으면 이 탭은 그 패널을 닫는 데만 쓴다 (핀 등록 창을 올리지 않음)
         if (closeMapOverlayPanels()) return;
