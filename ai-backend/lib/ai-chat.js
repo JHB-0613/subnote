@@ -734,6 +734,7 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "- replyText 첫 문장에 반드시 방면을 쓴다: 예) '2호선 **역삼 방면**(외선순환) 승강장에서 타세요. 잠실까지 6정거장이에요. 승강장까지 경로를 지도에 표시했어요.'",
     "  방면·정거장 수는 설명 칸 그대로 쓰고 지어내지 않는다. 2호선 승강장 설명에 없는 역은 2호선 승강장으로 보내지 않는다.",
     "- 신분당선: '신분당선 타러 가고 싶어', '신분당선 어디서 타?'처럼 방면을 모르면 toPlaceId='신분당선 승강장'(가운데) id, 방면·역을 알면 '신사 방면 승강장 (신분당선)'·'광교 방면 승강장 (신분당선)' id. B1의 '신분당선 연결통로'는 2호선 쪽에서 신분당선 상가로 가는 통로 입구일 뿐 타는 곳이 아니다.",
+    "- 이름 끝이 '(영업 안함)'인 가게는 지금 영업하지 않는다. 그 가게를 콕 집어 물으면 영업하지 않는다고 알려 주고, 업종으로 물을 때 고르거나 길안내 도착·경유로 쓰지 않는다.",
     "  신분당선 역(신논현·논현·신사, 양재~광교)으로 가면 신분당선 승강장 설명에서 방면·정거장 수를 그대로 쓰고 route.steps=[ride(line='신분당선', from='강남', to=목적지)].",
     "- 출발역이 강남역이 아닌 경로(예: '교대역에서 잠실')는 승강장을 쓰지 않고 [경로 계획]만.",
     "- ⚠️ 목적지가 2호선 승강장 설명 목록에 없으면 2호선 승강장으로 보내지 않는다. 예) '판교 가려면?' → 판교는 신분당선 역 → 신분당선 승강장으로 경로,",
@@ -1104,7 +1105,8 @@ function shopKeywordIn(message, place, allPlaces) {
 const SHOP_SYNONYMS = [["꽃집", "꽃가게"], ["옷가게", "의류"], ["신발가게", "신발"], ["약국", "드럭스토어"]];
 function shopChoiceCandidates(keyword, allPlaces) {
   const words = (SHOP_SYNONYMS.find(g => g.includes(keyword)) || [keyword]);
-  return allPlaces.filter(p => p.group === "매장" && words.some(w => noSpace(p.type).includes(w))).slice(0, MAX_CHOICES);
+  // 영업하지 않는 가게(이름 '(영업 안함)')는 후보에서 뺀다 (2026-12-11)
+  return allPlaces.filter(p => p.group === "매장" && !/영업\s*안함/.test(p.name) && words.some(w => noSpace(p.type).includes(w))).slice(0, MAX_CHOICES);
 }
 // show_indoor_route의 도착 또는 경유지가 업종으로만 말한 가게면 choose_route_place로 바꾼다 (경유 우선: 도착은 보통 정해진 곳)
 // 질문에 나온 현재 위치(출구 번호, 예: '10번 출구인데') → 그 출구 시설 (AI가 출발을 비웠을 때)
