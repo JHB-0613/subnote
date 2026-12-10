@@ -1583,6 +1583,49 @@
     .map-title-block.sn-seoul__titlebar { height: 58px; padding: 9px 20px 0; }
     .map-title-block .sn-seoul__title { font-size: 16px; line-height: 22px; }
     .map-title-block .sn-seoul__desc { margin-top: 3px; font-size: 11.5px; line-height: 17px; }
+    /* ===== 피그마 03 실내 확대·축소 버튼 (2026-12-11) ===== */
+    .indoor-zoom { position: absolute; top: calc(var(--indoor-top) + 14px); left: 16px; z-index: 50; }
+    .indoor-zoom .sn-zoom__btn { border: 0; background: none; padding: 0; cursor: pointer; }
+    .indoor-zoom .sn-zoom__btn:focus-visible { outline: 2px solid var(--brand); outline-offset: -3px; border-radius: 19px; }
+    /* ===== 피그마 02 역 목록 (2026-12-11): 손잡이 줄 밑부터 화면 아래까지 덮는 시트 ===== */
+    .station-list-panel { position: absolute; top: calc(var(--header-h) + var(--home-handle-h)); left: 0; right: 0; bottom: 0; z-index: 120; display: flex; flex-direction: column; gap: 10px; padding: 16px var(--sn-page-padding, 24px) 0; background: var(--sn-bg-subbar); border-top: 1px solid var(--sn-border-map); }
+    .station-list-panel[hidden] { display: none; }
+    .station-list-head { display: flex; align-items: center; gap: 8px; }
+    .station-list-head h2 { margin: 0; font-size: 18px; font-weight: var(--sn-weight-bold, 700); color: var(--sn-text-strong); }
+    .station-list-count { flex: 1; font-size: 12px; color: var(--sn-text-muted); }
+    .station-list-search { width: 100%; box-sizing: border-box; }
+    .station-list-lines { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; flex-shrink: 0; }
+    .station-line-chip { flex-shrink: 0; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--sn-border-input); background: #fff; font: inherit; font-size: 12px; font-weight: var(--sn-weight-medium, 500); color: var(--sn-text-link); cursor: pointer; white-space: nowrap; }
+    .station-line-chip.active { background: var(--sn-navy); border-color: var(--sn-navy); color: #fff; }
+    .station-list { list-style: none; margin: 0 calc(-1 * var(--sn-page-padding, 24px)); padding: 0 var(--sn-page-padding, 24px) calc(16px + env(safe-area-inset-bottom, 0px)); flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .station-list-item { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 8px 2px; border: 0; border-bottom: 1px solid #eceef5; background: none; font: inherit; text-align: left; cursor: pointer; }
+    .station-list-item b { font-size: 15px; font-weight: var(--sn-weight-medium, 500); color: var(--sn-text-strong); }
+    .station-list-badges { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+    .station-list-badges .badge { font-size: 10px; padding: 2px 6px; }
+    .station-indoor-tag { font-size: 11px; font-weight: var(--sn-weight-bold, 700); color: var(--sn-text-accent); background: var(--sn-bg-tile-active); border-radius: 8px; padding: 2px 7px; }
+    .station-list-empty { padding: 24px 0; text-align: center; font-size: 13px; color: var(--sn-text-muted); }
+    :is(.station-line-chip, .station-list-item):focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+    /* ===== 피그마 03 카테고리 타일·출발 위치 (핀 찾기 패널 위, 2026-12-11) ===== */
+    .explore-tiles { margin-top: 14px; flex-shrink: 0; }
+    .explore-tiles .sn-category { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; font-weight: var(--sn-weight-medium, 500); cursor: pointer; }
+    .explore-tiles .sn-category:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 12px; }
+    .explore-start { margin-top: 12px; flex-shrink: 0; }
+    .explore-start p { margin: 0; }
+    .explore-start .sn-start__value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .explore-start .sn-start__change { border: 0; background: none; padding: 8px 4px; font: inherit; font-size: 13px; cursor: pointer; }
+    /* ===== 피그마 04 시설 창 걸리는 시간 상자 (2026-12-11) ===== */
+    .facility-eta { margin-top: 0; height: auto; min-height: 60px; padding: 10px 14px; }
+    .facility-eta[hidden] { display: none; }
+    .facility-eta p { margin: 0; }
+    /* ===== 피그마 05 단계별 안내 문장 (2026-12-11) ===== */
+    .route-guide-wrap[hidden] { display: none; }
+    .route-guide-wrap > summary { cursor: pointer; font-size: 13px; font-weight: var(--sn-weight-bold, 700); color: var(--sn-text-link); padding: 4px 0; list-style-position: inside; }
+    .route-guide-wrap > summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+    .route-guide { list-style: none; margin: 4px 0 0; padding: 4px 0; gap: 12px; }
+    .route-guide .sn-step { min-height: 30px; }
+    .route-guide .sn-step__icon .sn-icon { width: 15px; height: 15px; }
+    .route-guide .is-right .sn-step__icon .sn-icon { transform: scaleX(-1); }
+    .route-guide .is-current-floor .sn-step__text { font-weight: var(--sn-weight-bold, 700); }
   </style>
   <!-- 피그마 디자인 (2026-12-11, design/subnote-ui 패키지 → css/sn·img/sn). sn- 클래스만 쓰므로 기존 CSS와 이름이 겹치지 않는다.
        글꼴 Noto Sans KR은 프로젝트에 넣은 파일(글자 범위별로 나뉘어 화면에 나온 글자의 파일만 받음) -->
@@ -1642,10 +1685,23 @@
         <button type="button" class="btn-zoom" onclick="zoomManual(0.25)" aria-label="노선도 확대"><img class="sn-icon" src="img/sn/icon-seoul-plus.svg" alt=""></button>
         <button type="button" class="btn-zoom" onclick="zoomManual(-0.25)" aria-label="노선도 축소"><img class="sn-icon" src="img/sn/icon-seoul-minus.svg" alt=""></button>
       </div>
-      <!-- 피그마 02 아래 왼쪽 버튼 ('역 목록 보기'는 마지막 단계에서 기능과 함께 넣는다) -->
+      <!-- 피그마 02 아래 왼쪽 버튼: 역 목록(openStationList), 실내 지도 지원 역 -->
       <div class="map-actions sn-seoul__actions">
+        <button type="button" class="map-support-chip sn-btn-pill" onclick="openStationList()" aria-controls="station-list-panel"><img class="sn-icon" src="img/sn/icon-train.svg" alt="">역 목록</button>
         <button type="button" class="map-support-chip sn-btn-pill" onclick="openIndoorStationFromMap()"><img class="sn-icon" src="img/sn/icon-map-outline.svg" alt="">실내지도 지원 역 · 강남역</button>
       </div>
+
+      <!-- 역 목록 (피그마 02 '역 목록 보기', 2026-12-11): 검색 + 노선 칩, 실내 지도 지원 역이 먼저. 누르면 그 역을 고른다 -->
+      <section class="station-list-panel" id="station-list-panel" hidden aria-labelledby="station-list-title">
+        <div class="station-list-head">
+          <h2 id="station-list-title">역 목록</h2>
+          <span class="station-list-count" id="station-list-count"></span>
+          <button type="button" class="sheet-close" onclick="closeStationList()" aria-label="역 목록 닫기"><img class="sn-icon" src="img/sn/icon-close.svg" alt=""></button>
+        </div>
+        <input type="search" class="sn-input station-list-search" id="station-list-search" placeholder="역 이름 검색" oninput="renderStationList()" aria-label="역 이름 검색">
+        <div class="station-list-lines" id="station-list-lines" role="group" aria-label="노선"></div>
+        <ul class="station-list" id="station-list"></ul>
+      </section>
 
       <!-- 역 팝업 카드 -->
       <div class="station-popup-card" id="station-card">
@@ -1725,6 +1781,13 @@
         <div class="floor-selector" id="floor-list"></div>
       </div>
 
+      <!-- 피그마 03 왼쪽 위 확대·축소 (zoomIndoorMap) -->
+      <div class="sn-zoom indoor-zoom" role="group" aria-label="실내 지도 확대·축소">
+        <button type="button" class="sn-zoom__btn" onclick="zoomIndoorMap(-1)" aria-label="실내 지도 축소"><img class="sn-icon" src="img/sn/icon-zoom-minus.svg" alt=""></button>
+        <span class="sn-zoom__divider" aria-hidden="true"></span>
+        <button type="button" class="sn-zoom__btn" onclick="zoomIndoorMap(1)" aria-label="실내 지도 확대"><img class="sn-icon" src="img/sn/icon-zoom-plus.svg" alt=""></button>
+      </div>
+
       <div id="loading-indicator">3D 모델 로딩 중...</div>
       <div id="three-container"></div>
 
@@ -1734,8 +1797,24 @@
           <div style="font-size:10px; font-weight:800; letter-spacing:1px; color:#94a3b8;">EXPLORE UNDERGROUND</div>
           <button style="border:none; background:none; font-size:18px; color:#64748b; cursor:pointer;" onclick="toggleExplorePanel(false)">✕</button>
         </div>
-        <h2 style="font-size:20px; font-weight:800; color:#0f172a; margin-top:4px;">어디로 가볼까요?</h2>
+        <h2 style="font-size:20px; font-weight:800; color:#0f172a; margin-top:4px;">어디로 갈까요?</h2>
         <p style="font-size:11px; color:#94a3b8; margin-top:2px;">복잡한 지하에서도, 나만의 길을 찾다.</p>
+
+        <!-- 피그마 03 카테고리 타일 + 출발 위치 (2026-12-11). 출발 위치가 있으면 걸어서 가장 가까운 곳으로 바로 길안내, 없으면 아래 목록에 그 종류만 -->
+        <div class="sn-categories explore-tiles" role="group" aria-label="자주 찾는 곳">
+          <button type="button" class="sn-category" onclick="pickPlaceTile('exit')"><span class="sn-category__icon"><img class="sn-icon" src="img/sn/icon-cat-exit.svg" alt=""></span>출구</button>
+          <button type="button" class="sn-category" onclick="pickPlaceTile('restroom')"><span class="sn-category__icon"><img class="sn-icon" src="img/sn/icon-cat-restroom.svg" alt=""></span>화장실</button>
+          <button type="button" class="sn-category" onclick="pickPlaceTile('cafe')"><span class="sn-category__icon"><img class="sn-icon" src="img/sn/icon-cat-cafe.svg" alt=""></span>카페</button>
+          <button type="button" class="sn-category" onclick="pickPlaceTile('gate')"><span class="sn-category__icon"><img class="sn-icon" src="img/sn/icon-cat-gate.svg" alt=""></span>개찰구</button>
+        </div>
+        <div class="sn-start explore-start">
+          <span class="sn-start__marker" aria-hidden="true"></span>
+          <div class="sn-start__text">
+            <p class="sn-start__label">출발 위치</p>
+            <p class="sn-start__value" id="explore-start-value">정하지 않음</p>
+          </div>
+          <button type="button" class="sn-start__change" onclick="changeStartFromExplore()">변경</button>
+        </div>
         
         <input type="text" id="explore-search-input" class="pin-input" style="margin-top:14px;" placeholder="핀·시설 검색 (예: 화장실, 카페, 2번 출구)" oninput="onExploreSearch(this.value)">
 
@@ -1827,6 +1906,11 @@
           </button>
           <button type="button" class="route-swap" onclick="swapRoutePoints()" aria-label="출발지와 도착지 바꾸기">⇅</button>
         </div>
+        <!-- 피그마 05 단계별 안내 문장 (buildRouteGuideSteps → renderRouteGuide, 2026-12-11) -->
+        <details class="route-guide-wrap" id="route-guide-wrap" open hidden>
+          <summary id="route-guide-title">단계별 안내</summary>
+          <ol class="sn-steps route-guide" id="route-guide"></ol>
+        </details>
         <!-- 길안내 시작 전: 모든 층이 이어진 통짜 모델 위에 경로 전체 (enterRouteOverview) ↔ 층별 보기 -->
         <button type="button" class="route-view-toggle" id="route-view-toggle" hidden onclick="toggleRouteOverview()"></button>
         <ol class="route-steps" id="route-steps" hidden></ol>
@@ -1937,6 +2021,14 @@
           <button type="button" class="sheet-close" aria-label="닫기" onclick="closeFacilitySheet()"><img class="sn-icon" src="img/sn/icon-close.svg" alt=""></button>
         </div>
         <p class="facility-sheet-desc" id="facility-sheet-desc" hidden></p>
+        <!-- 피그마 04 걸리는 시간: 출발 위치(길안내 출발 또는 마지막 출발)가 있으면 걸음 거리로 (updateFacilityEta) -->
+        <div class="sn-eta facility-eta" id="facility-eta" hidden>
+          <span class="sn-eta__icon" aria-hidden="true"><img class="sn-icon" src="img/sn/icon-walk.svg" alt=""></span>
+          <div>
+            <p class="sn-eta__time" id="facility-eta-time"></p>
+            <p class="sn-eta__from" id="facility-eta-from"></p>
+          </div>
+        </div>
         <!-- 피그마 04: 큰 '길찾기'(= 이 시설을 도착으로) + 출발·경유 -->
         <div class="pin-route-row facility-route-row" role="group" aria-label="길안내">
           <button type="button" class="pin-route-btn end" onclick="setRouteFromSheet('end')"><img class="sn-icon" src="img/sn/icon-navigate.svg" alt="">여기로 길찾기</button>
@@ -1998,7 +2090,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11j</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11k</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2188,6 +2280,77 @@
         });
       }
       mainSuggestions.style.display = "block";
+    }
+
+    /* ---------- 역 목록 (피그마 02 '역 목록 보기', 2026-12-11) ----------
+       노선 칩(전체 + 노선별)과 검색어로 거르고, 실내 지도가 있는 역을 먼저, 나머지는 가나다순. 누르면 selectStation */
+    let stationListLine = "";   // "" = 전체
+    function openStationList() {
+      deselectStation();
+      const panel = document.getElementById("station-list-panel");
+      panel.hidden = false;
+      renderStationList();
+      if (typeof syncBackGuard === "function") syncBackGuard();
+    }
+    function closeStationList() {
+      document.getElementById("station-list-panel").hidden = true;
+      if (typeof syncBackGuard === "function") syncBackGuard();
+    }
+    function renderStationList() {
+      const q = document.getElementById("station-list-search").value.trim().replace(/역$/, "").toLowerCase();
+      // 노선 칩: 처음 한 번만 만든다 (노선 이름 순)
+      const lineRow = document.getElementById("station-list-lines");
+      const lines = [...new Set(STATIONS_LIST.flatMap(st => st.lines || []))].sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
+      lineRow.replaceChildren(...["", ...lines].map(ln => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "station-line-chip" + (ln === stationListLine ? " active" : "");
+        b.setAttribute("aria-pressed", String(ln === stationListLine));
+        b.textContent = ln ? formatLineName(ln) : "전체";
+        b.onclick = () => { stationListLine = ln; renderStationList(); };
+        return b;
+      }));
+      const list = STATIONS_LIST
+        .filter(st => !stationListLine || (st.lines || []).includes(stationListLine))
+        .filter(st => !q || st.queryTerm.toLowerCase().includes(q) || st.name.toLowerCase().includes(q))
+        .sort((a, b) => (isIndoorMapStation(b) - isIndoorMapStation(a)) || a.name.localeCompare(b.name, "ko"));
+      document.getElementById("station-list-count").textContent = `${list.length}곳`;
+      const ul = document.getElementById("station-list");
+      ul.replaceChildren();
+      if (!list.length) {
+        const li = document.createElement("li");
+        li.className = "station-list-empty";
+        li.textContent = "일치하는 역이 없어요.";
+        ul.appendChild(li);
+        return;
+      }
+      list.forEach(st => {
+        const li = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "station-list-item";
+        const name = document.createElement("b");
+        name.textContent = st.name;
+        btn.appendChild(name);
+        if (isIndoorMapStation(st)) {
+          const tag = document.createElement("span");
+          tag.className = "station-indoor-tag";
+          tag.textContent = "실내 지도";
+          btn.appendChild(tag);
+        }
+        const badges = document.createElement("span");
+        badges.className = "station-list-badges";
+        (st.lines || []).forEach(ln => {
+          const bd = document.createElement("span");
+          bd.className = `badge ${getLineBadgeClass(ln)}`;
+          bd.textContent = formatLineName(ln);
+          badges.appendChild(bd);
+        });
+        btn.appendChild(badges);
+        btn.onclick = () => { closeStationList(); selectStation(st); };
+        li.appendChild(btn);
+        ul.appendChild(li);
+      });
     }
 
     function clearMainSearch() {
@@ -2629,6 +2792,7 @@
       indoorView.classList.add("hidden");
       mainView.classList.remove("hidden");
       closeRouteMode();
+      lastRouteStart = null;   // 다른 역·다음 방문에는 이어지지 않게 (closeRouteMode 뒤에)
       closePinModal();
       closeFacilitySheet();
       pendingFocusPlace = null;
@@ -2644,6 +2808,7 @@
       if (show && routeModeOn) closeRouteMode();
       explorePanel.style.display = show ? "flex" : "none";
       btnToolExplore.classList.toggle("active", show);
+      if (show) renderExploreStart();
     }
 
     function renderExplorePinsList(filterQuery = "") {
@@ -2700,6 +2865,61 @@
         };
         listEl.appendChild(item);
       });
+    }
+
+    /* ---------- 핀 찾기 패널 위 카테고리 타일·출발 위치 (피그마 03, 2026-12-11) ----------
+       출발 위치 = 길안내 출발(routePick.start). 타일을 누르면 출발이 있으면 걸어서 가장 가까운 그 종류로 바로 길안내,
+       없으면 아래 '역 시설' 목록에 그 종류만 보여 준다(검색어). '변경' = 길안내 패널에서 출발을 지도로 고르기 */
+    const PLACE_TILES = {
+      exit:     { word: "출구",   match: p => p.type === "출구" },
+      restroom: { word: "화장실", match: p => p.type === "화장실" },
+      cafe:     { word: "카페",   match: p => p.group === "매장" && /카페/.test(p.type || "") && !/영업 안함/.test(p.name || "") },
+      gate:     { word: "개찰구", match: p => p.type === "개찰구" },
+    };
+    const PLACE_TILE_WALK_CANDIDATES = 5;   // 직선거리로 가까운 몇 곳만 걸음 거리를 잰다
+    let lastRouteStart = null;   // 길안내를 닫아도 남는 마지막 출발 (실내 지도에서 나가면 지움)
+    const exploreStartPoint = () => routePick.start || lastRouteStart;
+    function renderExploreStart() {
+      const st = exploreStartPoint();
+      document.getElementById("explore-start-value").textContent = st ? `${String(st.label || "지도에서 고른 곳")} · ${st.floor}` : "정하지 않음";
+    }
+    function changeStartFromExplore() {
+      toggleExplorePanel(false);
+      openRouteMode();
+      routePick.picking = "start";
+      exitRouteOverview();
+      updateRoutePanel();
+      showToast("지금 계신 곳을 지도에서 탭하세요 (시설 이름을 눌러도 돼요)");
+    }
+    async function pickPlaceTile(kind) {
+      const tile = PLACE_TILES[kind];
+      if (!tile) return;
+      const places = (await getStationPlaces(currentSelectedStation ? currentSelectedStation.name : "강남역").catch(() => [])).filter(tile.match);
+      const st = exploreStartPoint();
+      if (!st || !places.length) {
+        const input = document.getElementById("explore-search-input");
+        input.value = tile.word;
+        onExploreSearch(tile.word);
+        if (!places.length) showToast(`이 역에는 ${tile.word} 자료가 아직 없어요`);
+        else showToast(`출발 위치를 정하면 가장 가까운 ${tile.word}로 바로 안내해요`);
+        return;
+      }
+      const near = places
+        .map(p => ({ p, d: (p.floor === st.floor ? 0 : 1e4) + Math.hypot(p.routeX - st.x, p.routeZ - st.z) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, PLACE_TILE_WALK_CANDIDATES)
+        .map(n => ({ placeId: n.p.id }));
+      showToast(`가장 가까운 ${tile.word}를 찾는 중…`);
+      const best = await nearestAiOption({ floor: st.floor, routeX: st.x, routeZ: st.z }, near);
+      const end = best ? await resolveAiEndpoint(best) : null;
+      if (!end) { showToast(`가까운 ${tile.word}를 찾지 못했어요`); return; }
+      toggleExplorePanel(false);
+      if (!routeModeOn) openRouteMode();
+      routePick.start = st;
+      routePick.end = end;
+      routePick.picking = null;
+      routeAiNote = "";
+      await recomputePickedRoute();
     }
 
     function onExploreSearch(val) {
@@ -2855,12 +3075,14 @@
       else syncCameraToIsometricView();
     }
 
-    function zoom3D(delta) {
-      if (!camera) return;
-      camera.zoom = Math.min(Math.max(camera.zoom + delta, INDOOR_MIN_ZOOM), INDOOR_MAX_ZOOM[currentIndoorMode] || 4);
-      camera.updateProjectionMatrix();
-      if (controls) controls.update();
-      update2DPinsScaling();
+    // 실내 지도 왼쪽 위 −/+ 버튼 (피그마 03 sn-zoom, 2026-12-11): 보는 가운데는 그대로, 배율만 1.4배씩 부드럽게
+    const INDOOR_ZOOM_STEP = 1.4;
+    function zoomIndoorMap(dir) {
+      if (!camera || !controls) return;
+      cancelFocusZoom();
+      const start = { target: controls.target.clone(), pos: camera.position.clone(), zoom: camera.zoom };
+      const zoom = THREE.MathUtils.clamp(start.zoom * (dir > 0 ? INDOOR_ZOOM_STEP : 1 / INDOOR_ZOOM_STEP), controls.minZoom, controls.maxZoom);
+      glideCameraTo(start, { target: start.target.clone(), pos: start.pos.clone(), zoom });
     }
 
     const aiCapsule = document.getElementById("ai-capsule");
@@ -5926,6 +6148,7 @@
       routeError = null;
       routeBusy = false;
       routeCalcToken++;
+      if (routePick.start) lastRouteStart = { ...routePick.start };   // 핀 찾기 패널의 '출발 위치'로 기억 (pickPlaceTile)
       routePick.start = routePick.end = null;
       routePick.via = [];
       clearRouteObjects();
@@ -6031,6 +6254,7 @@
       toggleExplorePanel(false);
       closeAiReply();
       closePinModal();
+      if (!routePick.start && lastRouteStart) routePick.start = { ...lastRouteStart };   // 핀 찾기 패널의 '출발 위치' 그대로 (2026-12-11)
       if (!routePick.start) routePick.picking = "start";
       else if (!routePick.end) routePick.picking = "end";
       routePanel.hidden = false;
@@ -6381,7 +6605,8 @@
         const t = indoorRoute.transfers || 0;
         const min = Math.max(1, Math.round((indoorRoute.length / ROUTE_WALK_SPEED + t * ROUTE_TRANSFER_SEC) / 60));
         const v = routePick.via.length;
-        const meta = `약 ${m}m` + (v ? ` · 경유 ${v}곳` : "") + (t ? ` · 층 이동 ${t}번` : "");
+        const guideN = buildRouteGuideSteps(indoorRoute).length;
+        const meta = `약 ${m}m` + (v ? ` · 경유 ${v}곳` : "") + (t ? ` · 층 이동 ${t}번` : "") + (guideN ? ` · ${guideN}단계 안내` : "");
         // 피그마 05: '11번 출구까지 약 1분' (이름 끝 괄호는 뺌) + 아래 작은 줄
         const dest = String((routePick.end && routePick.end.label) || "").replace(/\s*\(.*\)\s*$/, "").trim();
         const title = document.createElement("span");
@@ -6424,6 +6649,7 @@
           steps.appendChild(li);
         });
       }
+      renderRouteGuide();
       const nextBtn = document.getElementById("route-next-floor");
       const cur = routeExitSegmentOn(activeFloor);
       nextBtn.hidden = !(multi && cur && cur.exit) || routeOverviewOn;
@@ -6434,6 +6660,95 @@
       viewBtn.classList.toggle("is-primary", routeOverviewOn);   // 피그마 05 '안내 시작' 큰 버튼
       if (!nextBtn.hidden) nextBtn.textContent = `${connectorKind(cur.exit.connector)} 타고 ${cur.exit.toFloor}로 이동 ▶`;
       updateRoutePanelMini();
+    }
+
+    /* ---------- 단계별 안내 문장 (피그마 05, 2026-12-11) ----------
+       층마다 경로선(seg.points)을 곧은 구간(leg)으로 나눠 '북쪽으로 30m 직진' → '왼쪽으로 돌아 40m 이동' …,
+       층 이동은 '계단으로 B2로 내려가기', 끝은 '○○ 도착'. 사람이 어느 쪽을 보는지 모르므로 첫 구간은 방위(북·남·동·서)로 말한다.
+       좌표: x 양수 = 동쪽, z 음수 = 북쪽. 오른쪽 돌기 = (앞 구간 × 다음 구간)의 cross > 0 */
+    const GUIDE_MIN_LEG_M = 1.5;      // 이보다 짧은 꺾임은 앞 구간에 붙인다
+    const GUIDE_STRAIGHT_DEG = 20;    // 이보다 덜 꺾이면 같은 구간
+    const GUIDE_SLIGHT_DEG = 60;      // 이보다 덜 꺾이면 '살짝'
+    const GUIDE_OPEN_MAX = 6;         // 이 단계 수까지는 처음부터 펼쳐 보여 준다
+    const josaRo = (w) => { const c = String(w).charCodeAt(String(w).length - 1) - 0xAC00; return c < 0 || c > 11171 || c % 28 === 0 || c % 28 === 8 ? "로" : "으로"; };
+    const guidePlaceName = (pt) => String((pt && pt.label) || "지도에서 고른 곳").replace(/\s*\(.*\)\s*$/, "").trim();
+    function compassWord(dx, dz) {
+      const a = Math.atan2(dx, -dz) * 180 / Math.PI;   // 0 = 북, 90 = 동
+      const dirs = ["북쪽", "북동쪽", "동쪽", "남동쪽", "남쪽", "남서쪽", "서쪽", "북서쪽"];
+      return dirs[((Math.round(a / 45) % 8) + 8) % 8];
+    }
+    function guideLegs(points) {
+      const legs = [];
+      for (let i = 1; i < points.length; i++) {
+        const dx = points[i].x - points[i - 1].x, dz = points[i].z - points[i - 1].z, len = Math.hypot(dx, dz);
+        if (len < 0.01) continue;
+        const last = legs[legs.length - 1];
+        const ang = last ? Math.abs(Math.atan2(last.dx * dz - last.dz * dx, last.dx * dx + last.dz * dz)) * 180 / Math.PI : 180;
+        if (last && (ang < GUIDE_STRAIGHT_DEG || len < GUIDE_MIN_LEG_M)) {   // 같은 방향이거나 아주 짧은 꺾임 → 앞 구간에 합침 (방향은 앞 구간 그대로)
+          last.len += len;
+          continue;
+        }
+        legs.push({ dx: dx / len, dz: dz / len, len });
+      }
+      return legs;
+    }
+    function buildRouteGuideSteps(route) {
+      if (!route || !Array.isArray(route.segments) || !route.segments.length) return [];
+      const steps = [{ kind: "start", text: `${guidePlaceName(routePick.start)}에서 출발` }];
+      route.segments.forEach((seg, k) => {
+        if (seg.viaStart && k > 0) steps.push({ kind: "via", text: `${guidePlaceName(seg.viaStart)} 들르기`, floor: seg.floor });
+        const legs = seg.length >= 1 ? guideLegs(seg.points || []) : [];
+        legs.forEach((lg, i) => {
+          const m = Math.max(1, Math.round(lg.len));
+          if (i === 0) {
+            steps.push({ kind: "straight", text: `${compassWord(lg.dx, lg.dz)}으로 ${m}m 직진`, dist: m, floor: seg.floor });
+            return;
+          }
+          const pv = legs[i - 1];
+          const cross = pv.dx * lg.dz - pv.dz * lg.dx;
+          const ang = Math.abs(Math.atan2(cross, pv.dx * lg.dx + pv.dz * lg.dz)) * 180 / Math.PI;
+          const side = cross > 0 ? "오른쪽" : "왼쪽";
+          steps.push({ kind: cross > 0 ? "right" : "left", text: `${ang < GUIDE_SLIGHT_DEG ? "살짝 " : ""}${side}으로 돌아 ${m}m 이동`, dist: m, floor: seg.floor });
+        });
+        if (seg.exit && seg.exit.connector) {
+          const kind = connectorKind(seg.exit.connector);
+          const up = FLOOR_ORDER.indexOf(seg.exit.toFloor) < FLOOR_ORDER.indexOf(seg.floor);
+          steps.push({ kind: "transfer", text: `${kind}${josaRo(kind)} ${seg.exit.toFloor}까지 ${up ? "올라가기" : "내려가기"}`, floor: seg.floor });
+        }
+      });
+      steps.push({ kind: "end", text: `${guidePlaceName(routePick.end)} 도착` });
+      return steps;
+    }
+    const GUIDE_ICONS = { start: "icon-step-start.svg", straight: "icon-step-straight.svg", left: "icon-step-left.svg", right: "icon-step-left.svg", via: "icon-step-straight.svg", transfer: "icon-step-stairs.svg", end: "icon-pin-dest.svg" };
+    function renderRouteGuide() {
+      const wrap = document.getElementById("route-guide-wrap");
+      const ol = document.getElementById("route-guide");
+      const steps = !routeBusy && !routeError && indoorRoute ? buildRouteGuideSteps(indoorRoute) : [];
+      wrap.hidden = !steps.length;
+      // 새 경로마다: 6단계까지는 펼쳐 두고, 더 길면 접어 둔다 (패널이 지도를 다 가리지 않게). 사용자가 연 것은 그 경로 동안 유지
+      const key = steps.length ? `${Math.round(indoorRoute.length * 10)}|${steps.length}` : "";
+      if (wrap.dataset.route !== key) { wrap.dataset.route = key; wrap.open = steps.length <= GUIDE_OPEN_MAX; }
+      ol.replaceChildren(...steps.map(st => {
+        const li = document.createElement("li");
+        li.className = `sn-step route-guide-step is-${st.kind}` + (st.kind === "start" ? " sn-step--start" : st.kind === "end" || st.kind === "transfer" ? " sn-step--end" : "")
+          + (!routeOverviewOn && st.floor && st.floor === activeFloor && indoorRoute.segments.length > 1 ? " is-current-floor" : "");
+        const ic = document.createElement("span");
+        ic.className = "sn-step__icon";
+        ic.setAttribute("aria-hidden", "true");
+        ic.appendChild(snIcon(GUIDE_ICONS[st.kind]));
+        const tx = document.createElement("span");
+        tx.className = "sn-step__text";
+        tx.textContent = (st.floor && indoorRoute.segments.length > 1 && st.kind !== "transfer" ? `[${st.floor}] ` : "") + st.text;
+        li.append(ic, tx);
+        if (st.dist) {
+          const d = document.createElement("span");
+          d.className = "sn-step__distance";
+          d.textContent = `${st.dist}m`;
+          li.appendChild(d);
+        }
+        return li;
+      }));
+      document.getElementById("route-guide-title").textContent = `단계별 안내 · ${steps.length}단계`;
     }
 
     /* ---------- 핀 창에서 출발·도착 고르기 ----------
@@ -7464,9 +7779,32 @@
       const descEl = document.getElementById("facility-sheet-desc");
       descEl.textContent = f.desc || "";
       descEl.hidden = !f.desc;
+      updateFacilityEta(facilitySheetPoint);
       if (!facilitySheet.open) facilitySheet.show();
       // 핀을 눌렀을 때처럼 그 시설로 확대하며 이동 (방금 연 창에 가려지지 않게 창 위 영역 가운데로)
       if (isThreeInitialized && f.floor === activeFloor) focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());
+    }
+    // 시설 창의 걸리는 시간 상자 (피그마 04 sn-eta, 2026-12-11). 출발 위치가 없거나 같은 자리면 숨김. 늦게 온 계산은 버린다
+    let facilityEtaToken = 0;
+    async function updateFacilityEta(dest) {
+      const box = document.getElementById("facility-eta");
+      const token = ++facilityEtaToken;
+      box.hidden = true;
+      const st = exploreStartPoint();
+      if (!st || !dest || (st.floor === dest.floor && Math.hypot(st.x - dest.x, st.z - dest.z) < 1)) return;
+      try {
+        const g = await loadNavGrid(dest.floor);
+        const r = await planIndoorRoute(st, { ...dest, y: g.floorY });
+        if (token !== facilityEtaToken || r.error || !Number.isFinite(r.length)) return;
+        const t = r.transfers || 0;
+        const min = Math.max(1, Math.round((r.length / ROUTE_WALK_SPEED + t * ROUTE_TRANSFER_SEC) / 60));
+        const time = document.getElementById("facility-eta-time");
+        const small = document.createElement("small");
+        small.textContent = ` · ${Math.round(r.length)}m` + (t ? ` · 층 이동 ${t}번` : "");
+        time.replaceChildren(`약 ${min}분`, small);
+        document.getElementById("facility-eta-from").textContent = `${String(st.label || "지도에서 고른 곳").replace(/\s*\(.*\)\s*$/, "")}에서 출발`;
+        box.hidden = false;
+      } catch (err) { /* 계산 못 하면 상자 없이 */ }
     }
     function closeFacilitySheet() { if (facilitySheet.open) facilitySheet.close(); }
     facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; setSelectedFacility(null); setTimeout(restoreParkedAiReply, 0); });
@@ -9573,6 +9911,7 @@
       [() => routeModeOn, () => closeRouteMode()],
       [() => explorePanel.style.display === "flex", () => toggleExplorePanel(false)],
       [() => !indoorView.classList.contains("hidden"), () => exitIndoorView()],
+      [() => !document.getElementById("station-list-panel").hidden, () => closeStationList()],
       [() => stationCard.style.display === "block", () => deselectStation()],
       // 지도 화면(page2)에서 뒤로가기 → 홈(page1)
       [() => homeSheet.classList.contains("collapsed") && indoorView.classList.contains("hidden"), () => setHomeSheet(true)],
