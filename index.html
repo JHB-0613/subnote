@@ -2090,7 +2090,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11l</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11n</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2153,6 +2153,20 @@
       return "badge-default";
     }
 
+    // 역 검색: 이름·queryTerm·괄호 안 이름(aliases). 가운뎃점·띄어쓰기는 무시 ('북부법원검찰청'도 찾게)
+    function normStationQuery(t) {
+      return String(t || "").toLowerCase().replace(/[·•・\s]/g, "");
+    }
+    function stationMatchesQuery(st, q) {
+      const nq = normStationQuery(q);
+      if (!nq) return true;
+      return [st.queryTerm, st.name, ...(st.aliases || [])].some(t => normStationQuery(t).includes(nq));
+    }
+    // 화면에 보일 이름: 괄호 안 이름이 있으면 '총신대입구역 (이수)'
+    function stationDisplayName(st) {
+      return st.aliases && st.aliases.length ? `${st.name} (${st.aliases.join(", ")})` : st.name;
+    }
+
     function formatLineName(lineName) {
       return lineName.replace(/^0/, "");
     }
@@ -2169,6 +2183,7 @@
             name: pure + "역",
             queryTerm: pure,
             eng: data.english || pure,
+            aliases: Array.isArray(data.aliases) ? data.aliases.map(String) : [],   // 괄호 안 이름·옛 이름 (총신대입구(이수) 등)
             x: data.x,
             y: data.y,
             lines: data.lines || ["수도권전철"]
@@ -2256,7 +2271,7 @@
       mainClearSearch.style.display = "block";
       mainSuggestions.replaceChildren();
 
-      const matched = STATIONS_LIST.filter(st => st.queryTerm.toLowerCase().includes(q) || st.name.toLowerCase().includes(q));
+      const matched = STATIONS_LIST.filter(st => stationMatchesQuery(st, q));
 
       if (matched.length === 0) {
         mainSuggestions.innerHTML = `<div style="padding:14px; text-align:center; color:#9ca3af; font-size:12px;">일치하는 역이 없습니다.</div>`;
@@ -2265,10 +2280,14 @@
           const item = document.createElement("div");
           item.className = "suggestion-item";
           const primaryLine = st.lines[0] || "";
-          item.innerHTML = `
-            <span><strong>${st.name}</strong></span>
-            <span class="badge ${getLineBadgeClass(primaryLine)}">${formatLineName(primaryLine)}</span>
-          `;
+          const nameWrap = document.createElement("span");
+          const strong = document.createElement("strong");
+          strong.textContent = stationDisplayName(st);
+          nameWrap.appendChild(strong);
+          const badge = document.createElement("span");
+          badge.className = `badge ${getLineBadgeClass(primaryLine)}`;
+          badge.textContent = formatLineName(primaryLine);
+          item.append(nameWrap, badge);
           item.onclick = () => selectStation(st);
           mainSuggestions.appendChild(item);
         });
@@ -2306,7 +2325,7 @@
       }));
       const list = STATIONS_LIST
         .filter(st => !stationListLine || (st.lines || []).includes(stationListLine))
-        .filter(st => !q || st.queryTerm.toLowerCase().includes(q) || st.name.toLowerCase().includes(q))
+        .filter(st => !q || stationMatchesQuery(st, q))
         .sort((a, b) => (isIndoorMapStation(b) - isIndoorMapStation(a)) || a.name.localeCompare(b.name, "ko"));
       document.getElementById("station-list-count").textContent = `${list.length}곳`;
       const ul = document.getElementById("station-list");
@@ -2324,7 +2343,7 @@
         btn.type = "button";
         btn.className = "station-list-item";
         const name = document.createElement("b");
-        name.textContent = st.name;
+        name.textContent = stationDisplayName(st);
         btn.appendChild(name);
         if (isIndoorMapStation(st)) {
           const tag = document.createElement("span");
@@ -2373,13 +2392,32 @@
     let scale = 1.0, panX = 0, panY = 0;
     const minScale = 0.45, maxScale = 3.5;
 
-    function clampPan() {
+    // 노선도가 실제로 보이는 칸(컨테이너 좌표): 위 = 제목 줄 아래, 아래 = 아래쪽 버튼 줄·검색창 위.
+    // 노선도는 화면 전체에 깔려 있고 그 위에 제목 줄·버튼이 겹치므로, 끝이 이것들 밑에 숨지 않게 이 칸에 맞춘다 (2026-12-11)
+    function mapVisibleBox() {
       const rect = metroContainer.getBoundingClientRect();
       const w = rect.width || 412, h = rect.height || window.innerHeight;
+      let top = 0, bottom = h;
+      const title = document.querySelector("#main-view .map-title-block");
+      if (title && title.offsetParent) {
+        const r = title.getBoundingClientRect();
+        if (r.height) top = Math.max(top, Math.min(r.bottom - rect.top, h / 2));
+      }
+      ["#main-view .map-actions", "#main-view .zoom-controls", "#main-view .bottom-search-wrapper"].forEach(sel => {
+        const el = document.querySelector(sel);
+        if (!el || !el.offsetParent) return;   // 숨긴 것(역을 고르면 버튼 줄)은 빼기
+        const r = el.getBoundingClientRect();
+        if (r.height && r.top - rect.top > h / 2) bottom = Math.min(bottom, r.top - rect.top - 6);
+      });
+      return { w, h, top, bottom, viewH: Math.max(1, bottom - top) };
+    }
+
+    function clampPan() {
+      const { w, top, bottom, viewH } = mapVisibleBox();
       const curW = MAP_SIZE * scale, curH = MAP_SIZE * scale;
 
       panX = curW > w ? Math.min(Math.max(panX, w - curW), 0) : (w - curW) / 2;
-      panY = curH > h ? Math.min(Math.max(panY, h - curH), 0) : (h - curH) / 2;
+      panY = curH > viewH ? Math.min(Math.max(panY, bottom - curH), top) : top + (viewH - curH) / 2;
     }
 
     function updateTransform(animate = false) {
@@ -2403,20 +2441,19 @@
 
     function zoomManual(delta) {
       const newScale = Math.min(Math.max(scale + delta, minScale), maxScale);
-      const rect = metroContainer.getBoundingClientRect();
-      const w = rect.width || 412, h = rect.height || 800;
+      const { w, top, viewH } = mapVisibleBox();
+      const cy = top + viewH / 2;   // 보이는 칸 가운데를 기준으로
       panX = (w / 2) - ((w / 2) - panX) * (newScale / scale);
-      panY = (h / 2) - ((h / 2) - panY) * (newScale / scale);
+      panY = cy - (cy - panY) * (newScale / scale);
       scale = newScale;
       updateTransform(true);
     }
 
     function panToStation(stationX, stationY, targetScale = 1.2) {
       scale = Math.min(Math.max(targetScale, minScale), maxScale);
-      const rect = metroContainer.getBoundingClientRect();
-      const w = rect.width || 412, h = rect.height || 800;
+      const { w, top, viewH } = mapVisibleBox();
       panX = (w / 2) - (stationX * scale);
-      panY = (h / 2) - (stationY * scale);
+      panY = top + viewH / 2 - (stationY * scale);
       updateTransform(true);
     }
 
@@ -3889,10 +3926,12 @@
     function findStationsInText(text) {
       const hits = [];
       STATIONS_LIST.forEach(s => {
-        const term = s.queryTerm;
-        if (!term || term.length < 2) return;
-        const idx = text.indexOf(term);
-        if (idx >= 0) hits.push({ name: term, idx, end: idx + term.length });
+        // 괄호 안 이름(이수 등)으로 말해도 그 역으로 (돌려주는 이름은 queryTerm)
+        [s.queryTerm, ...(s.aliases || [])].forEach(term => {
+          if (!term || term.length < 2) return;
+          const idx = text.indexOf(term);
+          if (idx >= 0) hits.push({ name: s.queryTerm, idx, end: idx + term.length });
+        });
       });
       return hits
         .filter(h => !hits.some(o => o !== h && o.idx <= h.idx && o.end >= h.end && (o.end - o.idx) > (h.end - h.idx)))
