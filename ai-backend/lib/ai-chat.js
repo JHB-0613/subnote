@@ -1385,6 +1385,8 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
       if (curTo && curTo.group === "매장") cur.via = [...(cur.via || []), { placeId: curTo.id }].slice(0, MAX_VIA);   // AI가 고른 가게는 들르는 곳으로
       cur.to = { placeId: target.id };
       sbdFix = target;
+    } else if (curTo && curTo.type === "승강장" && /신분당선/.test(curTo.name)) {
+      sbdFix = curTo;   // AI가 맞게 골랐어도 답변 글은 서버가 (승강장 서쪽·동쪽 안내가 빠지지 않게, 2026-12-11 실제 시험)
     }
     if (!cur.from) { const s = startHintIn(message, allPlaces); if (s) cur.from = s; }
     actions = actions.filter(a => a === cur || (a.type !== "focus_pin" && a.type !== "focus_place"));
@@ -1431,7 +1433,53 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     reply.text = stripMarkdown(text);
     out.blocks = [{ type: "paragraph", text: reply.text }];
   }
-  if (sbdFix && !choice) {
+  // 영업 안 하는 가게(이름 끝 '(영업 안함)')로는 안내하지 않는다 (2026-12-11 실제 시험: AI가 차민경 핸드메이드까지 경로, arlin을 비누 가게로 안내).
+  // 도착이면 경로 대신 그 자리만 보여 주고, 경유지면 빼고 경로를 그린다. 답변 글은 서버가 쓴다
+  const isClosedPlace = p => !!p && /영업\s*안함/.test(p.name || "");
+  let closedHit = null, closedRouteKept = false;
+  if (!choice) {
+    // 질문이 영업 안 하는 가게(이름·업종 낱말)를 찾는데 그 업종의 영업 중인 가게가 없으면, AI가 고른 다른 업종 가게 대신 그 가게로
+    // (2026-12-11 실제 시험: '핸드메이드 공예품 가게' → AI가 사진 인쇄 가게 알루픽을 핸드메이드 가게라고 안내)
+    const msgNs = noSpace(message);
+    const kwOf = p => String(p.type).split(/[\s,·/&]+/).map(noSpace).filter(w => w.length >= 2 && !SHOP_GENERIC_WORDS.has(w));
+    const closedAsked = allPlaces.find(p => isClosedPlace(p) && p.group === "매장"
+      && ((shopShortName(p).length >= 2 && msgNs.includes(shopShortName(p)))
+        || kwOf(p).some(w => msgNs.includes(w) && !allPlaces.some(o => o.group === "매장" && !isClosedPlace(o) && noSpace(o.type).includes(w)))));
+    if (closedAsked) {
+      const wrongShop = ep => { const q = ep && ep.placeId ? placeById.get(ep.placeId) : null; return !!q && q.group === "매장" && q.id !== closedAsked.id && q.type !== closedAsked.type; };
+      actions = actions.map(a => a.type === "focus_place" && wrongShop(a) ? { ...a, placeId: closedAsked.id, floor: closedAsked.floor || "B1" }
+        : a.type === "show_indoor_route" && wrongShop(a.to) ? { ...a, to: { placeId: closedAsked.id } } : a);
+      if (!actions.some(a => (a.type === "focus_place" && a.placeId === closedAsked.id) || (a.type === "show_indoor_route" && [a.to, ...(a.via || [])].some(ep => ep && ep.placeId === closedAsked.id))))
+        actions.push({ type: "focus_place", placeId: closedAsked.id, floor: closedAsked.floor || "B1" });
+    }
+    const closedOf = ep => ep && ep.placeId && isClosedPlace(placeById.get(ep.placeId)) ? placeById.get(ep.placeId) : null;
+    actions = actions.flatMap(a => {
+      if (a.type === "focus_place") { const c = closedOf(a); if (c) closedHit = closedHit || c; return [a]; }
+      if (a.type !== "show_indoor_route") return [a];
+      const badVia = (a.via || []).map(closedOf).filter(Boolean);
+      const badTo = closedOf(a.to);
+      if (!badVia.length && !badTo) return [a];
+      closedHit = closedHit || badTo || badVia[0];
+      const via = (a.via || []).filter(ep => !closedOf(ep));
+      if (badTo) return [{ type: "focus_place", placeId: badTo.id, floor: badTo.floor || "B1" }];
+      closedRouteKept = true;
+      return [{ ...a, via }];
+    });
+    if (closedHit) {
+      const seen = new Set();   // 같은 시설 이동이 둘이면 하나만
+      actions = actions.filter(a => a.type !== "focus_place" || (!seen.has(a.placeId) && seen.add(a.placeId)));
+      const nm = closedHit.name.replace(/\s*\(.*\)\s*$/, "").trim();
+      const others = allPlaces.filter(p => p.group === "매장" && p.type === closedHit.type && !isClosedPlace(p));
+      const last = nm.charCodeAt(nm.length - 1);
+      const eun = last >= 0xac00 && last <= 0xd7a3 ? ((last - 0xac00) % 28 ? "은" : "는") : "은(는)";   // 받침 있으면 '은'
+      reply.text = `${nm}${eun} 지금 영업하지 않아요(원래 ${closedHit.type}). `
+        + (closedRouteKept ? "그곳은 빼고 경로를 지도에 표시했어요." : "지도에는 자리만 표시했어요.")
+        + (others.length ? ` 영업 중인 ${closedHit.type}: ${others.slice(0, 3).map(p => p.name.replace(/\s*\(.*\)\s*$/, "")).join(", ")}.` : ` 강남역 안에 영업 중인 다른 ${closedHit.type}는 없어요.`);
+      out.blocks = null;
+      console.log("AI closed shop", closedHit.id);
+    }
+  }
+  if (sbdFix && !choice && !closedHit) {
     const fromPlace = (() => { const r = actions.find(a => a.type === "show_indoor_route"); return r && r.from && r.from.placeId ? placeById.get(r.from.placeId) : null; })();
     const sideTxt = sbdFix.name === "신분당선 승강장" ? " 신사 방면은 승강장 서쪽, 광교 방면은 동쪽 가장자리에서 타요." : ` ${sbdFix.name.replace(/\s*승강장.*$/, "")}은 승강장 ${sbdSide(sbdFix)} 가장자리에서 타요.`;
     reply.text = `신분당선은 지하 4층 승강장에서 타요.${sideTxt} ${fromPlace ? fromPlace.name.replace(/\s*\(.*\)\s*$/, "") + "에서 " : ""}신분당선 계단·에스컬레이터로 내려가 승강장까지 가는 경로를 지도에 표시했어요.`;
@@ -1445,7 +1493,8 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     const isSbd = /신분당선/.test(platformFix.place.name);
     const other = isSbd ? null : allPlaces.find(p => p.type === "승강장" && p.id !== platformFix.place.id && /2호선/.test(p.desc || ""));
     if (isSbd) {
-      if (!platformFix.dir || !reply.text.includes(platformFix.dir.replace(/\s*방면$/, ""))) {
+      // 방면이 없거나 승강장 서쪽·동쪽 안내가 없으면 서버 글로 (2026-12-11 실제 시험: AI 글에 가장자리 안내가 빠짐)
+      if (!platformFix.dir || !reply.text.includes(platformFix.dir.replace(/\s*방면$/, "")) || !reply.text.includes(sbdSide(platformFix.place) || "\u0000")) {
         reply.text = `신분당선 ${platformFix.dir ? platformFix.dir + " " : ""}열차를 타세요(승강장 ${sbdSide(platformFix.place)} 가장자리). ${platformFix.name}까지 ${platformFix.stops}정거장이에요. 신분당선 승강장(B4)까지 경로를 지도에 표시했어요.`;
         out.blocks = null;
       }
@@ -1459,6 +1508,16 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
       const fix = t => typeof t !== "string" ? t
         : t.split(oDir).join(dir).split(oDir.replace(/\s+/g, "")).join(dir).split(oCircle || " ").join(circle || oCircle || "");
       route.steps.forEach(st => { for (const k of ["text", "line", "to", "from"]) if (st[k]) st[k] = fix(st[k]); });
+    }
+  }
+  // 신분당선 방면 승강장으로 가는데 답변에 승강장 서쪽·동쪽 안내가 없으면 붙인다 (AI가 승강장을 맞게 골라 서버가 글을 안 바꾼 경우)
+  if (!closedHit && !choice) {
+    const r = actions.find(a => a.type === "show_indoor_route" && a.to && a.to.placeId);
+    const sp = r ? placeById.get(r.to.placeId) : null;
+    const side = sp && sp.type === "승강장" && /신분당선/.test(sp.name) ? sbdSide(sp) : "";
+    if (side && !reply.text.includes(side)) {
+      reply.text = `${reply.text.trim()} ${sp.name.replace(/\s*승강장.*$/, "")}은 승강장 ${side} 가장자리에서 타요.`;
+      if (Array.isArray(out.blocks) && out.blocks.length) out.blocks = null;
     }
   }
   let blocks = sanitizeBlocks(out.blocks, byId, placeById).map(b => ({
