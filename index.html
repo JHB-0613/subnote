@@ -1980,7 +1980,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11e</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11f</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -5552,12 +5552,12 @@
        - '▶ 층별 길안내 시작'을 누르면 층별 모델로 돌아와 지금 층 구간만 그린다 (exitRouteOverview). 층 이동 자리의 주황 글자표를 누르면 다음 층.
        - 통짜 모델은 층 모델과 같은 월드 좌표라고 가정한다. 파일이 아직 없으면 층 모델을 겹쳐서 대신 쓴다(B2·B3가 같은 파일이면 하나만).
        - 반투명(깊이 안 씀)으로 그려 아래층 경로도 비쳐 보인다. 핀·시설 글자는 숨기고, 지도 탭은 받지 않는다.
-       경사면 따라 그리기:
-       - 층 이동 구간(앞 층 구간 끝 → 다음 층 구간 처음, 연결점 path가 있으면 그 점들을 거쳐)을 0.5m마다 나눠
-         통짜 모델 표면 높이(overviewSurfaceY)에 얹는다 → 계단·에스컬레이터 경사면을 따라 내려간다. 표면을 못 찾으면 직선으로 잇는다.
-       - 층 안 구간도 걸을 수 있는 칸의 표면 높이(격자 top)에 얹는다 (그리기만, 걸음 계산은 seg.points 그대로).
-       - 층별 보기에서는 층 이동 구간의 앞 절반은 앞 층, 뒤 절반은 다음 층에 그린다. 수평 거리가 0.3m 미만(엘리베이터, 지금 임시 연결점)이면
-         층별 보기에서는 안 그리고, 전체 보기에서만 세로 선으로 잇는다.
+       경사면 그리기:
+       - 층 이동 구간(앞 층 구간 끝 → 다음 층 구간 처음, 연결점 path가 있으면 그 점들을 거쳐)은 양 끝 ROUTE_RAMP_END_FLAT만 층 높이로 평평하게,
+         그 사이는 한 직선으로 끝까지 내려간다/올라간다 (routeTransferPoints, 통짜 모델 표면에 얹지 않는다).
+       - 층 안 구간은 걸을 수 있는 칸의 표면 높이(격자 top)에 얹는다 (그리기만, 걸음 계산은 seg.points 그대로).
+       - 층별 보기에서는 층 이동 구간 전체를 앞 층과 다음 층에 모두 그린다(계단을 끝까지 내려온 뒤 다음 층 길이 이어지게).
+         수평 거리가 0.3m 미만(엘리베이터)이면 층별 보기에서는 안 그리고, 전체 보기에서만 세로 선으로 잇는다.
        connectors.json 연결점에 선택 필드 path: [{x, z}] (ends[0] 쪽에서 마지막 끝 쪽 순서, 계단참 등 꺾이는 곳)를 넣을 수 있다. */
     // 통짜 모델. 사용자 models/gangnam/gangnam.glb(2026-12-10)는 새 층 모델 4개와 같은 축소 좌표·높이 → FLOOR_MODEL_TRANSFORM에 같은 값.
     const OVERVIEW_MODEL_MAP = { "강남역": "models/gangnam/gangnam.glb" };
@@ -5568,7 +5568,6 @@
     let overviewModel = null;           // { 통짜 모델 또는 겹친 층 모델 } THREE.Group
     let overviewModelKind = null;       // "combined" | "stacked"
     let overviewModelPromise = null;
-    const overviewRay = new THREE.Raycaster();
 
     function loadOverviewModel() {
       if (overviewModelPromise) return overviewModelPromise;
@@ -5622,23 +5621,11 @@
       return overviewModelPromise;
     }
 
-    // (x, z)에서 아래로 쏴서 yLo~yHi(±0.6m) 사이 표면 중 yGuess에 가장 가까운 높이. 위를 보는 면(바닥·계단 디딤면)을 우선한다.
-    // 못 찾거나 직선 높이(yGuess)와 ROUTE_SLOPE_MAX_DEV보다 멀면(다른 층 바닥 등) null → 직선으로 잇는다.
-    // 층 모델을 겹친 대신 모델(stacked)에는 계단 형상이 없어 층 바닥에 붙어 계단식으로 튀므로 쓰지 않는다
-    const ROUTE_SLOPE_MAX_DEV = 2.5;
-    function overviewSurfaceY(x, z, yLo, yHi, yGuess) {
-      if (!overviewModel || overviewModelKind !== "combined") return null;
-      overviewRay.set(new THREE.Vector3(x, yHi + 3, z), new THREE.Vector3(0, -1, 0));
-      overviewRay.far = (yHi - yLo) + 3.6;
-      const hits = overviewRay.intersectObject(overviewModel, true).filter(h => h.point.y >= yLo - 0.6 && h.point.y <= yHi + 0.6);
-      if (!hits.length) return null;
-      const up = hits.filter(h => h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.3);
-      const list = up.length ? up : hits;
-      const y = list.reduce((b, h) => Math.abs(h.point.y - yGuess) < Math.abs(b.point.y - yGuess) ? h : b).point.y;
-      return Math.abs(y - yGuess) <= ROUTE_SLOPE_MAX_DEV ? y : null;
-    }
-
-    // 층 이동 구간 점들 (segA 끝 → segB 처음). 수평 길이가 ROUTE_TRANSFER_MIN_XZ 미만이면 [a, b] 두 점(수직)과 vertical: true
+    // 층 이동 구간 점들 (segA 끝 → segB 처음). 수평 길이가 ROUTE_TRANSFER_MIN_XZ 미만이면 [a, b] 두 점(수직)과 vertical: true.
+    // 계단·에스컬레이터 연결점은 경사면 끝에서 0.6m 바깥 → 양 끝 ROUTE_RAMP_END_FLAT은 층 높이로 평평하게, 그 사이는 한 직선.
+    // ⚠️ 통짜 모델 표면에 얹지 않는다: 2호선 B1↔B2 계단은 위쪽 2m가 B1 바닥 면에 걸려 있다가 2.6m 뚝 떨어져
+    //    계단을 다 내려가기 전에 뛰어내린 것처럼 보였다 (2026-12-11 사용자 지적)
+    const ROUTE_RAMP_END_FLAT = 0.6;
     function routeTransferPoints(segA, segB) {
       const a = segA.points[segA.points.length - 1], b = segB.points[0];
       const conn = segA.exit && segA.exit.connector;
@@ -5649,27 +5636,25 @@
         if (ia > ib) mids.reverse();   // path는 ends[0] 쪽에서 시작
       }
       const xz = [{ x: a.x, z: a.z }, ...mids, { x: b.x, z: b.z }];
-      const legs = [];
-      let total = 0;
-      for (let i = 1; i < xz.length; i++) { const l = Math.hypot(xz[i].x - xz[i - 1].x, xz[i].z - xz[i - 1].z); legs.push(l); total += l; }
+      const cum = [0];   // 꺾이는 점까지의 수평 거리
+      for (let i = 1; i < xz.length; i++) cum.push(cum[i - 1] + Math.hypot(xz[i].x - xz[i - 1].x, xz[i].z - xz[i - 1].z));
+      const total = cum[cum.length - 1];
       if (total < ROUTE_TRANSFER_MIN_XZ) return { points: [{ x: a.x, y: a.y, z: a.z }, { x: b.x, y: b.y, z: b.z }], vertical: true, total };
-      const yLo = Math.min(a.y, b.y), yHi = Math.max(a.y, b.y);
-      const out = [{ x: a.x, y: a.y, z: a.z, d: 0 }];
-      let acc = 0;
-      for (let i = 1; i < xz.length; i++) {
-        const p0 = xz[i - 1], p1 = xz[i], len = legs[i - 1];
-        const n = Math.max(1, Math.ceil(len / NAV_CELL));
-        for (let s = 1; s <= n; s++) {
-          const t = s / n, d = acc + len * t;
-          const x = p0.x + (p1.x - p0.x) * t, z = p0.z + (p1.z - p0.z) * t;
-          const guess = a.y + (b.y - a.y) * (d / total);
-          const last = i === xz.length - 1 && s === n;
-          const y = last ? b.y : (overviewSurfaceY(x, z, yLo, yHi, guess) ?? guess);
-          out.push({ x, y, z, d });
-        }
-        acc += len;
-      }
-      return { points: out, vertical: false, total };
+      const flat = Math.min(ROUTE_RAMP_END_FLAT, total / 4);
+      const yAt = d => d <= flat ? a.y : d >= total - flat ? b.y : a.y + (b.y - a.y) * (d - flat) / (total - 2 * flat);
+      const xzAt = d => {
+        let i = 1;
+        while (i < cum.length - 1 && cum[i] < d) i++;
+        const len = cum[i] - cum[i - 1], t = len > 0 ? (d - cum[i - 1]) / len : 0;
+        return { x: xz[i - 1].x + (xz[i].x - xz[i - 1].x) * t, z: xz[i - 1].z + (xz[i].z - xz[i - 1].z) * t };
+      };
+      // 점 = 꺾이는 점 + 경사 시작·끝 (직선이라 그 사이 점은 필요 없다)
+      const ds = [...new Set([...cum, flat, total - flat])].sort((u, v) => u - v);
+      const points = ds.map(d => {
+        const q = d === 0 ? a : d === total ? b : xzAt(d);
+        return { x: q.x, y: d === 0 ? a.y : d === total ? b.y : yAt(d), z: q.z, d };
+      });
+      return { points, vertical: false, total };
     }
 
     // 층 안 구간을 그릴 점: 0.5m마다 걸을 수 있는 칸의 표면 높이(격자 top)를 보고, 바닥과 다른 곳(경사로 등)만 점을 넣는다
@@ -5821,17 +5806,17 @@
         segs.forEach((seg, k) => {
           const pts = routeDisplayPoints(seg).map(lift);
           addRouteRibbon(pts, seg.floor);
-          // 다음 층으로 넘어가는 구간: 계단·에스컬레이터 경사면을 따라 (routeTransferPoints)
+          // 다음 층으로 넘어가는 구간: 계단·에스컬레이터 경사면을 직선으로 끝까지 (routeTransferPoints)
           const next = segs[k + 1];
           if (next && seg.exit && next.entry && seg.points.length && next.points.length) {
             const tr = routeTransferPoints(seg, next);
             if (tr.vertical) {
               if (routeOverviewOn) addRouteRibbon(tr.points.map(lift), seg.floor);   // 엘리베이터(·지금 임시 연결점): 전체 보기에서만 세로 선
             } else {
+              // 층별 보기: 앞 층에서도 경사면 끝까지, 다음 층에서도 경사면 처음부터 (반만 그리면 중간에서 끊겨 뛰어내린 것처럼 보였다)
               const tp = tr.points.map(lift);
-              const half = tr.points.findIndex(q => q.d >= tr.total / 2);
-              addRouteRibbon(tp.slice(0, half + 1), seg.floor);   // 앞 절반은 앞 층, 뒤 절반은 다음 층 (가운데 점은 둘 다)
-              addRouteRibbon(tp.slice(half), next.floor);
+              addRouteRibbon(tp, seg.floor);
+              if (!routeOverviewOn) addRouteRibbon(tp, next.floor);
             }
           }
           const first = pts[0], last = pts[pts.length - 1];
