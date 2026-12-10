@@ -991,7 +991,8 @@ function platformForMessage(message, allPlaces) {
 // 역삼 쪽으로 가는 열차 = 역삼 방면 승강장에 내린다 (반대도 같음). 갈아탄 역(예: '교대에서 2호선으로 갈아타서')도 같은 방법.
 // 조건: 도착·하차 말(내렸·도착했·타고 왔 …) + '역이름(역)에서' + 강남역(질문에 '강남' 또는 지금 강남역 화면).
 // 두 방면 역이 함께 나오거나 2호선 역이 아니면(신분당선 판교 등) null → AI가 답한다
-const ARRIVAL_WORDS = /내렸|내려서|내려\s*있|하차했|하차해서|도착했|도착해서|도착함|타고\s*왔|에서\s*왔|왔는데|왔어|와서/;
+// '잠실역에서 출발해서 강남역에서 꽃집 들렀다가 교대역으로'(2026-12-10 사용자 예시)처럼 다른 역에서 출발해 강남역에 들르는 말도 강남역에서 내린 것으로 본다
+const ARRIVAL_WORDS = /내렸|내려서|내려\s*있|하차했|하차해서|도착했|도착해서|도착함|타고\s*왔|에서\s*왔|왔는데|왔어|와서|출발해서|출발했|출발하는데|출발할|타고\s*가다가/;
 const MAX_VIA = 5;
 function arrivalPlatformForMessage(message, allPlaces, atGangnam) {
   if (!ARRIVAL_WORDS.test(message)) return null;
@@ -1081,7 +1082,9 @@ const shopShortName = p => noSpace(String(p.name || "").replace(/\s*\(.*\)\s*$/,
 function shopKeywordIn(message, place, allPlaces) {
   if (!place || place.group !== "매장") return null;
   const msg = noSpace(message);
-  const words = [noSpace(place.type), ...String(place.type).split(/[\s,·/&]+/).map(noSpace)]
+  const base = [noSpace(place.type), ...String(place.type).split(/[\s,·/&]+/).map(noSpace)];
+  // 같은 업종 다른 이름도 (AI가 업종 '꽃가게'인 가게를 골랐는데 질문은 '꽃집', 2026-12-10 실제 시험)
+  const words = [...new Set([...base, ...base.flatMap(w => SHOP_SYNONYMS.find(g => g.includes(w)) || [])])]
     .filter(w => w.length >= 2 && !SHOP_GENERIC_WORDS.has(w))
     .sort((a, b) => b.length - a.length);
   const keyword = words.find(w => msg.includes(w)) || null;
@@ -1091,19 +1094,65 @@ function shopKeywordIn(message, place, allPlaces) {
   if (shopChoiceCandidates(keyword, allPlaces).some(p => shopShortName(p).length >= 2 && msg.includes(shopShortName(p)))) return null;
   return keyword;
 }
+// 같은 업종의 다른 이름 ('꽃집'이라 물어도 업종이 '꽃가게'인 SNOWFOX FLOWERS까지)
+const SHOP_SYNONYMS = [["꽃집", "꽃가게"], ["옷가게", "의류"], ["신발가게", "신발"], ["약국", "드럭스토어"]];
 function shopChoiceCandidates(keyword, allPlaces) {
-  return allPlaces.filter(p => p.group === "매장" && noSpace(p.type).includes(keyword)).slice(0, MAX_CHOICES);
+  const words = (SHOP_SYNONYMS.find(g => g.includes(keyword)) || [keyword]);
+  return allPlaces.filter(p => p.group === "매장" && words.some(w => noSpace(p.type).includes(w))).slice(0, MAX_CHOICES);
 }
 // show_indoor_route의 도착 또는 경유지가 업종으로만 말한 가게면 choose_route_place로 바꾼다 (경유 우선: 도착은 보통 정해진 곳)
 // 질문에 나온 현재 위치(출구 번호, 예: '10번 출구인데') → 그 출구 시설 (AI가 출발을 비웠을 때)
 function startHintIn(message, allPlaces) {
-  const m = noSpace(message).match(/([0-9]+)번출구(?:인데|야|에서|앞|근처|쪽|으로|로|이에요|입니다)/);
+  // '11번 출구로 나가는 길에'처럼 출구로 나가는 말은 도착이다 (destHintIn) → 출발로 보지 않는다
+  const m = noSpace(message).match(/([0-9]+)번출구(?:인데|야|에서|앞|근처|쪽(?!으로)|(?:으로|로)(?!나가|나갈|가|갈)|이에요|입니다)/);
   if (!m) return null;
   const n = Number(m[1]);
   const exit = allPlaces.find(p => p.type === "출구" && exitNumbersIn(p.name).has(n));
   return exit ? { placeId: exit.id } : null;
 }
-function toRouteChoice(actions, message, allPlaces) {
+// 경유 후보를 고를 때 도착 (2026-12-10 사용자 요청: 질문에서 도착지를 알아서 정하기).
+// AI가 도착을 비웠으면 질문에서 찾는다: ① 'N번 출구로 나가/가' → 그 출구 ② 2호선 역 이름(방면) → 그 승강장, '2호선·지하철 타러'만 있으면 두 승강장 모두 후보
+// ③ 질문에 이름이 나온 시설·가게(후보 업종 빼고) ④ 종류 이름(예: '화장실') → 그 종류 모두 후보 (최대 MAX_TO_OPTIONS).
+// 후보가 여럿이면 { toOptions } → 앱이 고른 경유지에서 걸어서 가장 가까운 곳을 도착으로 한다
+const MAX_TO_OPTIONS = 10;
+function destHintIn(message, allPlaces, keyword, usedIds, arrival = null) {
+  const msg = noSpace(message);
+  // 승강장은 출발과 같아도 된다 (잠실에서 와 교대 방면에 내려 꽃집에 들렀다가 다시 교대 방면을 탐)
+  const ok = p => (p.type === "승강장" || !usedIds.has(p.id)) && !(keyword && p.group === "매장" && noSpace(p.type).includes(keyword));
+  const ex = msg.match(/([0-9]+)번출구(?:쪽)?(?:으로|로|까지)(?:나가|나갈|가|갈)/);
+  if (ex) {
+    const exit = allPlaces.find(p => p.type === "출구" && exitNumbersIn(p.name).has(Number(ex[1])) && ok(p));
+    if (exit) return { to: { placeId: exit.id } };
+  }
+  // 다른 역에서 와서 내렸으면 그 출발역 이름('잠실역에서')은 빼고 목적지 역을 찾는다 → 목적지 쪽 방면 승강장
+  const platMsg = arrival ? message.replace(new RegExp(`${arrival.name}(역)?\\s*에서`, "g"), " ") : message;
+  const plat = platformForMessage(platMsg, allPlaces);
+  if (plat && ok(plat.place)) return { to: { placeId: plat.place.id }, station: plat.name };
+  if (!arrival && /2호선|승강장|지하철|전철|열차/.test(msg)) {   // 내린 경우의 '2호선'은 타고 온 열차라 도착 단서가 아니다
+    const plats = allPlaces.filter(p => p.type === "승강장" && /2호선/.test(p.name + (p.desc || "")) && ok(p));
+    if (plats.length === 1) return { to: { placeId: plats[0].id } };
+    if (plats.length > 1) return { to: null, toOptions: plats.map(p => ({ placeId: p.id })) };
+  }
+  const named = allPlaces.filter(p => ok(p) && !PLACE_NEAR_ONLY.has(p.type) && p.type !== "승강장" && shopShortName(p).length >= 2 && msg.includes(shopShortName(p)));
+  if (named.length) return { to: { placeId: named.sort((a, b) => shopShortName(b).length - shopShortName(a).length)[0].id } };
+  const types = [...new Set(allPlaces.filter(p => ok(p) && p.group !== "매장" && !PLACE_NEAR_ONLY.has(p.type) && p.type !== "승강장").map(p => p.type))]
+    .filter(t => t.length >= 2 && msg.includes(noSpace(t))).sort((a, b) => b.length - a.length);
+  if (types.length) {
+    const list = allPlaces.filter(p => p.type === types[0] && ok(p)).slice(0, MAX_TO_OPTIONS);
+    if (list.length === 1) return { to: { placeId: list[0].id } };
+    if (list.length > 1) return { to: null, toOptions: list.map(p => ({ placeId: p.id })) };
+  }
+  return null;
+}
+// 그 업종 가게를 '들르는' 말인가: 낱말 바로 뒤(10자 안)에 '들르·거쳐·경유', 또는 앞에 '가는 길에·가기 전에·타기 전에'
+// ('GS25 들렀다가 카페 가고 싶어' → 들렀은 GS25 쪽이라 카페는 도착)
+function viaWordFor(message, keyword) {
+  const msg = noSpace(message), at = msg.indexOf(keyword);
+  if (at < 0) return false;
+  return /들르|들렀|들러|들를|거쳐|경유/.test(msg.slice(at + keyword.length, at + keyword.length + 10)) || /가는길에|가기전에|타기전에|타러가기전|나가기전에/.test(msg.slice(0, at));
+}
+function toRouteChoice(actions, message, allPlaces, arrival = null) {
+  let destStation = null;   // 도착 승강장을 고른 목적지 역 이름 (답변 글에 씀)
   let ri = actions.findIndex(a => a.type === "show_indoor_route");
   // AI가 경로 대신 시설 이동(focus_place)만 낸 경우도 같다 ('10번 출구인데 카페 가고 싶어' → focus_place 카페, 2026-12-10 실제 시험)
   if (ri < 0) {
@@ -1124,7 +1173,7 @@ function toRouteChoice(actions, message, allPlaces) {
   if (!role && ra.to && ra.to.placeId) {
     const k = shopKeywordIn(message, byId.get(ra.to.placeId), allPlaces);
     // '가는 길에 편의점 들르고 싶어'인데 AI가 그 가게를 도착에 넣은 경우는 경유로 (버튼 강조만 바뀐다)
-    if (k) { role = /들르|들렀|들러|가는\s*길에|거쳐|경유/.test(message) ? "via" : "end"; keyword = k; }
+    if (k) { role = viaWordFor(message, k) ? "via" : "end"; keyword = k; }
   }
   if (!role) return null;
   const cands = shopChoiceCandidates(keyword, allPlaces);
@@ -1134,8 +1183,18 @@ function toRouteChoice(actions, message, allPlaces) {
   const act = { type: "choose_route_place", from: ra.from || startHintIn(message, allPlaces), to: toIsCand ? null : (ra.to || null),
     candidates: cands.map(p => ({ placeId: p.id })), role, label: keyword };
   if (via.length) act.via = via;
-  console.log("AI route choice", role, keyword, cands.length);
-  return { index: ri, act };
+  if (!act.to) {
+    const used = new Set([act.from, ...(act.via || [])].filter(e => e && e.placeId).map(e => e.placeId));   // 출발·이미 정한 경유지는 도착이 아니다
+    const d = destHintIn(message, allPlaces, keyword, used, arrival);
+    if (d) {
+      act.to = d.to;
+      if (d.toOptions) act.toOptions = d.toOptions;
+      if (d.station) destStation = d.station;
+      act.role = "via";   // 도착이 따로 있으면 이 가게는 가는 길에 들르는 곳
+    }
+  }
+  console.log("AI route choice", act.role, keyword, cands.length, act.to ? act.to.placeId : act.toOptions ? `opts ${act.toOptions.length}` : "no dest");
+  return { index: ri, act, destStation };
 }
 
 function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = [], message = "", arrival = null) {
@@ -1221,7 +1280,8 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     const viaHasNamedPin = namedPin && via.some(v => v.pinId === String(namedPin.id));
     // 경유지가 그 핀이면 바꾸지 않는다 ('타르트집을 들러서 10번 출구로')
     if (to && to.placeId && namedPin && !viaHasNamedPin && !placeNamedIn(message, placeById.get(to.placeId))) { to = { pinId: String(namedPin.id) }; swappedToPin = true; }
-    if (to) {
+    // 도착 없이 경유지만 있어도 받는다 ('2호선 타러 가는 길에 편의점' → AI가 도착을 비움, 0.10부터 도착 null 허용 → 아래 후보 고르기에서 도착을 찾는다)
+    if (to || via.length) {
       actions = actions.filter(a => a.type !== "focus_pin" && a.type !== "focus_place");
       const act = { type: "show_indoor_route", from, to };
       if (via.length) act.via = via;
@@ -1271,8 +1331,12 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
       const cur = actions.find(a => a.type === "show_indoor_route");
       const curPlace = cur && cur.to && cur.to.placeId ? allPlaces.find(p => p.id === cur.to.placeId) : null;
       if (!cur) {
+        // AI가 가게 하나만 보여 줬으면('교대 방면 타기 전에 카페 들를래' → focus_place 카페) 그 가게는 경유지로 남긴다 → 아래 후보 고르기
+        const shopFocus = actions.find(a => a.type === "focus_place" && (allPlaces.find(p => p.id === a.placeId) || {}).group === "매장");
         actions = actions.filter(a => a.type !== "focus_pin" && a.type !== "focus_place");
-        actions.push({ type: "show_indoor_route", from: null, to: { placeId: hit.place.id } });
+        const act = { type: "show_indoor_route", from: null, to: { placeId: hit.place.id } };
+        if (shopFocus) act.via = [{ placeId: shopFocus.placeId }];
+        actions.push(act);
         platformFix = hit;
       } else if (curPlace && curPlace.type === "승강장" && curPlace.id !== hit.place.id) {
         cur.to = { placeId: hit.place.id };
@@ -1294,10 +1358,10 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
   }
 
   // 0.11 업종으로만 말한 가게 → 후보 고르기 (경로를 바로 그리지 않는다)
-  let choice = null;
+  let choice = null, choiceDestStation = null;
   if (places.length) {
-    const c = toRouteChoice(actions, message, allPlaces);
-    if (c) { actions = [c.act]; choice = c.act; }   // 후보를 고르는 동안 다른 이동·경로·필터는 하지 않는다
+    const c = toRouteChoice(actions, message, allPlaces, arrival);
+    if (c) { actions = [c.act]; choice = c.act; choiceDestStation = c.destStation; }   // 후보를 고르는 동안 다른 이동·경로·필터는 하지 않는다
   }
 
   const reply = { text: typeof out.replyText === "string" && out.replyText ? stripPlaceIds(stripMarkdown(out.replyText)) : "답변이 비어 있습니다." };
@@ -1318,9 +1382,16 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
   if (choice) {
     const epName = ep => !ep ? "" : ep.placeId ? String((placeById.get(ep.placeId) || {}).name || "").replace(/\s*\(.*\)\s*$/, "").trim()
       : ep.pinId ? String((byId.get(ep.pinId) || {}).title || "") : "";
-    const fromName = epName(choice.from), toName = epName(choice.to);
+    const optsName = () => {   // 도착 후보가 여럿이면 그 종류 이름 ('2호선 승강장', '화장실')
+      const ps = (choice.toOptions || []).map(o => placeById.get(o.placeId)).filter(Boolean);
+      if (!ps.length) return "";
+      return ps[0].type === "승강장" ? "2호선 승강장" : ps[0].type;
+    };
+    const fromName = epName(choice.from), toName = epName(choice.to) || optsName();
     const head = arrival ? `${arrival.name}에서 오는 2호선 열차는 강남역 ${arrival.place.name.replace(/\s*\(.*\)\s*$/, "")}에 서요. ` : "";
-    const text = head + (choice.role === "via"
+    const text = head + (choice.role === "via" && choiceDestStation && toName
+      ? `${choice.label}에 들른 뒤 ${choiceDestStation}역으로 가려면 ${toName}에서 타면 돼요. 아래 ${choice.label} 후보 중 들를 곳을 골라 주세요 (경유로 고르면 ${toName}까지 경로를 그려요).`
+      : choice.role === "via"
       ? `${toName ? toName + " 가는 길에 " : "가는 길에 "}들를 ${choice.label} 후보예요. 아래에서 경유지(또는 도착)로 골라 주세요.`
       : `${fromName ? fromName + "에서 갈 수 있는 " : ""}${choice.label} 후보예요. 아래에서 도착(또는 경유지)으로 골라 주세요.`);
     reply.text = stripMarkdown(text);

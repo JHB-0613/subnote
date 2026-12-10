@@ -1214,6 +1214,16 @@
       color: #ffffff;
     }
     .ai-reply-close { border: none; background: none; font-size: 14px; cursor: pointer; color: #6b7280; }
+    /* 손잡이(2026-12-10): 끌어 내리면 머리 줄 + 요약 한 줄만, 올리거나 누르면 펼침. 답변을 내려도 손잡이는 위에 붙어 있게 sticky */
+    .ai-reply-grip { position: sticky; top: -14px; z-index: 2; height: 22px; margin: -14px -16px 0; background: #ffffff; cursor: grab; touch-action: none; border-radius: 20px 20px 0 0; }
+    .ai-reply-grip::before { content: ""; position: absolute; left: 50%; width: 44px; margin-left: -22px; top: 9px; height: 4px; border-radius: 2px; background: #cbd5e1; }
+    .ai-reply-head { cursor: grab; touch-action: none; gap: 8px; }
+    .ai-reply-mini { display: none; flex: 1; min-width: 0; font-size: 12px; font-weight: 800; color: #1f2937; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ai-reply-panel.collapsed { overflow: hidden; padding-bottom: 10px; }
+    .ai-reply-panel.collapsed > :not(.ai-reply-grip):not(.ai-reply-head) { display: none !important; }
+    .ai-reply-panel.collapsed .ai-reply-head { margin-bottom: 0; }
+    .ai-reply-panel.collapsed .ai-reply-mini { display: block; }
+    .ai-reply-panel.collapsed #ai-reply-label { display: none; }
     .ai-reply-text { line-height: 1.55; white-space: pre-wrap; }
     .ai-reply-text.loading { color: #9ca3af; }
     .ai-reply-text:empty { display: none; }
@@ -1871,8 +1881,10 @@
 
       <!-- AI 답변 패널 -->
       <div class="ai-reply-panel" id="ai-reply-panel">
-        <div class="ai-reply-head">
+        <div class="ai-reply-grip" id="ai-reply-grip" role="button" tabindex="0" aria-label="AI 답변 창 내리기·올리기" aria-expanded="true"></div>
+        <div class="ai-reply-head" id="ai-reply-head">
           <span id="ai-reply-label">AI 어시스턴트</span>
+          <span class="ai-reply-mini" id="ai-reply-mini"></span>
           <button class="ai-reply-close" onclick="closeAiReply()">✕</button>
         </div>
         <div class="ai-reply-text" id="ai-reply-text"></div>
@@ -2031,7 +2043,7 @@
       <!-- 앱 정보: 버전은 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
       <section class="account-card info-card" aria-labelledby="app-info-title">
         <h3 id="app-info-title">앱 정보</h3>
-        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10c</b></div>
+        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10d</b></div>
         <div class="info-row"><span>실내 지도 지원</span><b>강남역</b></div>
       </section>
       <!-- 설정: 로그인과 상관없이 보이고, 이 휴대폰(localStorage)에만 저장한다. 새 설정은 .setting-item으로 이어 붙인다 -->
@@ -3415,15 +3427,40 @@
       return true;
     }
     // 후보를 도착 또는 경유로 고름 → 경로 찾기 화면 (이미 정해진 출발·도착·경유지는 그대로)
-    function pickAiRouteChoice(action, place, kind) {
+    async function pickAiRouteChoice(action, place, kind) {
       const cand = { placeId: place.id };
       const fixedVia = Array.isArray(action.via) ? action.via.filter(v => v && typeof v === "object") : [];
       const name = place.name.replace(/\s*\(.*\)\s*$/, "");
+      // 경유로 고르면 도착 = 질문에서 찾은 곳(action.to). 여러 곳 중 하나면(toOptions: '2호선 타러' → 두 승강장, '화장실' → 화장실 모두)
+      // 고른 가게에서 걸어서 가장 가까운 곳 (2026-12-10 사용자 요청: 도착지를 질문에서 알아서 정하기)
+      let to = action.to || null;
+      if (kind !== "end" && !to && Array.isArray(action.toOptions) && action.toOptions.length) to = await nearestAiOption(place, action.toOptions);
       const act = kind === "end"
         ? { from: action.from || null, to: cand, via: fixedVia }
-        : { from: action.from || null, to: action.to || null, via: [...fixedVia, cand].slice(0, ROUTE_VIA_MAX) };
-      const note = kind === "end" ? `${name}까지 경로를 표시했어요` : `${name}을(를) 경유지로 넣었어요`;
-      startAiIndoorRoute(act, note).then(ok => { if (!ok) showToast("경로를 만들지 못했어요. 지도에서 직접 골라 주세요"); });
+        : { from: action.from || null, to, via: [...fixedVia, cand].slice(0, ROUTE_VIA_MAX) };
+      const toPlace = kind !== "end" && to && to.placeId ? findPlaceById(to.placeId) : null;
+      const note = kind === "end" ? `${name}까지 경로를 표시했어요`
+        : toPlace ? `${name}을(를) 들러 ${toPlace.name.replace(/\s*\(.*\)\s*$/, "")}까지 가는 경로예요` : `${name}을(를) 경유지로 넣었어요`;
+      const ok = await startAiIndoorRoute(act, note);
+      if (!ok) showToast("경로를 만들지 못했어요. 지도에서 직접 골라 주세요");
+    }
+    // 도착 후보(placeId 목록) 중 기준 시설에서 걸어서 가장 가까운 곳 (길을 못 찾으면 같은 층 직선거리)
+    async function nearestAiOption(fromPlace, options) {
+      const g0 = await loadNavGrid(fromPlace.floor).catch(() => null);
+      const start = { floor: fromPlace.floor, x: fromPlace.routeX, y: g0 ? g0.floorY : 0, z: fromPlace.routeZ };
+      let best = null, bestD = Infinity;
+      for (const o of options) {
+        const p = o && o.placeId ? findPlaceById(o.placeId) : null;
+        if (!p) continue;
+        let d = p.floor === start.floor ? Math.hypot(p.routeX - start.x, p.routeZ - start.z) + 1e4 : 2e4;
+        try {
+          const g = await loadNavGrid(p.floor);
+          const r = await planIndoorRoute(start, { floor: p.floor, x: p.routeX, y: g.floorY, z: p.routeZ });
+          if (!r.error && Number.isFinite(r.length)) d = r.length;
+        } catch (err) { /* 직선거리로 */ }
+        if (d < bestD) { bestD = d; best = { placeId: p.id }; }
+      }
+      return best;
     }
 
     function isValidAiCategoryAction(a) {
@@ -3495,6 +3532,7 @@
       const textEl = document.getElementById("ai-reply-text");
       textEl.textContent = "생각하는 중...";
       textEl.classList.add("loading");
+      setAiReplyCollapsed(false);
       document.getElementById("ai-reply-blocks").replaceChildren();
       document.getElementById("ai-route-list").replaceChildren();
       document.getElementById("ai-pin-chips").replaceChildren();
@@ -3579,8 +3617,59 @@
       });
 
       document.getElementById("ai-reply-panel").classList.add("show");
+      setAiReplyCollapsed(false);   // 새 답변은 펼쳐서
       syncBackGuard();   // 응답은 나중에 도착하므로 여기서 뒤로가기 가드를 맞춘다
     }
+
+    /* AI 답변 창 내리기·올리기 (2026-12-10 사용자 요청: 경로 패널처럼 위쪽 바로). 손잡이·머리 줄을 아래로 끌면 접힘
+       (머리 줄 + 답변 첫 줄 #ai-reply-mini), 위로 끌거나 손잡이를 누르면 펼침. 새 답변·새 질문이면 다시 펼친다 */
+    let aiReplyCollapsed = false;
+    function setAiReplyCollapsed(on) {
+      const panel = document.getElementById("ai-reply-panel");
+      aiReplyCollapsed = !!on;
+      panel.classList.toggle("collapsed", aiReplyCollapsed);
+      document.getElementById("ai-reply-grip").setAttribute("aria-expanded", aiReplyCollapsed ? "false" : "true");
+      if (aiReplyCollapsed) {
+        const src = document.getElementById("ai-reply-text").textContent || document.getElementById("ai-reply-blocks").textContent || "";
+        document.getElementById("ai-reply-mini").textContent = src.replace(/\s+/g, " ").trim();
+        panel.scrollTop = 0;
+      }
+    }
+    (function setupAiReplyDrag() {
+      const panel = document.getElementById("ai-reply-panel");
+      const grip = document.getElementById("ai-reply-grip");
+      const head = document.getElementById("ai-reply-head");
+      let drag = null;
+      const down = (e) => {
+        if (e.target.closest("button")) return;   // 닫기(✕)는 그대로
+        drag = { id: e.pointerId, y0: e.clientY, dy: 0, onGrip: e.currentTarget === grip };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      };
+      const move = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        drag.dy = e.clientY - drag.y0;
+        const dy = aiReplyCollapsed ? Math.min(0, drag.dy) : Math.max(0, drag.dy);
+        panel.style.transform = `translateY(${Math.round(dy * 0.5)}px)`;
+      };
+      const up = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const { dy, onGrip } = drag;
+        drag = null;
+        panel.style.transform = "";
+        if (dy > ROUTE_PANEL_DRAG_PX) setAiReplyCollapsed(true);
+        else if (dy < -ROUTE_PANEL_DRAG_PX) setAiReplyCollapsed(false);
+        else if (Math.abs(dy) < 6 && (onGrip || aiReplyCollapsed)) setAiReplyCollapsed(!aiReplyCollapsed);
+      };
+      [grip, head].forEach(el => {
+        el.addEventListener("pointerdown", down);
+        el.addEventListener("pointermove", move);
+        el.addEventListener("pointerup", up);
+        el.addEventListener("pointercancel", up);
+      });
+      grip.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAiReplyCollapsed(!aiReplyCollapsed); }
+      });
+    })();
 
     // 경로 단계 한 줄 설명. text가 있으면 그대로, 없으면 kind로 만든다.
     function describeRouteStep(s) {
@@ -3972,6 +4061,9 @@
        윗면은 빛을 받지 않는 재질, 같은 칸 벽(윗면과 같은 부모 묶음)은 빛을 받는 같은 색 재질 — 3D에서 칸 전체가 색 상자로 보인다.
        같은 묶음은 재질을 같이 쓴다(층 모델을 지울 때 함께 dispose). 칸을 못 찾은 가게는 그대로 회색 */
     const SHOP_CAP_MAX_AREA = 80;
+    const SHOP_TOP_MIN_COUNT = 10;     // 이만큼 모인 높이만 가게 칸 윗면으로 본다
+    const SHOP_SPLIT_GAP_M = 0.1;      // 한 가게 칸 사이가 이보다 벌어져 있으면 떨어진 칸 → 칸 묶음마다 이름 글자
+    const shopLabelSpots = new Map();  // "자료 url#facilities 번호" → [{x, z}] 떨어진 칸 묶음 가운데 (applyShopCellColors가 채움)
     const SHOP_MERGE_GAP_M = 0.6;      // 맞닿음 = 벽 두께 안
     const SHOP_MERGE_CENTER_M = 0.8;
     const SHOP_MERGE_FILL = 0.8;
@@ -3995,8 +4087,14 @@
         if (b.max.y - b.min.y < 0.1 && area > 0.5 && area < SHOP_CAP_MAX_AREA) caps.push({ mesh: c, b, area });
       });
       if (!caps.length) return;
-      const topY = Math.max(...caps.map(cp => cp.b.max.y));
-      const tops = caps.filter(cp => cp.b.max.y > topY - 0.3);   // 가게 칸 윗면 높이
+      // 가게 칸 윗면 높이 = 평평한 면이 SHOP_TOP_MIN_COUNT개 이상 모인 가장 높은 높이
+      // (2026-12-10 B1 모델에 동쪽 8.7m 구조물이 생겨 그냥 가장 높은 면을 고르면 그 윗면 하나만 잡혔다)
+      const byY = new Map();
+      caps.forEach(cp => { const k = Math.round(cp.b.max.y * 10); byY.set(k, (byY.get(k) || 0) + 1); });
+      const levels = [...byY].filter(([, n]) => n >= SHOP_TOP_MIN_COUNT).map(([k]) => k / 10);
+      if (!levels.length) return;
+      const topY = Math.max(...levels);
+      const tops = caps.filter(cp => Math.abs(cp.b.max.y - topY) < 0.3);
       const onWall = [];
       const owner = new Map();   // 윗면 → 가게
       const chosen = new Map();  // 가게 → [윗면]
@@ -4061,6 +4159,29 @@
           chosen.set(sh, bestSet);
         }
       });
+      // 떨어진 칸 (2026-12-10 사용자 요청: 포르테·핑크리본처럼 모델에서 떨어진 두 칸이면 이름을 양쪽에) —
+      // 가게의 칸들을 맞닿음(SHOP_SPLIT_GAP_M 안)으로 묶고, 묶음이 둘 이상이면 묶음마다 가운데를 글자 자리로 (renderFacilityLabels)
+      const spots = new Map();
+      chosen.forEach((list, sh) => {
+        if (list.length < 2) return;
+        const blocks = [];
+        list.forEach(cp => {
+          const hit = blocks.filter(bl => bl.some(o => gap(o, cp) <= SHOP_SPLIT_GAP_M));
+          const merged = [cp].concat(...hit);
+          hit.forEach(bl => blocks.splice(blocks.indexOf(bl), 1));
+          blocks.push(merged);
+        });
+        if (blocks.length < 2) return;
+        spots.set(`${url}#${data.facilities.indexOf(sh)}`, blocks.map(bl => {
+          const u = unionOf(bl);
+          return { x: (u.minX + u.maxX) / 2, z: (u.minZ + u.maxZ) / 2 };
+        }));
+      });
+      const prevKeys = [...shopLabelSpots.keys()].filter(k => k.startsWith(url + "#"));
+      const changed = prevKeys.length !== spots.size || [...spots.keys()].some(k => !shopLabelSpots.has(k));
+      prevKeys.forEach(k => shopLabelSpots.delete(k));
+      spots.forEach((v, k) => shopLabelSpots.set(k, v));
+      if (changed) renderFacilityLabels();
       // 같은 칸의 벽(같은 부모 묶음 = 벽 4 + 바닥 + 윗면). 칸 밖으로 나가는 메시가 있으면 묶음이 아니라 보고 건드리지 않는다
       const cellParts = cp => {
         const sibs = cp.mesh.parent ? cp.mesh.parent.children.filter(o => o !== cp.mesh && o.isMesh && !Array.isArray(o.material)) : [];
@@ -7906,9 +8027,13 @@
           if (posEditMode) applyPendingNameEdit(it, url);   // 저장 전에 바꿔 둔 이름
           const st = FACILITY_STYLE[it.styleType] || FACILITY_STYLE_DEFAULT;
           const tex = getFacilityLabelTexture(it.text, st.color);
+          // 떨어진 두 칸 가게는 칸 묶음마다 글자 하나씩 (위치 편집 모드는 파일 자리 하나만 — 끌어 옮길 자리)
+          const spots = (!posEditMode && it.src[0] === "facilities" && shopLabelSpots.get(`${url}#${it.src[1]}`)) || [{ x: it.x, z: it.z }];
+          spots.forEach((spot, si) => {
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
           sp.center.set(0.5, 0.5);
-          sp.position.set(it.x, y, it.z);
+          sp.position.set(spot.x, y, spot.z);
+          sp.userData.extraSpot = si > 0;
           sp.renderOrder = 15;   // 경로선(20~)보다 아래
           // px·hPx = 화면 폭·높이 (한 줄 높이가 FACILITY_LABEL_PX, 줄이 늘면 hPx가 커진다)
           sp.userData.routeMarker = { px: tex.userData.w * FACILITY_LABEL_PX / tex.userData.lineH, hPx: tex.userData.h * FACILITY_LABEL_PX / tex.userData.lineH, aspect: tex.userData.h / tex.userData.w };
@@ -7919,6 +8044,7 @@
             routeX: hasWalk ? it.walkX : it.x, routeZ: hasWalk ? it.walkZ : it.z, hasWalk, url, src: it.src };
           if (posEditMode) applyPendingPosEdit(sp);   // 위치 편집: 저장 전에 옮겨 둔 자리 (층을 바꿨다 와도 유지)
           built.push(sp);
+          });
         });
       }
       if (token !== facilityLabelsToken) { built.forEach(o => o.material.dispose()); return; }   // 그새 다시 불렸으면 버림
