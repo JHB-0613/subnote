@@ -45,8 +45,8 @@
       --brand-soft: #eef0fd;
       --brand-grad: linear-gradient(120deg, #5b6bd5 0%, #7a5cc0 100%);
       --page-bg: #f6f6fc;
-      --header-h: 119px;       /* 공통 머리글 높이 = 목업 상태표시줄 44px + 피그마 머리글 75px (전체 화면에서는 아래 미디어 규칙에서 바꾼다) */
-      --home-handle-h: 62px;   /* 홈 시트 아래 손잡이 줄 높이 = 지도 화면에서 위에 남는 줄 (피그마 드래그 힌트 46 + 위아래 8) */
+      --header-h: 104px;       /* 공통 머리글 높이 = 목업 상태표시줄 44px + 머리글 60px(피그마 75px의 80%, 2026-12-11 사용자 요청) (전체 화면에서는 아래 미디어 규칙에서 바꾼다) */
+      --home-handle-h: 44px;   /* 홈 시트 아래 손잡이 줄 높이 = 지도 화면에서 위에 남는 줄 (드래그 힌트 32(피그마 46의 70%) + 위아래 6) */
     }
 
     * {
@@ -109,7 +109,7 @@
       }
 
       /* 상단바가 사라진 만큼 헤더 여백 최적화 (노치 및 펀치홀 대응) */
-      :root { --header-h: calc(75px + env(safe-area-inset-top, 0px)); }   /* 피그마 머리글 75px + 노치 */
+      :root { --header-h: calc(60px + env(safe-area-inset-top, 0px)); }   /* 머리글 60px(피그마의 80%) + 노치 */
       .figma-header {
         padding-top: env(safe-area-inset-top, 0px) !important;
       }
@@ -1417,12 +1417,14 @@
     .home-scroll .sn-quick__item:active { transform: scale(0.99); }
     .home-scroll .sn-quick__text { word-break: keep-all; }
     .home-scroll .sn-quick__list { list-style: none; margin-bottom: 0; padding: 0; }
-    .home-handle-wrap { flex-shrink: 0; height: var(--home-handle-h); padding: 8px var(--sn-page-padding, 24px); box-sizing: border-box; }
-    .home-handle.sn-drag-hint { height: 100%; box-sizing: border-box; cursor: grab; touch-action: none; user-select: none; }
+    .home-handle-wrap { flex-shrink: 0; height: var(--home-handle-h); padding: 6px var(--sn-page-padding, 24px); box-sizing: border-box; }
+    .home-handle.sn-drag-hint { height: 100%; box-sizing: border-box; padding-bottom: 4px; border-radius: 16px; cursor: grab; touch-action: none; user-select: none; }
+    .home-handle.sn-drag-hint::before { top: 4px; }
+    .home-handle.sn-drag-hint > span { line-height: 16px; }
     .home-handle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
     /* 접힌 동안(지도 화면)은 끄는 막대를 아래쪽에: 아래로 내려 펼친다 */
-    .home-sheet.collapsed .home-handle.sn-drag-hint { align-items: flex-start; padding: 9px 0 0; }
-    .home-sheet.collapsed .home-handle.sn-drag-hint::before { top: auto; bottom: 7px; }
+    .home-sheet.collapsed .home-handle.sn-drag-hint { align-items: flex-start; padding: 3px 0 0; }
+    .home-sheet.collapsed .home-handle.sn-drag-hint::before { top: auto; bottom: 4px; }
 
     .toast-msg {
       position: absolute;
@@ -1570,6 +1572,17 @@
     .route-view-toggle { border: 1px solid var(--sn-border-input); background: var(--sn-bg-surface, #fff); color: var(--sn-text-strong); }
     .route-view-toggle.is-primary { min-height: 54px; border-color: transparent; background: var(--sn-grad-primary); color: #fff; font-size: 16px; box-shadow: var(--sn-shadow-primary); }
     :is(.route-point, .route-step, .route-view-toggle, .route-next-floor, .route-swap):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    /* ===== 머리글 80% (2026-12-11 사용자 요청): 피그마 75px → 60px, 로고 100×43 → 80×34, 버튼 44 → 35px(아이콘 16px).
+       css/sn이 이 <style>보다 뒤에 오므로 .figma-header로 범위를 좁혀 덮어쓴다. 버튼은 작아진 만큼 ::after로 누르는 자리를 넓힌다 ===== */
+    .figma-header .sn-header__logo { width: 80px; height: 34px; }
+    .figma-header .sn-header__actions { gap: 8px; }
+    .figma-header .sn-icon-btn { position: relative; width: 35px; height: 35px; border-radius: 50%; }
+    .figma-header .sn-icon-btn .sn-icon { width: 16px; height: 16px; }
+    .figma-header .sn-icon-btn::after { content: ""; position: absolute; inset: -5px; }
+    /* ===== 노선도 제목 줄 80% (2026-12-11 사용자 요청): 피그마 72px → 58px. css/sn/screens.css가 뒤에 와서 클래스 두 개로 덮어쓴다 ===== */
+    .map-title-block.sn-seoul__titlebar { height: 58px; padding: 9px 20px 0; }
+    .map-title-block .sn-seoul__title { font-size: 16px; line-height: 22px; }
+    .map-title-block .sn-seoul__desc { margin-top: 3px; font-size: 11.5px; line-height: 17px; }
   </style>
   <!-- 피그마 디자인 (2026-12-11, design/subnote-ui 패키지 → css/sn·img/sn). sn- 클래스만 쓰므로 기존 CSS와 이름이 겹치지 않는다.
        글꼴 Noto Sans KR은 프로젝트에 넣은 파일(글자 범위별로 나뉘어 화면에 나온 글자의 파일만 받음) -->
@@ -1985,7 +1998,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11i</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11j</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
