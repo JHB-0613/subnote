@@ -1,5 +1,5 @@
 sub note 변경 기록 — 2026-12-10
-커밋 2개 (오래된 것부터)
+커밋 3개 (오래된 것부터)
 ============================================================
 
 1. [04:53] 새 화면: 홈(AI 질문) ↔ 노선도, 저장 페이지, 마이페이지 새 모양, 커뮤니티 삭제
@@ -60,3 +60,42 @@ sub note 변경 기록 — 2026-12-10
     [수정] ai-backend/lib/ai-chat.js
     [수정] index.html
     [수정] schemas/ai-chat.v0.json
+
+------------------------------------------------------------
+
+3. [22:11] 새 B2~B4·통짜 모델 반영: 층 연결점 20개를 모델의 계단·에스컬레이터·엘리베이터 자리로, 2호선 승강장 자리 다시 잡기, 앱 버전 2026-12-10c
+   커밋 54ea38e · 500₩
+
+   모델(사용자 2026-12-10):
+   - gangnam_B2~B4.glb가 B1과 같은 축소 좌표(1 = 약 18.4m)로 새로 만들어짐. B2와 B3는 이제 다른 파일.
+   - gangnam_B1.glb: 2호선 계단 구멍·신분당선 연결 에스컬레이터 자리 조정 등 일부 수정.
+   - gangnam.glb(통짜): 새 층 모델 4개와 같은 좌표·높이.
+
+   앱(index.html):
+   - FLOOR_MODEL_TRANSFORM에 B2·B3·B4·gangnam.glb를 B1과 같은 값(GANGNAM_MODEL_TRANSFORM: scale 18.44, x 34.48, y 10.9, z 1.53, gray 0.36)으로 등록.
+     같은 변환이라 나침반 보정(13°)은 그대로. 바닥 높이(앱 좌표): B1 11.4, B2 3.5, B3 -5.7, B4 -17.3.
+   - 전체 경로 보기(OVERVIEW_MODEL_MAP)를 gangnam_all.glb(없던 파일) → gangnam.glb로. 이제 층 모델을 겹치지 않고 통짜 모델 위에 경로를 그리며,
+     에스컬레이터 경사면을 따라 경로선이 내려간다.
+
+   층 연결점(reference/gangnam/connectors.json): 임시 12개 → 모델 형상에서 뽑은 20개(temp 없음).
+   - 계단·에스컬레이터 끝 = 경사면 위·아래 끝에서 0.6m 바깥, 엘리베이터 = 상자 옆 가장 가까운 걸을 수 있는 칸.
+   - 2호선 B1↔B2 계단 4·엘리베이터 2, 신분당선 B1↔B3 에스컬레이터 2, 2호선 승강장(B2)↔B3 에스컬레이터 2·엘리베이터 2, B3↔B4 에스컬레이터 6·엘리베이터 2.
+   - B1 2호선 계단 위 끝은 개찰구 안 계단 사이 좁은 자리라 0.5m 격자에서 가장 가까운 칸으로 최대 1m 옮김(현장 확인 필요).
+
+   B2 승강장(reference/gangnam/B2_facilities.json): 새 B2는 섬식 승강장 하나(x -33~47, z -68~-61) → 북쪽 가장자리(25, -67.5) = 교대 방면, 남쪽(25, -61.25) = 역삼 방면.
+
+   브라우저 시험: 10번 출구 → 교대 방면 승강장 97m(B1→B2), → 역삼 방면 99m, → B4 신분당선 163m(B1→B2→B3→B4),
+   B1 신분당선 쪽 → B4 56m(B1→B3→B4), 전체 경로 보기 combined 모드로 표시, 콘솔 새 오류 없음.
+
+   README·CLAUDE.md·AGENTS.md 갱신(층 높이, 모델 설명, 남은 일).
+
+   바뀐 파일 (9개)
+    [수정] README.md
+    [수정] index.html
+    [수정] models/gangnam/gangnam.glb
+    [수정] models/gangnam/gangnam_B1.glb
+    [수정] models/gangnam/gangnam_B2.glb
+    [수정] models/gangnam/gangnam_B3.glb
+    [수정] models/gangnam/gangnam_B4.glb
+    [수정] reference/gangnam/B2_facilities.json
+    [수정] reference/gangnam/connectors.json
