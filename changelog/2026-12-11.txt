@@ -1,5 +1,5 @@
 sub note 변경 기록 — 2026-12-11
-커밋 10개 (오래된 것부터)
+커밋 11개 (오래된 것부터)
 ============================================================
 
 1. [00:06] 신분당선 쪽 가게 업종을 사용자 상가 목록에 맞춤, 영업 안 하는 가게 3곳 '(영업 안함)' 표시, 앱 버전 2026-12-11a
@@ -454,3 +454,31 @@ sub note 변경 기록 — 2026-12-11
     [수정] models/gangnam/gangnam_B3.glb
     [수정] models/gangnam/gangnam_B4.glb
     [수정] reference/gangnam/connectors.json
+
+------------------------------------------------------------
+
+11. [05:34] 피그마 디자인 2·3단계: 홈 화면, 노선도 화면
+   커밋 e80a85c · 500₩
+
+   2단계 — 01 홈 (#home-sheet)
+   - 위쪽: 고리 장식(sn-home__rings), '지하에서도, 당신의 방향으로'·'어디로 갈까요?'·안내 문장(sn-home__intro). 예전 '강남역 · 실내 지도 지원' 배지는 피그마에 없어 뺌
+     - 피그마 '현재 위치는 강남역이에요'는 앱이 실제 위치를 모르므로 '실내 지도를 지원하는 역은 강남역이에요'로
+   - 질문 칸: form.sn-ask(id home-ask-form·home-ask-input 그대로), 아래 줄 반짝이 배지·안내 글·보내기 버튼(icon-send). 'gpt-6 데모' 자리는 '강남역 실내 지도로 안내해요'
+   - 질문 칸 위 여백: 빈 칸 .home-ask-gap이 40~115px(화면이 높으면 피그마처럼 115). 옛 .home-scroll의 flex gap은 0으로(피그마는 margin으로 띄움)
+   - 예시 질문: sn-quick 카드(renderHomeQuickAsks → li > button.sn-quick__item), HOME_QUICK_ASKS에 tone(blue·purple·yellow)·icon(img/sn 파일 또는 고정 SVG). 질문 내용은 지금 AI가 잘 답하는 강남역 안내 그대로
+   - 손잡이: .home-handle-wrap > #home-handle.sn-drag-hint(막대 = ::before, 접히면 아래쪽), --home-handle-h 46 → 62px, 끌기 peek = 감싼 줄 높이, 아이콘 #home-handle-icon(펼침 지도·접힘 반짝이)
+   - 예전 홈 CSS(home-badge·home-kicker·home-title·home-sub·home-ask*·home-quick-*·quick-*·home-handle-bar) 삭제
+
+   3단계 — 02 노선도
+   - 제목 줄: .map-title-block.sn-seoul__titlebar (연회색 바탕 + 아래 테두리, 예전 흐려지는 그라데이션 대신)
+   - '실내지도 지원 역 · 강남역' 버튼: 제목 줄에서 왼쪽 아래(검색창 위)로, .map-actions.sn-seoul__actions > .map-support-chip.sn-btn-pill(icon-map-outline)
+   - 확대·축소: 오른쪽 아래로, .zoom-controls.sn-seoul__zoom 한 덩어리(icon-seoul-plus·minus, aria-label)
+   - 역을 고르면 역 카드에 가려져 두 버튼을 숨김: selectStation·deselectStation이 #main-view.station-selected를 붙이고 뗌. 지도 끌기 무시 목록에 .map-actions 추가
+   - 피그마의 역 점·'주요 역 28곳' 배지·각주는 실제 노선도 그림이 있어 안 넣음, '역 목록 보기'는 마지막 단계(없는 기능 만들기)에서
+
+   확인: 412px 목업·전체 화면(412×780), 홈 접기(탭)·끌어 펼치기, 예시 질문 버튼 연결, 지원 역 버튼 → 강남역 카드(버튼 숨김) → 닫기(다시 보임), + 버튼 확대, 아이콘 모두 로드, 콘솔 오류는 metroimg.jpg 404뿐
+   앱 버전 2026-12-11h
+
+   바뀐 파일 (2개)
+    [수정] README.md
+    [수정] index.html
