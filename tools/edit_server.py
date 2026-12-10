@@ -4,7 +4,8 @@
 끌어 옮긴 시설·층 연결점 위치를 reference/ 아래 JSON 파일에 바로 저장한다.
 
     python tools/edit_server.py          # 포트 8080
-    python tools/edit_server.py 8090     # 다른 포트 (AI 대화는 8080에서만 됨)
+    python tools/edit_server.py 8090     # 다른 포트 (AI 대화는 8080에서만 됨, launch.json "edit"은 8090)
+    이 PC에서 http://localhost:포트/ 로 열면 편집 주소(?posedit=1&key=…)로 넘어간다
 
 - 같은 Wi-Fi의 휴대폰에서도 열 수 있게 모든 네트워크 주소(0.0.0.0)에서 받는다.
   실행할 때마다 새 열쇠(key)를 만들어 주소에 붙여 보여 준다. 열쇠가 없거나 다르면 저장을 거절한다.
@@ -109,6 +110,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # 편집 중에는 늘 새 파일을 받게 (저장한 위치가 다시 불러올 때 바로 보이게)
         self.send_header("Cache-Control", "no-cache")
         super().end_headers()
+
+    def do_GET(self):
+        # 이 PC(localhost)에서 열쇠 없이 첫 화면을 열면 편집 주소로 넘긴다 (2026-12-11: 미리보기·주소창이
+        # http://localhost:8090/ 으로 열려 일반 앱처럼 보였음). 다른 기기(LAN)는 넘기지 않는다 → 열쇠는 서버 창에서만 본다
+        host = self.client_address[0]
+        if self.path == "/" and (host in ("127.0.0.1", "::1") or host.startswith("::ffff:127.")):
+            # HTTP 302가 아니라 스스로 넘어가는 작은 페이지: 앱 미리보기 창은 302를 따라가지 않고 실패했다
+            url = f"/?posedit=1&key={KEY}"
+            body = (f'<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={url}">'
+                    f'<script>location.replace({json.dumps(url)})</script><a href="{url}">위치 편집 열기</a>').encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        return super().do_GET()
 
     def send_json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
