@@ -1,5 +1,5 @@
 sub note 변경 기록 — 2026-12-11
-커밋 7개 (오래된 것부터)
+커밋 8개 (오래된 것부터)
 ============================================================
 
 1. [00:06] 신분당선 쪽 가게 업종을 사용자 상가 목록에 맞춤, 영업 안 하는 가게 3곳 '(영업 안함)' 표시, 앱 버전 2026-12-11a
@@ -138,3 +138,263 @@ sub note 변경 기록 — 2026-12-11
     [수정] README.md
     [수정] reference/gangnam/B1_facilities.json
     [수정] tools/edit_server.py
+
+------------------------------------------------------------
+
+8. [02:22] 피그마 디자인 1단계: 머리글·저장 페이지·마이페이지, 글꼴 Noto Sans KR
+   커밋 983b726 · 500₩
+
+   피그마 "Subnote 프로토타입" 패키지(design/subnote-ui)를 단계별로 앱에 입힌다. 기능 코드(id·onclick·JS가 찾는 클래스)는 그대로 두고 모양만 바꿈.
+   - 파일
+     - css/sn/: tokens.css(색·글꼴·모서리 변수 --sn-*, Google Fonts @import는 뺌)·components.css·screens.css. 클래스는 모두 sn- 접두사
+     - img/sn/: 피그마 아이콘 SVG 42개 + 새 로고 logo.png
+     - fonts/noto-sans-kr/: Noto Sans KR 가변 글꼴(400~700) woff2 124조각 + unicode-range CSS(화면에 나온 글자 조각만 받음) + OFL.txt (사용자 결정: 글꼴 파일을 프로젝트에)
+     - design/subnote-ui/: 피그마 패키지 원본(화면 9개 HTML 참고본·토큰·아이콘 목록). 적용 가이드 PDF는 올리지 않음(.gitignore design/*.pdf)
+   - 머리글: 새 로고·아이콘, 높이 피그마 75px(--header-h 목업 119px = 상태표시줄 44 + 75, 전체 화면 75px + 노치), 배경·테두리 피그마 색
+     - 머리글 밑에 붙는 실내 2D/3D·층 버튼, 핀 찾기 패널, 위치 편집 막대를 calc(var(--header-h) + Npx)로 (숫자 대신)
+   - 저장 페이지(07): 돌아가기·MY PLACES·제목·설명, 빈 상태 상자(sn-empty, 아이콘·버튼), 탭(저장한 장소·메모)·카드 색
+   - 마이페이지(08·09): 프로필 상자(sn-profile), 로그인 폼(sn-card sn-login, sn-field·sn-input, 버튼 sn-btn-primary), 저장한 장소·메모 줄(sn-list-link), 앱 정보(sn-info)
+     - JS: snIcon(file), buildProfileCard·buildMenuRow·buildEmptyCard(아이콘 = 파일 이름 또는 고정 SVG)·makeField·makeInput 바꿈, 안 쓰게 된 옛 CSS·아이콘 상수 지움
+     - 피그마 화면 CSS의 margin-top 대신 서브페이지 flex gap에 맞춰 간격을 덮어씀. sn-saved·sn-mypage 묶음 클래스는 머리글 밑 여백을 덮어써서 안 붙임
+   - 피그마에 있지만 앱에 기능이 없는 것(06 단계별 안내, 04 '정보가 달라요', 03 출발 위치·카테고리 타일)과 시제품용 안내 글은 넣지 않음(사용자 결정)
+   - 앱 전체 글꼴 Noto Sans KR, 앱 버전 2026-12-11d
+   - 시험: 412px 전체 화면·PC 목업 틀, 로그인 전·후(새 시험 계정으로 확인 후 계정 삭제), 이름 수정·메모 줄 → 저장 페이지, 실내 지도 버튼 위치, 콘솔은 원래 있던 metroimg.jpg 404만
+   - 남은 화면: 01 홈 → 02 노선도 → 03~06 실내 지도
+
+   바뀐 파일 (236개)
+    [수정] .gitignore
+    [수정] README.md
+    [추가] css/sn/components.css
+    [추가] css/sn/screens.css
+    [추가] css/sn/tokens.css
+    [추가] design/subnote-ui/README.md
+    [추가] design/subnote-ui/assets/asset-manifest.json
+    [추가] design/subnote-ui/assets/icon-ai-sparkle.svg
+    [추가] design/subnote-ui/assets/icon-arrow-right-2.svg
+    [추가] design/subnote-ui/assets/icon-arrow-right.svg
+    [추가] design/subnote-ui/assets/icon-ask-arrow.svg
+    [추가] design/subnote-ui/assets/icon-ask-battery.svg
+    [추가] design/subnote-ui/assets/icon-ask-flower.svg
+    [추가] design/subnote-ui/assets/icon-ask-restroom.svg
+    [추가] design/subnote-ui/assets/icon-back-arrow.svg
+    [추가] design/subnote-ui/assets/icon-bookmark-outline.svg
+    [추가] design/subnote-ui/assets/icon-cat-cafe.svg
+    [추가] design/subnote-ui/assets/icon-cat-exit.svg
+    [추가] design/subnote-ui/assets/icon-cat-gate.svg
+    [추가] design/subnote-ui/assets/icon-cat-restroom.svg
+    [추가] design/subnote-ui/assets/icon-chevron-left.svg
+    [추가] design/subnote-ui/assets/icon-chevron-right.svg
+    [추가] design/subnote-ui/assets/icon-close.svg
+    [추가] design/subnote-ui/assets/icon-empty-bookmark.svg
+    [추가] design/subnote-ui/assets/icon-flag.svg
+    [추가] design/subnote-ui/assets/icon-guide-start.svg
+    [추가] design/subnote-ui/assets/icon-header-bookmark.svg
+    [추가] design/subnote-ui/assets/icon-header-user.svg
+    [추가] design/subnote-ui/assets/icon-layers.svg
+    [추가] design/subnote-ui/assets/icon-list-bookmark.svg
+    [추가] design/subnote-ui/assets/icon-map-outline.svg
+    [추가] design/subnote-ui/assets/icon-map-small.svg
+    [추가] design/subnote-ui/assets/icon-navigate.svg
+    [추가] design/subnote-ui/assets/icon-pin-dest.svg
+    [추가] design/subnote-ui/assets/icon-pin-exit.svg
+    [추가] design/subnote-ui/assets/icon-poi-coffee.svg
+    [추가] design/subnote-ui/assets/icon-profile-user.svg
+    [추가] design/subnote-ui/assets/icon-send.svg
+    [추가] design/subnote-ui/assets/icon-seoul-minus.svg
+    [추가] design/subnote-ui/assets/icon-seoul-plus.svg
+    [추가] design/subnote-ui/assets/icon-sparkle-small.svg
+    [추가] design/subnote-ui/assets/icon-step-left.svg
+    [추가] design/subnote-ui/assets/icon-step-stairs.svg
+    [추가] design/subnote-ui/assets/icon-step-start.svg
+    [추가] design/subnote-ui/assets/icon-step-straight.svg
+    [추가] design/subnote-ui/assets/icon-train.svg
+    [추가] design/subnote-ui/assets/icon-walk.svg
+    [추가] design/subnote-ui/assets/icon-zoom-minus.svg
+    [추가] design/subnote-ui/assets/icon-zoom-plus.svg
+    [추가] design/subnote-ui/assets/logo.png
+    [추가] design/subnote-ui/css/components.css
+    [추가] design/subnote-ui/css/screens.css
+    [추가] design/subnote-ui/css/tokens.css
+    [추가] design/subnote-ui/data/screens.json
+    [추가] design/subnote-ui/data/tokens.json
+    [추가] design/subnote-ui/index.html
+    [추가] design/subnote-ui/screens/01-home.html
+    [추가] design/subnote-ui/screens/02-seoul-map.html
+    [추가] design/subnote-ui/screens/03-indoor-map-2d.html
+    [추가] design/subnote-ui/screens/04-place-detail.html
+    [추가] design/subnote-ui/screens/05-route.html
+    [추가] design/subnote-ui/screens/06-guidance-3d.html
+    [추가] design/subnote-ui/screens/07-saved.html
+    [추가] design/subnote-ui/screens/08-mypage-login.html
+    [추가] design/subnote-ui/screens/09-mypage.html
+    [추가] design/subnote-ui/scripts/download-assets.mjs
+    [추가] fonts/noto-sans-kr/OFL.txt
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.0.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.1.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.10.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.100.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.101.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.102.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.103.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.104.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.105.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.106.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.107.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.108.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.109.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.11.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.110.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.111.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.112.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.113.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.114.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.115.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.116.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.117.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.118.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.119.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.12.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.13.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.14.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.15.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.16.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.17.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.18.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.19.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.2.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.20.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.21.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.22.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.23.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.24.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.25.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.26.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.27.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.28.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.29.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.3.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.30.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.31.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.32.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.33.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.34.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.35.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.36.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.37.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.38.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.39.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.4.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.40.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.41.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.42.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.43.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.44.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.45.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.46.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.47.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.48.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.49.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.5.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.50.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.51.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.52.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.53.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.54.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.55.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.56.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.57.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.58.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.59.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.6.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.60.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.61.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.62.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.63.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.64.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.65.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.66.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.67.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.68.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.69.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.7.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.70.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.71.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.72.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.73.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.74.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.75.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.76.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.77.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.78.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.79.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.8.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.80.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.81.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.82.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.83.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.84.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.85.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.86.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.87.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.88.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.89.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.9.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.90.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.91.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.92.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.93.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.94.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.95.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.96.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.97.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.98.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4.99.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5CgmG0X7t.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5CgmG1X7t0JM.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5CgmG337t0JM.woff2
+    [추가] fonts/noto-sans-kr/PbykFmXiEBPT4ITbgNA5CgmG3n7t0JM.woff2
+    [추가] fonts/noto-sans-kr/noto-sans-kr.css
+    [추가] img/sn/icon-ai-sparkle.svg
+    [추가] img/sn/icon-arrow-right-2.svg
+    [추가] img/sn/icon-arrow-right.svg
+    [추가] img/sn/icon-ask-arrow.svg
+    [추가] img/sn/icon-ask-battery.svg
+    [추가] img/sn/icon-ask-flower.svg
+    [추가] img/sn/icon-ask-restroom.svg
+    [추가] img/sn/icon-back-arrow.svg
+    [추가] img/sn/icon-bookmark-outline.svg
+    [추가] img/sn/icon-cat-cafe.svg
+    [추가] img/sn/icon-cat-exit.svg
+    [추가] img/sn/icon-cat-gate.svg
+    [추가] img/sn/icon-cat-restroom.svg
+    [추가] img/sn/icon-chevron-left.svg
+    [추가] img/sn/icon-chevron-right.svg
+    [추가] img/sn/icon-close.svg
+    [추가] img/sn/icon-empty-bookmark.svg
+    [추가] img/sn/icon-flag.svg
+    [추가] img/sn/icon-guide-start.svg
+    [추가] img/sn/icon-header-bookmark.svg
+    [추가] img/sn/icon-header-user.svg
+    [추가] img/sn/icon-layers.svg
+    [추가] img/sn/icon-list-bookmark.svg
+    [추가] img/sn/icon-map-outline.svg
+    [추가] img/sn/icon-map-small.svg
+    [추가] img/sn/icon-navigate.svg
+    [추가] img/sn/icon-pin-dest.svg
+    [추가] img/sn/icon-pin-exit.svg
+    [추가] img/sn/icon-poi-coffee.svg
+    [추가] img/sn/icon-profile-user.svg
+    [추가] img/sn/icon-send.svg
+    [추가] img/sn/icon-seoul-minus.svg
+    [추가] img/sn/icon-seoul-plus.svg
+    [추가] img/sn/icon-sparkle-small.svg
+    [추가] img/sn/icon-step-left.svg
+    [추가] img/sn/icon-step-stairs.svg
+    [추가] img/sn/icon-step-start.svg
+    [추가] img/sn/icon-step-straight.svg
+    [추가] img/sn/icon-train.svg
+    [추가] img/sn/icon-walk.svg
+    [추가] img/sn/icon-zoom-minus.svg
+    [추가] img/sn/icon-zoom-plus.svg
+    [추가] img/sn/logo.png
+    [수정] index.html
