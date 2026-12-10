@@ -1991,7 +1991,7 @@
       <!-- 앱 정보: 버전은 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
       <section class="account-card info-card" aria-labelledby="app-info-title">
         <h3 id="app-info-title">앱 정보</h3>
-        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-11b</b></div>
+        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-11c</b></div>
         <div class="info-row"><span>실내 지도 지원</span><b>강남역</b></div>
       </section>
       <!-- 로그아웃·회원 탈퇴 (로그인했을 때만, renderMypage가 채운다) -->
@@ -6277,7 +6277,8 @@
       const availH = (visibleBottom - visibleTop) - markerH - 2 * 16;
       const fit = Math.min(availW / Math.max(1, maxX - minX), availH / Math.max(1, maxY - minY));
       // 경로 맞춤은 사용자 축소 한계(minZoom)보다 조금 더 축소해도 된다 (긴 경로 + 큰 패널일 때 끝 표시가 잘리지 않게)
-      camera.zoom = THREE.MathUtils.clamp(camera.zoom * fit, stationOv ? 0.05 : ROUTE_FIT_MIN_ZOOM, controls.maxZoom);   // 역 전체 지도는 더 축소
+      // 전체 지도(역 전체·전체 경로)는 사용자 축소 한계(INDOOR_MIN_ZOOM)를 넘지 않는다 (2026-12-11 사용자 요청: 최대 축소보다 더 작게 보였음)
+      camera.zoom = THREE.MathUtils.clamp(camera.zoom * fit, routeOverviewOn ? INDOOR_MIN_ZOOM : ROUTE_FIT_MIN_ZOOM, controls.maxZoom);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
 
