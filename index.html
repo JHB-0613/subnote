@@ -1582,7 +1582,22 @@
       border: 1px solid #7c3aed; background: #ffffff; color: #7c3aed;
       border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
-    .posedit-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+    /* 새 시설 등록 줄 (2026-12-11): 종류·(가게면 업종)·이름 → 지도에서 자리 누르기 */
+    .posedit-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #c4b5fd; }
+    .posedit-add[hidden] { display: none; }
+    .posedit-add select, .posedit-add input {
+      flex: 1 1 120px; min-width: 0;
+      border: 1px solid var(--border-color); border-radius: 10px;
+      padding: 6px 8px; font-size: 16px; background: #ffffff;   /* 16px 미만이면 iOS가 입력할 때 화면을 확대한다 */
+    }
+    .posedit-add input[hidden] { display: none; }
+    .posedit-add button {
+      border: 1px solid #7c3aed; background: #7c3aed; color: #ffffff;
+      border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .posedit-add button.ghost { background: #ffffff; color: #7c3aed; }
+    .posedit-sel[data-adding="1"] { color: #7c3aed; }
+    .posedit-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 6px; }
     .posedit-actions button {
       border: 1px solid var(--border-color);
       background: #ffffff;
@@ -6496,6 +6511,12 @@
     let posEditSelected = null;     // 고른 글자·연결점 Sprite
     let posEditSaving = false;
     const POS_EDIT_SELECT_TINT = "#fbbf24";
+    // 새 시설 등록 (2026-12-11 사용자 요청): '＋ 시설 추가' → 종류·이름 → 지도에서 자리 누르기 → 저장하면 그 층 자료 facilities 끝에 붙는다
+    const posAdds = [];             // { uid, file, floor, item:{type,name,x,z,walkX,walkZ,group?} } 저장 전 새 시설
+    let posAddUid = 0;
+    let posAddDraft = null;         // { type, name, group? } 지도에서 자리를 누르기를 기다리는 중
+    const POS_ADD_SHOP = "가게 (매장)";   // 고르면 업종 칸이 나오고 type = 업종, group = '매장'
+    const posEditCount = () => posEdits.size + posAdds.length;
 
     const posEditKeyOf = (file, path) => file + "|" + JSON.stringify(path);
     const round2 = v => Math.round(v * 100) / 100;
@@ -6509,6 +6530,7 @@
       }
       const f = o.userData.facility;
       if (!f || !f.url || !f.src) return null;
+      if (f.src[0] === "new") return { kind: "new", file: f.url, path: f.src, label: f.name, floor: f.floor, groundY: f.y - 0.3 };
       return { kind: "facility", file: f.url, path: f.src, label: f.name, floor: f.floor, groundY: f.y - 0.3 };
     }
 
@@ -6557,6 +6579,7 @@
       let drag = null;
       el.addEventListener("pointerdown", (e) => {
         if (drag || (e.pointerType === "mouse" && e.button !== 0)) return;
+        if (posAddDraft) return;   // 새 시설 자리를 고르는 중에는 글자를 눌러도 끌지 않고 그 자리에 놓는다
         const o = findPosEditTargetAt(e.clientX, e.clientY);
         const t = posEditTargetOf(o);
         if (!t) return;
@@ -6604,6 +6627,15 @@
     function commitPosEdit(o, t, start) {
       const x = round2(o.position.x), z = round2(o.position.z);
       o.position.x = x; o.position.z = z;
+      if (t.kind === "new") {   // 저장 전 새 시설: 등록할 값을 바로 고친다
+        const a = posAdds.find(a => a.uid === t.path[1]);
+        if (a) {
+          const w = posEditWalkPoint(t.floor, x, z);
+          Object.assign(a.item, { x, z, walkX: w.x, walkZ: w.z });
+          o.userData.facility.routeX = w.x; o.userData.facility.routeZ = w.z;
+        }
+        return;
+      }
       const k = posEditKeyOf(t.file, t.path);
       const prev = posEdits.get(k);
       const from = Object.assign({}, prev && prev.from);   // 파일에 들어 있는 값 (서버가 그새 바뀌었는지 확인)
@@ -6684,6 +6716,66 @@
       });
     }
 
+    // 등록 줄의 종류 목록: 글자 규칙이 있는 종류(FACILITY_STYLE) + 자주 쓰는 종류 + 가게
+    function posAddTypeOptions() {
+      const extra = ["물품보관함", "수유실", "자판기", "고객안내센터", "기타"];
+      return [...Object.keys(FACILITY_STYLE).filter(t => t !== "매장"), ...extra.filter(t => !FACILITY_STYLE[t]), POS_ADD_SHOP];
+    }
+    // '지도에서 자리 고르기': 입력을 확인하고 다음 지도 탭을 기다린다
+    function startPosAdd() {
+      const typeSel = document.getElementById("posedit-add-type");
+      const tradeIn = document.getElementById("posedit-add-trade");
+      const nameIn = document.getElementById("posedit-add-name");
+      const clean = v => v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+      const isShop = typeSel.value === POS_ADD_SHOP;
+      const type = isShop ? clean(tradeIn.value) : typeSel.value;
+      const name = clean(nameIn.value) || (isShop ? "" : type);
+      if (!type) { showToast("가게 업종을 입력해 주세요 (예: 카페, 편의점)"); tradeIn.focus(); return; }
+      if (type.length > 20) { showToast("종류·업종은 20자까지예요"); return; }
+      if (!name) { showToast("시설 이름을 입력해 주세요"); nameIn.focus(); return; }
+      if (name.length > POS_EDIT_NAME_MAX) { showToast(`이름은 ${POS_EDIT_NAME_MAX}자까지예요`); return; }
+      const st = currentSelectedStation ? currentSelectedStation.name : "강남역";
+      if (!(FACILITY_DATA_URLS[st] || {})[activeFloor]) { showToast(`${activeFloor}에는 시설 자료 파일이 없어 등록할 수 없어요`); return; }
+      nameIn.blur(); tradeIn.blur();
+      posAddDraft = isShop ? { type, name, group: "매장" } : { type, name };
+      selectPosEditTarget(null);
+      showToast(`'${name}'을(를) 놓을 자리를 지도에서 눌러 주세요 (${activeFloor})`);
+    }
+    function cancelPosAddDraft() {
+      if (!posAddDraft) return;
+      posAddDraft = null;
+      updatePosEditBar();
+    }
+    // 지도를 누른 자리에 새 시설을 놓는다 (setup3DInteraction의 위치 편집 탭). 걸을 수 있는 칸을 길안내 지점으로
+    async function placePosAdd(pt) {
+      const d = posAddDraft;
+      if (!d || !pt) return;
+      const st = currentSelectedStation ? currentSelectedStation.name : "강남역";
+      const file = (FACILITY_DATA_URLS[st] || {})[activeFloor];
+      if (!file) return;
+      posAddDraft = null;
+      const x = round2(pt.x), z = round2(pt.z);
+      await loadNavGrid(activeFloor).catch(() => null);
+      const w = posEditWalkPoint(activeFloor, x, z);
+      const item = { type: d.type, name: d.name, x, z, walkX: w.x, walkZ: w.z };
+      if (d.group) item.group = d.group;
+      const uid = ++posAddUid;
+      posAdds.push({ uid, file, floor: activeFloor, item });
+      await renderFacilityLabels();
+      const o = facilityLabelGroup.children.find(sp => sp.userData.facility && sp.userData.facility.src[0] === "new" && sp.userData.facility.src[1] === uid);
+      selectPosEditTarget(o || null);
+      showToast(`'${d.name}'을(를) 놓았어요. 끌어서 자리를 맞추고 저장을 눌러 주세요`);
+    }
+    // 글자를 만들 때 이 층의 저장 전 새 시설도 같이 (renderFacilityLabels)
+    function pendingAddItems(url, floor) {
+      return posAdds.filter(a => a.file === url && a.floor === floor).map(a => {
+        const it = a.item;
+        return { type: it.type, group: it.group || null, styleType: FACILITY_STYLE[it.type] || !it.group ? it.type : it.group,
+          text: facilityLabelText(it), name: it.name, desc: null, x: it.x, z: it.z, walkX: it.walkX, walkZ: it.walkZ,
+          src: ["new", a.uid], id: `new-${a.uid}`, floor };
+      });
+    }
+
     function selectPosEditTarget(o) {
       if (posEditSelected && posEditSelected !== o && posEditSelected.material) posEditSelected.material.color.set("#ffffff");
       posEditSelected = o || null;
@@ -6705,12 +6797,13 @@
     }
 
     async function savePosEdits() {
-      if (!posEdits.size || posEditSaving) return;
+      if (!posEditCount() || posEditSaving) return;
       if (!posEditServerOk) { showToast(posEditServerNote); return; }
       posEditSaving = true;
       updatePosEditBar();
       const byFile = {};
       posEdits.forEach(ed => { (byFile[ed.file] = byFile[ed.file] || []).push({ path: ed.path, from: ed.from, set: ed.set }); });
+      posAdds.forEach(a => { (byFile[a.file] = byFile[a.file] || []).push({ path: ["facilities"], add: a.item }); });   // 새 시설 (서버가 목록 끝에 붙임)
       let saved = 0, failed = null;
       for (const [file, changes] of Object.entries(byFile)) {
         try {
@@ -6720,6 +6813,7 @@
           if (!r.ok) { failed = j.error || `저장하지 못했어요 (${r.status})`; break; }
           saved += j.saved || 0;
           [...posEdits.entries()].forEach(([k, ed]) => { if (ed.file === file) posEdits.delete(k); });
+          for (let i = posAdds.length - 1; i >= 0; i--) if (posAdds[i].file === file) posAdds.splice(i, 1);
         } catch (err) {
           failed = "편집 서버에 연결하지 못했어요. 서버 창이 켜져 있는지 확인해 주세요";
           break;
@@ -6735,11 +6829,14 @@
       if (onlySelected) {
         const t = posEditTargetOf(posEditSelected);
         if (!t) return;
-        posEdits.delete(posEditKeyOf(t.file, t.path));
+        if (t.kind === "new") { const i = posAdds.findIndex(a => a.uid === t.path[1]); if (i >= 0) posAdds.splice(i, 1); }   // 새 시설 등록 취소
+        else posEdits.delete(posEditKeyOf(t.file, t.path));
       } else {
-        if (!posEdits.size) return;
+        if (!posEditCount()) return;
         posEdits.clear();
+        posAdds.length = 0;
       }
+      posAddDraft = null;
       await reloadPosEditData();
       showToast(onlySelected ? "원래대로 되돌렸어요" : "저장하지 않은 편집을 모두 취소했어요");
     }
@@ -6749,14 +6846,19 @@
       if (!bar) return;
       const o = posEditSelected, t = posEditTargetOf(o);
       const ed = t ? posEdits.get(posEditKeyOf(t.file, t.path)) : null;
-      const edited = !!ed;
-      const marks = ed ? [Number.isFinite(ed.set.x) ? "옮김" : "", typeof ed.set.name === "string" ? "이름 바꿈" : ""].filter(Boolean) : [];
+      const isNew = !!t && t.kind === "new";
+      const edited = !!ed || isNew;
+      const marks = isNew ? ["새 시설(저장 전)"] : ed ? [Number.isFinite(ed.set.x) ? "옮김" : "", typeof ed.set.name === "string" ? "이름 바꿈" : ""].filter(Boolean) : [];
       document.getElementById("posedit-status").textContent = posEditServerNote;
       updatePosEditZoom();
       document.getElementById("posedit-status").dataset.ok = posEditServerOk ? "1" : "0";
-      document.getElementById("posedit-sel").textContent = t
+      const selEl = document.getElementById("posedit-sel");
+      selEl.dataset.adding = posAddDraft ? "1" : "0";
+      selEl.textContent = posAddDraft
+        ? `📍 '${posAddDraft.name}'(${posAddDraft.type}) 놓을 자리를 ${activeFloor} 지도에서 눌러 주세요`
+        : t
         ? `${t.label} · ${t.floor} · x ${o.position.x.toFixed(1)}, z ${o.position.z.toFixed(1)}${marks.length ? " · " + marks.join(" · ") : ""}`
-        : "글자나 보라색 연결점을 끌어 옮기세요 (시설 글자를 누르면 이름도 고칠 수 있어요)";
+        : "글자나 보라색 연결점을 끌어 옮기세요 (시설 글자를 누르면 이름도 고칠 수 있어요). 없는 시설은 '＋ 시설 추가'";
       // 이름 고치기 줄: 시설 글자를 골랐을 때만. 고른 것이 바뀌면 입력 칸을 그 이름으로
       const nameRow = document.getElementById("posedit-name");
       const nameInput = document.getElementById("posedit-name-input");
@@ -6768,10 +6870,13 @@
       }
       if (!canName) nameInput.dataset.for = "";
       const save = document.getElementById("posedit-save");
-      save.textContent = posEditSaving ? "저장 중…" : `저장 (${posEdits.size})`;
-      save.disabled = !posEdits.size || posEditSaving || !posEditServerOk;
-      document.getElementById("posedit-discard").disabled = !posEdits.size || posEditSaving;
-      document.getElementById("posedit-revert").hidden = !edited;
+      save.textContent = posEditSaving ? "저장 중…" : `저장 (${posEditCount()})`;
+      save.disabled = !posEditCount() || posEditSaving || !posEditServerOk;
+      document.getElementById("posedit-discard").disabled = !posEditCount() || posEditSaving;
+      const revert = document.getElementById("posedit-revert");
+      revert.hidden = !edited;
+      revert.textContent = isNew ? "이것 등록 취소" : "이것 원래대로";
+      document.getElementById("posedit-add-cancel").textContent = posAddDraft ? "자리 고르기 취소" : "닫기";
     }
 
     // 위치 편집 막대의 배율 줄: 지금 배율(camera.zoom, 처음 1) + 확대 한계 + 규칙 때문에 숨는(편집 중엔 흐린) 글자 수,
@@ -6826,7 +6931,40 @@
         if (cls) b.className = cls;
         return b;
       };
+      // 새 시설 등록 줄 (＋ 시설 추가를 누르면 보임)
+      const addRow = document.createElement("form");
+      addRow.id = "posedit-add";
+      addRow.className = "posedit-add";
+      addRow.hidden = true;
+      const typeSel = document.createElement("select");
+      typeSel.id = "posedit-add-type";
+      typeSel.setAttribute("aria-label", "새 시설 종류");
+      posAddTypeOptions().forEach(t => { const op = document.createElement("option"); op.value = t; op.textContent = t; typeSel.appendChild(op); });
+      typeSel.value = "화장실";
+      const tradeIn = document.createElement("input");
+      tradeIn.id = "posedit-add-trade";
+      tradeIn.type = "text"; tradeIn.maxLength = 20; tradeIn.placeholder = "업종 (예: 카페)"; tradeIn.autocomplete = "off";
+      tradeIn.setAttribute("aria-label", "가게 업종");
+      tradeIn.hidden = true;
+      const nameIn = document.createElement("input");
+      nameIn.id = "posedit-add-name";
+      nameIn.type = "text"; nameIn.maxLength = POS_EDIT_NAME_MAX; nameIn.placeholder = "이름 (비우면 종류 이름)"; nameIn.autocomplete = "off";
+      nameIn.setAttribute("aria-label", "새 시설 이름");
+      typeSel.addEventListener("change", () => {
+        const shop = typeSel.value === POS_ADD_SHOP;
+        tradeIn.hidden = !shop;
+        nameIn.placeholder = shop ? "가게 이름" : "이름 (비우면 종류 이름)";
+      });
+      const pickBtn = document.createElement("button");
+      pickBtn.type = "submit";
+      pickBtn.textContent = "지도에서 자리 고르기";
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button"; closeBtn.id = "posedit-add-cancel"; closeBtn.className = "ghost"; closeBtn.textContent = "닫기";
+      closeBtn.onclick = () => { if (posAddDraft) cancelPosAddDraft(); else addRow.hidden = true; };
+      addRow.append(typeSel, tradeIn, nameIn, pickBtn, closeBtn);
+      addRow.addEventListener("submit", (e) => { e.preventDefault(); startPosAdd(); });
       actions.append(
+        mk("posedit-add-open", "＋ 시설 추가", () => { addRow.hidden = !addRow.hidden; if (addRow.hidden) cancelPosAddDraft(); }),
         mk("posedit-revert", "이것 원래대로", () => discardPosEdits(true)),
         mk("posedit-discard", "모두 취소", () => discardPosEdits(false)),
         mk("posedit-save", "저장 (0)", savePosEdits, "primary"));
@@ -6847,11 +6985,11 @@
       nameBtn.textContent = "이름 바꾸기";
       nameRow.append(nameInput, nameBtn);
       nameRow.addEventListener("submit", (e) => { e.preventDefault(); nameInput.blur(); commitNameEdit(); });
-      bar.append(head, zoom, sel, nameRow, rule, actions);
+      bar.append(head, zoom, sel, nameRow, rule, addRow, actions);
       indoorView.appendChild(bar);
       updatePosEditBar();
       // 저장 안 한 이동이 있으면 떠나기 전에 묻는다
-      window.addEventListener("beforeunload", (e) => { if (posEdits.size) { e.preventDefault(); e.returnValue = ""; } });
+      window.addEventListener("beforeunload", (e) => { if (posEditCount()) { e.preventDefault(); e.returnValue = ""; } });
       // 편집 서버인지·열쇠가 맞는지 확인
       fetch("/__edit/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: posEditKey }) })
         .then(async r => {
@@ -6868,7 +7006,7 @@
        reference/gangnam/B1_facilities.json(지하도상가 배치도에서 읽은 위치)을 불러와 핀이 아니라 글자로 지도에 띄운다.
        글자는 화면에서 늘 같은 크기(updateRouteScale), 겹치면 중요한 것만 남긴다(updateFacilityLabels).
        지도 표시 설정의 '시설 이름 보기'로 끄고 켠다 (localStorage subnote-facility-labels). 지금은 B1 자료만 있다. */
-    const FACILITY_DATA_URLS = { "강남역": { B1: "reference/gangnam/B1_facilities.json", B2: "reference/gangnam/B2_facilities.json", B4: "reference/gangnam/B4_facilities.json" } };
+    const FACILITY_DATA_URLS = { "강남역": { B1: "reference/gangnam/B1_facilities.json", B2: "reference/gangnam/B2_facilities.json", B3: "reference/gangnam/B3_facilities.json", B4: "reference/gangnam/B4_facilities.json" } };
     const FACILITY_LABEL_PX = 15;          // 글자 높이 (화면 픽셀)
     const FACILITY_LABEL_GAP_PX = 3;       // 글자끼리 이만큼은 띄운다 (겹치면 덜 중요한 쪽을 숨김)
     const FACILITY_LABELS_KEY = "subnote-facility-labels";
@@ -7063,7 +7201,9 @@
         if (!data) continue;
         const g = await loadNavGrid(floor).catch(() => null);
         const y = (g ? g.floorY : 0) + 0.3;
-        facilityItemsFromData(data, floor).forEach(it => {
+        const items = facilityItemsFromData(data, floor);
+        if (posEditMode) items.push(...pendingAddItems(url, floor));   // 저장 전 새 시설 (src ["new", uid])
+        items.forEach(it => {
           const fileName = it.name;   // 파일에 든 이름 (위치 편집에서 이름을 바꿀 때 비교용)
           if (posEditMode) applyPendingNameEdit(it, url);   // 저장 전에 바꿔 둔 이름
           const st = FACILITY_STYLE[it.styleType] || FACILITY_STYLE_DEFAULT;
@@ -7800,7 +7940,16 @@
         raycaster.setFromCamera(mouse, camera);
 
         // 위치 편집 모드(?posedit=1): 경로 찾기가 꺼져 있으면 탭은 시설·연결점 고르기만 (핀 창·등록 창을 열지 않음)
-        if (posEditMode && !routeModeOn) { selectPosEditTarget(null); return; }
+        if (posEditMode && !routeModeOn) {
+          if (posAddDraft && loadedStationModel) {   // '＋ 시설 추가'로 자리를 고르는 중: 누른 바닥 자리에 새 시설
+            const ah = raycaster.intersectObject(loadedStationModel, true);
+            if (ah.length) placePosAdd(ah[0].point);
+            else showToast("모델 안쪽(바닥)을 눌러 주세요");
+            return;
+          }
+          selectPosEditTarget(null);
+          return;
+        }
 
         // 좌표 찍기 모드(?navedit=1): 경로 찾기가 꺼져 있으면 탭한 곳의 층·좌표를 알려 주고 복사
         if (navEditMode && !routeModeOn && loadedStationModel) {

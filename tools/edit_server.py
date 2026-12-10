@@ -9,6 +9,7 @@
 - 같은 Wi-Fi의 휴대폰에서도 열 수 있게 모든 네트워크 주소(0.0.0.0)에서 받는다.
   실행할 때마다 새 열쇠(key)를 만들어 주소에 붙여 보여 준다. 열쇠가 없거나 다르면 저장을 거절한다.
 - 저장할 수 있는 것: reference/ 아래 .json 파일의 x·z·walkX·walkZ 숫자 값, 그리고 이미 name이 있는 항목의 name(시설 이름 글자).
+  새 시설 등록(2026-12-11): facilities 목록 끝에 {type, name, x, z, walkX?, walkZ?, group?('매장'), desc?}를 덧붙인다.
   다른 파일·다른 값은 거절.
 - 저장 전 값(from)이 파일의 지금 값과 다르면(다른 기기에서 먼저 고침) 거절한다 → 앱에서 다시 불러와서 고친다.
 - 편집할 때만 켜 두고, 끝나면 Ctrl+C로 끈다 (켜 둔 동안 같은 네트워크에 앱 파일이 열려 있음).
@@ -28,6 +29,9 @@ EDITABLE_DIR = os.path.join(ROOT, "reference")
 EDITABLE_KEYS = {"x", "z", "walkX", "walkZ"}   # 좌표 (숫자)
 TEXT_KEYS = {"name"}                          # 시설 이름 (글자, 이미 name이 있는 항목만)
 MAX_NAME = 60
+MAX_TYPE = 20
+MAX_DESC = 300
+ADD_KEYS = {"type", "name", "x", "z", "walkX", "walkZ", "group", "desc"}   # 새 시설 항목에 넣을 수 있는 값
 MAX_BODY = 1_000_000
 MAX_ABS = 10_000          # 좌표 값 범위 (모델 좌표는 수백 m 안)
 KEY = secrets.token_urlsafe(9)
@@ -64,6 +68,25 @@ def is_coord(v):
 def is_name(v):
     """시설 이름: 앞뒤 공백 뺀 1~MAX_NAME자, 줄바꿈 등 제어 문자 없음."""
     return isinstance(v, str) and 0 < len(v.strip()) <= MAX_NAME and v == v.strip()         and not any(ord(c) < 32 or ord(c) == 127 for c in v)
+
+
+def is_text(v, n):
+    return isinstance(v, str) and 0 < len(v.strip()) <= n and v == v.strip() and not any(ord(c) < 32 or ord(c) == 127 for c in v)
+
+
+def valid_add(item):
+    """새 시설 항목: type·name·x·z는 꼭, walkX·walkZ는 둘 다 있거나 둘 다 없게, group은 '매장'만, desc는 글자"""
+    if not isinstance(item, dict) or not set(item) <= ADD_KEYS:
+        return False
+    if not (is_text(item.get("type"), MAX_TYPE) and is_name(item.get("name")) and is_coord(item.get("x")) and is_coord(item.get("z"))):
+        return False
+    if ("walkX" in item) != ("walkZ" in item) or any(k in item and not is_coord(item[k]) for k in ("walkX", "walkZ")):
+        return False
+    if "group" in item and item["group"] != "매장":
+        return False
+    if "desc" in item and not is_text(item["desc"], MAX_DESC):
+        return False
+    return True
 
 
 def valid_set(new, target):
@@ -130,9 +153,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         # 모두 검사한 뒤 한꺼번에 바꾼다 (하나라도 틀리면 파일은 그대로)
         plan = []
+        adds = []   # 새 시설은 고치기를 모두 한 뒤 목록 끝에 붙인다 (고칠 항목 번호가 밀리지 않게)
         for ch in changes:
             if not isinstance(ch, dict) or not isinstance(ch.get("path"), list):
                 return self.send_json(400, {"error": "path가 없습니다"})
+            if "add" in ch:
+                if ch["path"] != ["facilities"] or not isinstance(doc.get("facilities"), list):
+                    return self.send_json(400, {"error": "새 시설은 facilities 목록에만 넣을 수 있습니다"})
+                item = ch["add"]
+                if not valid_add(item):
+                    return self.send_json(400, {"error": f"새 시설 값이 맞지 않습니다 (종류 1~{MAX_TYPE}자, 이름 1~{MAX_NAME}자, x·z 숫자)"})
+                adds.append({k: (round(v, 2) if k in ("x", "z", "walkX", "walkZ") else v) for k, v in item.items()})
+                continue
             target = walk_to(doc, ch["path"])
             if target is None:
                 return self.send_json(400, {"error": f"없는 항목: {ch['path']}"})
@@ -150,6 +182,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             plan.append((target, new))
         for target, new in plan:
             target.update({k: (v if k in TEXT_KEYS else round(v, 2)) for k, v in new.items()})
+        doc.get("facilities", []).extend(adds)
 
         out = json.dumps(doc, ensure_ascii=False, indent=2).replace("\n", newline)
         if trailing:
@@ -159,8 +192,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             f.write(out)
         os.replace(tmp, full)   # 쓰다 끊겨도 원래 파일이 깨지지 않게
         rel = os.path.relpath(full, ROOT).replace(os.sep, "/")
-        print(f"[저장] {rel}: {len(plan)}곳")
-        return self.send_json(200, {"ok": True, "saved": len(plan), "file": rel})
+        print(f"[저장] {rel}: 고침 {len(plan)}곳, 새 시설 {len(adds)}곳")
+        return self.send_json(200, {"ok": True, "saved": len(plan) + len(adds), "added": len(adds), "file": rel})
 
     def log_message(self, fmt, *args):
         if self.command == "POST" or (args and str(args[1]).startswith(("4", "5"))):
@@ -215,7 +248,7 @@ def main():
     print(f"  이 PC:   http://localhost:{port}/{q}")
     for a in lan_addresses():
         print(f"  휴대폰:  http://{a}:{port}/{q}   (같은 Wi-Fi)")
-    print("  저장 파일: reference/ 아래 .json (x·z·walkX·walkZ, 시설 이름 name)")
+    print("  저장 파일: reference/ 아래 .json (x·z·walkX·walkZ, 시설 이름 name, 새 시설 등록)")
     sys.stdout.flush()
     try:
         server.serve_forever()
