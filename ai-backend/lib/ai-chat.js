@@ -20,7 +20,7 @@
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
-const SCHEMA_VERSION = "0.10";
+const SCHEMA_VERSION = "0.11";
 const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
@@ -585,6 +585,7 @@ function readPlaces(ctx) {
       floor: /^B[0-9]+$/.test(p.floor) ? p.floor : "",
       near: typeof p.near === "string" ? p.near.slice(0, 80) : null,
       desc: typeof p.desc === "string" ? p.desc.slice(0, 600) : null,   // 0.9 설명 (예: 2호선 승강장의 방면별 역 목록)
+      group: typeof p.group === "string" ? p.group.slice(0, 20) : null,   // 0.11 가게 = '매장' (type = 업종)
     }));
 }
 
@@ -719,6 +720,11 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "  예) '8번 출구 쪽 엘리베이터에서 타르트집을 들러서 10번 출구로 나가고 싶어' → fromPlaceId=거리 칸에 8번 출구가 있는 엘리베이터의 id,",
     "  viaIds=[타르트집 핀의 id], toPlaceId=10번 출구의 id. replyText는 '엘리베이터에서 타르트집을 들러 10번 출구까지 경로를 표시했어요'처럼 짧게.",
     "  경유지를 찾을 수 없으면 경유지 없이 경로를 넣고 replyText에 그곳은 아직 앱에 등록되지 않았다고 말한다.",
+    "- 업종으로만 말한 가게(규격 0.11): 가게 이름 없이 '카페', '편의점', '약국', '꽃집'처럼 업종으로 가고 싶다·들르고 싶다고 하면(예: '10번 출구인데 카페 가고 싶어',",
+    "  '2호선 타러 가는 길에 편의점 들르고 싶어') 그 업종 가게 중 아무 하나의 id를 도착(toPlaceId) 또는 경유(viaIds)에 넣은 show_indoor_route를 낸다.",
+    "  서버가 그 업종 가게들을 후보 목록으로 바꿔 사용자가 화면에서 도착·경유로 고르게 하므로, 가게 하나를 고르려고 고민하지 않는다. 출발(from)은 위와 같이 채운다.",
+    "  replyText는 '10번 출구 근처 카페 후보를 보여 드릴게요. 도착이나 경유로 골라 주세요'처럼 짧게. 특정 가게 이름을 말했으면(예: '메가커피') 후보가 아니라 그 가게로 경로를 넣는다.",
+    "  이 규칙은 가게(업종)에만 쓴다. 화장실·ATM·엘리베이터·출구 같은 시설은 지금처럼 현재 위치에서 가장 가까운 하나로 경로를 넣고 '경로를 표시했어요'라고 답한다(후보·'골라 주세요'라고 말하지 않는다).",
     "",
     "[A-3. 강남역에서 2호선을 타고 다른 역으로 가기] (규격 0.9)",
     "- 강남역에서(또는 출발역을 말하지 않고 강남역 화면에서) 2호선 역으로 가는 법·어느 쪽을 타는지 물으면(예: '잠실 가려면?', '홍대입구역 어떻게 가?', '2호선 시청 방향 어디서 타?'):",
@@ -1064,6 +1070,74 @@ function fixExitHintedPlaces(actions, message, places) {
   }
 }
 
+// 0.11 업종으로만 말한 가게 → 후보 목록 (choose_route_place).
+// 예) '10번 출구인데 카페 가고 싶어' → AI는 카페 하나로 경로를 내지만, 사용자가 어느 카페인지 고르게 한다.
+// 조건: 고른 곳이 가게(group 매장)이고, 질문에 그 가게 이름은 없고 업종 낱말(예: '카페', '휴대폰', '옷가게')이 있으며, 그 낱말 업종 가게가 2곳 이상.
+// 후보 = 업종에 그 낱말이 든 가게 모두 (최대 MAX_CHOICES, 앱이 걸어서 가까운 순으로 정렬해 몇 곳만 보여 준다)
+// 0.10 이전 앱은 places[].group을 보내지 않으므로 바뀌지 않는다 (그 앱은 choose_route_place를 모른다 → 예전처럼 경로)
+const MAX_CHOICES = 40;
+const SHOP_GENERIC_WORDS = new Set(["여성", "가게", "상점", "샵", "판매점", "매장", "전문점", "할인매장", "판매상점"]);
+const shopShortName = p => noSpace(String(p.name || "").replace(/\s*\(.*\)\s*$/, ""));
+function shopKeywordIn(message, place, allPlaces) {
+  if (!place || place.group !== "매장") return null;
+  const msg = noSpace(message);
+  const words = [noSpace(place.type), ...String(place.type).split(/[\s,·/&]+/).map(noSpace)]
+    .filter(w => w.length >= 2 && !SHOP_GENERIC_WORDS.has(w))
+    .sort((a, b) => b.length - a.length);
+  const keyword = words.find(w => msg.includes(w)) || null;
+  if (!keyword) return null;
+  // 그 업종 가게 이름이 질문에 나왔으면(예: '메가커피 카페') 그 가게로 가는 것 → 후보로 바꾸지 않는다.
+  // 다른 업종 가게 이름은 상관없다 ('GS25 들렀다가 카페' → 카페만 후보)
+  if (shopChoiceCandidates(keyword, allPlaces).some(p => shopShortName(p).length >= 2 && msg.includes(shopShortName(p)))) return null;
+  return keyword;
+}
+function shopChoiceCandidates(keyword, allPlaces) {
+  return allPlaces.filter(p => p.group === "매장" && noSpace(p.type).includes(keyword)).slice(0, MAX_CHOICES);
+}
+// show_indoor_route의 도착 또는 경유지가 업종으로만 말한 가게면 choose_route_place로 바꾼다 (경유 우선: 도착은 보통 정해진 곳)
+// 질문에 나온 현재 위치(출구 번호, 예: '10번 출구인데') → 그 출구 시설 (AI가 출발을 비웠을 때)
+function startHintIn(message, allPlaces) {
+  const m = noSpace(message).match(/([0-9]+)번출구(?:인데|야|에서|앞|근처|쪽|으로|로|이에요|입니다)/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const exit = allPlaces.find(p => p.type === "출구" && exitNumbersIn(p.name).has(n));
+  return exit ? { placeId: exit.id } : null;
+}
+function toRouteChoice(actions, message, allPlaces) {
+  let ri = actions.findIndex(a => a.type === "show_indoor_route");
+  // AI가 경로 대신 시설 이동(focus_place)만 낸 경우도 같다 ('10번 출구인데 카페 가고 싶어' → focus_place 카페, 2026-12-10 실제 시험)
+  if (ri < 0) {
+    const fi = actions.findIndex(a => a.type === "focus_place");
+    if (fi < 0) return null;
+    actions = actions.slice();
+    actions[fi] = { type: "show_indoor_route", from: null, to: { placeId: actions[fi].placeId } };
+    ri = fi;
+  }
+  const ra = actions[ri];
+  const byId = new Map(allPlaces.map(p => [p.id, p]));
+  let role = null, keyword = null, viaAt = -1;
+  (ra.via || []).forEach((v, i) => {
+    if (role || !v.placeId) return;
+    const k = shopKeywordIn(message, byId.get(v.placeId), allPlaces);
+    if (k) { role = "via"; keyword = k; viaAt = i; }
+  });
+  if (!role && ra.to && ra.to.placeId) {
+    const k = shopKeywordIn(message, byId.get(ra.to.placeId), allPlaces);
+    // '가는 길에 편의점 들르고 싶어'인데 AI가 그 가게를 도착에 넣은 경우는 경유로 (버튼 강조만 바뀐다)
+    if (k) { role = /들르|들렀|들러|가는\s*길에|거쳐|경유/.test(message) ? "via" : "end"; keyword = k; }
+  }
+  if (!role) return null;
+  const cands = shopChoiceCandidates(keyword, allPlaces);
+  if (cands.length < 2) return null;
+  const via = (ra.via || []).filter((_, i) => i !== viaAt);
+  const toIsCand = viaAt < 0;   // 후보가 도착 칸에서 왔으면 정해진 도착은 없다
+  const act = { type: "choose_route_place", from: ra.from || startHintIn(message, allPlaces), to: toIsCand ? null : (ra.to || null),
+    candidates: cands.map(p => ({ placeId: p.id })), role, label: keyword };
+  if (via.length) act.via = via;
+  console.log("AI route choice", role, keyword, cands.length);
+  return { index: ri, act };
+}
+
 function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = [], message = "", arrival = null) {
   const pins = isGangnam(out.aboutStation) ? allPins : [];
   const byId = new Map(pins.map(p => [String(p.id), p]));
@@ -1219,6 +1293,13 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     }
   }
 
+  // 0.11 업종으로만 말한 가게 → 후보 고르기 (경로를 바로 그리지 않는다)
+  let choice = null;
+  if (places.length) {
+    const c = toRouteChoice(actions, message, allPlaces);
+    if (c) { actions = [c.act]; choice = c.act; }   // 후보를 고르는 동안 다른 이동·경로·필터는 하지 않는다
+  }
+
   const reply = { text: typeof out.replyText === "string" && out.replyText ? stripPlaceIds(stripMarkdown(out.replyText)) : "답변이 비어 있습니다." };
   // 0.10 도착: 답변 글은 서버가 정한다 (AI가 방면을 거꾸로 말하거나 '사당 가는 법'으로 답하는 경우가 있어서)
   if (arrival) {
@@ -1232,6 +1313,18 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     reply.text = stripMarkdown(reply.text);
     out.blocks = [{ type: "paragraph", text: `${arrival.name}에서 오는 2호선${circle ? `(${circle})` : ""} 열차는 강남역 **${dir} 승강장**에 서요.`
       + (arrivalTo ? ` 승강장에서 ${toName || "도착지"}까지 경로를 표시했어요.` : " 도착할 곳을 알려 주시면 경로를 그려 드릴게요.") }];
+  }
+  // 0.11 후보 고르기: 답변 글은 서버가 쓴다 (AI 글은 '경로를 표시했어요'일 수 있어서). 후보 카드는 앱이 명령으로 그린다
+  if (choice) {
+    const epName = ep => !ep ? "" : ep.placeId ? String((placeById.get(ep.placeId) || {}).name || "").replace(/\s*\(.*\)\s*$/, "").trim()
+      : ep.pinId ? String((byId.get(ep.pinId) || {}).title || "") : "";
+    const fromName = epName(choice.from), toName = epName(choice.to);
+    const head = arrival ? `${arrival.name}에서 오는 2호선 열차는 강남역 ${arrival.place.name.replace(/\s*\(.*\)\s*$/, "")}에 서요. ` : "";
+    const text = head + (choice.role === "via"
+      ? `${toName ? toName + " 가는 길에 " : "가는 길에 "}들를 ${choice.label} 후보예요. 아래에서 경유지(또는 도착)로 골라 주세요.`
+      : `${fromName ? fromName + "에서 갈 수 있는 " : ""}${choice.label} 후보예요. 아래에서 도착(또는 경유지)으로 골라 주세요.`);
+    reply.text = stripMarkdown(text);
+    out.blocks = [{ type: "paragraph", text: reply.text }];
   }
   // 승강장을 바로잡았으면 답변 첫머리에 방면을 넣는다 (AI 글이 반대 방면이거나 방면이 없을 수 있어서)
   if (platformFix) {

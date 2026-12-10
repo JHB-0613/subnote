@@ -1258,6 +1258,17 @@
     .ai-pin-card .pc-meta { font-size: 10px; color: #64748b; margin-top: 2px; }
     .ai-pin-card .pc-desc { font-size: 11px; color: #475569; margin-top: 2px; }
     .ai-pin-card .pc-go { margin-left: auto; color: #4f55c4; font-weight: 800; }
+    /* 0.11 경로 후보 고르기 카드: 몸통(누르면 지도에서 보기) + 도착·경유 버튼 */
+    .ai-choice-card { cursor: default; padding-right: 8px; }
+    .ai-choice-body { flex: 1; min-width: 0; border: none; background: none; padding: 0; text-align: left; font: inherit; cursor: pointer; }
+    .ai-choice-actions { display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; }
+    .ai-choice-btn {
+      border: 1px solid #c7c9f0; background: #ffffff; color: #4f55c4;
+      border-radius: 9px; padding: 5px 10px; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    .ai-choice-btn.primary { background: var(--brand-grad, #4f55c4); border-color: transparent; color: #ffffff; }
+    .ai-choice-more { border: 1px dashed #c7c9f0; background: #ffffff; color: #4f55c4; border-radius: 12px; padding: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .ai-choice-loading, .ai-choice-hint { font-size: 11px; color: #64748b; padding: 4px 2px; }
 
     /* 경로 단계 (route) */
     .ai-route-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
@@ -2020,7 +2031,7 @@
       <!-- 앱 정보: 버전은 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
       <section class="account-card info-card" aria-labelledby="app-info-title">
         <h3 id="app-info-title">앱 정보</h3>
-        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10</b></div>
+        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10b</b></div>
         <div class="info-row"><span>실내 지도 지원</span><b>강남역</b></div>
       </section>
       <!-- 설정: 로그인과 상관없이 보이고, 이 휴대폰(localStorage)에만 저장한다. 새 설정은 .setting-item으로 이어 붙인다 -->
@@ -2068,7 +2079,7 @@
     // - 둘 중 하나라도 비워두면 '체험 모드': 이 브라우저(localStorage)에만 저장하는 가짜 서버로 동작한다 (UI 개발·시연용).
     const SUPABASE_URL = "https://ieoewgtbspxwtvzrvbad.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_UfH3YIaSa7FbjzUWBoxlow_uc0xLesw";   // Publishable key (공개용)
-    const AI_SCHEMA_VERSION = "0.10";
+    const AI_SCHEMA_VERSION = "0.11";
 
     /* ========================================================
        1. 토스트 알림 헬퍼
@@ -2986,7 +2997,7 @@
           // 0.6: 층 연결점(계단·에스컬레이터·엘리베이터). 실내 길안내의 출발·도착 기준점 (좌표는 보내지 않는다)
           connectors: FLOOR_CONNECTORS.map(c => ({ id: c.id, type: c.type, name: c.name || c.type, floors: c.ends.map(e => e.floor) })),
           // 0.7: 배치도 시설 (출구·개찰구·화장실 등). 좌표 대신 가까운 출구·개찰구 이름(near)
-          places: places.map(p => ({ id: p.id, type: p.type, name: p.name, floor: p.floor, near: p.near, ...(p.desc ? { desc: p.desc } : {}) })),
+          places: places.map(p => ({ id: p.id, type: p.type, name: p.name, floor: p.floor, near: p.near, ...(p.desc ? { desc: p.desc } : {}), ...(p.group ? { group: p.group } : {}) })),   // 0.11 group(가게 = 매장)
           // 0.6: 경로 찾기에서 이미 지도에 찍어 둔 출발 지점(현재 위치)
           routeStart: routeModeOn && routePick.start ? {
             floor: routePick.start.floor, label: routePick.start.label,
@@ -3193,6 +3204,12 @@
 
     // 지도 제어 명령 실행. 모르는 type이나 없는 핀은 조용히 건너뛴다.
     function applyAiActions(actions, replyText) {
+      // 0.11 choose_route_place: 업종으로만 말한 가게(카페 등) → 후보 카드에서 도착·경유로 고르게 한다 (경로는 고른 뒤에)
+      const choice = actions.find(a => a.type === "choose_route_place" && Array.isArray(a.candidates) && a.candidates.length);
+      if (choice && !indoorView.classList.contains("hidden")) {
+        showAiRouteChoice(choice).then(ok => { if (!ok) applyAiActions(actions.filter(a => a !== choice), replyText); });
+        return;
+      }
       // 0.6 show_indoor_route: 실내 지도에 경로선. 있으면 핀 이동·필터 대신 경로 찾기 화면으로 넘어간다
       const isEp = ep => ep && typeof ep === "object";
       const route = actions.find(a => a.type === "show_indoor_route" && (isEp(a.to) || isEp(a.from)));   // 0.10: 출발만 있어도 (도착은 지도에서)
@@ -3219,8 +3236,8 @@
     // AI가 준 실내 경로(show_indoor_route)를 경로 찾기 화면으로 그린다.
     // from/to = { pinId } 또는 { connectorId, floor? }. from이 없으면 이미 찍어 둔 출발(routePick.start)을 쓰고,
     // 그것도 없으면 도착만 정해 두고 '지금 계신 곳을 지도에서 탭'하게 한다. 도착을 못 찾으면 false (핀 이동 등으로 대신).
-    async function startAiIndoorRoute(action, replyText) {
-      const resolveEndpoint = async (ep) => {
+    // AI 지점({ pinId } | { connectorId, floor? } | { placeId }) → 경로 지점 { floor, x, y, z, label, ref }. 못 찾으면 null
+    async function resolveAiEndpoint(ep) {
         if (!ep || typeof ep !== "object") return null;
         if (ep.pinId) {
           const pin = findPinById(ep.pinId);
@@ -3247,7 +3264,9 @@
           return { floor: pl.floor, x: pl.routeX, y: g.floorY, z: pl.routeZ, label: pl.name, ref: { placeId: pl.id } };
         }
         return null;
-      };
+    }
+    async function startAiIndoorRoute(action, replyText) {
+      const resolveEndpoint = resolveAiEndpoint;
       let to = null, from = null, via = [];
       try {
         to = await resolveEndpoint(action.to);
@@ -3257,6 +3276,23 @@
         for (const ep of vias) { const p = await resolveEndpoint(ep); if (p) via.push(p); }
       } catch (err) {
         console.warn("[AI 경로] 지점 확인 실패:", err);
+      }
+      // 0.11: 출발·도착 없이 경유지만 (후보를 '경유'로 골랐는데 현재 위치를 모름) → 이미 찍어 둔 출발을 쓰거나, 출발부터 지도에서 고르게 한다
+      if (!to && !from && via.length) {
+        if (routeModeOn && routePick.start) from = routePick.start;
+        else {
+          if (!routeModeOn) openRouteMode();
+          closeAiReply();
+          routeAiNote = typeof replyText === "string" ? replyText : "";
+          routePick.start = null;
+          routePick.end = null;
+          routePick.via = via;
+          routePick.picking = "start";
+          renderIndoorRoute();
+          updateRoutePanel();
+          showToast("지금 계신 곳을 지도에서 탭한 뒤, 도착할 곳을 골라 주세요");
+          return true;
+        }
       }
       if (!to && !from) return false;
 
@@ -3295,6 +3331,99 @@
         showToast("지금 계신 곳을 지도에서 탭하면 경로를 그려 드릴게요");
       }
       return true;
+    }
+
+    /* ---------- 0.11 경로 후보 고르기 (2026-12-10 사용자 요청) ----------
+       '10번 출구인데 카페 가고 싶어'처럼 업종으로만 말하면 서버가 그 업종 가게들을 후보로 보낸다(choose_route_place).
+       출발(현재 위치)을 알면 걸어서 가까운 순으로 정렬해 AI 답변 창에 카드로 보여 주고, 카드마다 '도착'·'경유' 버튼.
+       카드를 누르면 지도에서 그 가게로 이동(답변 창은 그대로), 버튼을 누르면 경로 찾기 화면으로 넘어간다(startAiIndoorRoute). */
+    const AI_CHOICE_SHOW = 5;        // 처음 보이는 후보 수 (나머지는 '더 보기')
+    const AI_CHOICE_WALK_MAX = 12;   // 걸음 거리를 계산할 후보 수 (직선거리로 가까운 것부터)
+    let aiChoiceSeq = 0;
+    async function showAiRouteChoice(action) {
+      const seq = ++aiChoiceSeq;
+      await getStationPlaces("강남역").catch(() => []);
+      const cands = action.candidates.map(c => c && c.placeId ? findPlaceById(c.placeId) : null).filter(Boolean);
+      if (!cands.length) return false;
+      const blocksEl = document.getElementById("ai-reply-blocks");
+      const label = typeof action.label === "string" && action.label ? action.label : cands[0].type;
+      const role = action.role === "via" ? "via" : "end";
+      const wrap = makeEl("div", "ai-block ai-block-choice");
+      const title = makeEl("div", "ai-block-title", `${label} 후보 ${cands.length}곳`);
+      const list = makeEl("div", "ai-pin-cards");
+      list.appendChild(makeEl("div", "ai-choice-loading", "가까운 순으로 정리하는 중…"));
+      wrap.append(title, list);
+      blocksEl.appendChild(wrap);
+      document.getElementById("ai-reply-text").textContent = blocksEl.children.length > 1 ? "" : document.getElementById("ai-reply-text").textContent;
+
+      // 출발: AI가 준 현재 위치 > 경로 찾기에서 이미 찍어 둔 출발
+      let start = null;
+      try { start = await resolveAiEndpoint(action.from); } catch (err) { start = null; }
+      if (!start && routeModeOn && routePick.start) start = routePick.start;
+      const items = cands.map(p => ({ p, d: null }));
+      if (start) {
+        const straight = it => it.p.floor === start.floor ? Math.hypot(it.p.routeX - start.x, it.p.routeZ - start.z) : 1e6;
+        items.sort((a, b) => straight(a) - straight(b));
+        for (const it of items.slice(0, AI_CHOICE_WALK_MAX)) {
+          try {
+            const g = await loadNavGrid(it.p.floor);
+            const r = await planIndoorRoute(start, { floor: it.p.floor, x: it.p.routeX, y: g.floorY, z: it.p.routeZ });
+            if (!r.error && Number.isFinite(r.length)) it.d = r.length;
+          } catch (err) { /* 길을 못 찾으면 거리 없이 */ }
+          if (seq !== aiChoiceSeq) return true;
+        }
+        items.sort((a, b) => (a.d === null) - (b.d === null) || (a.d || 0) - (b.d || 0));
+      }
+      if (seq !== aiChoiceSeq || !wrap.isConnected) return true;   // 그새 다른 질문을 했으면 그리지 않는다
+
+      title.textContent = `${label} 후보 ${cands.length}곳` + (start ? ` · ${start.label}에서 가까운 순` : "");
+      list.replaceChildren();
+      const makeCard = (it, i) => {
+        const pl = it.p;
+        const card = makeEl("div", "ai-pin-card ai-choice-card");
+        card.setAttribute("role", "group");
+        const st = FACILITY_STYLE[pl.styleType] || FACILITY_STYLE[pl.type] || FACILITY_STYLE_DEFAULT;
+        card.appendChild(styledEl("span", `flex:0 0 auto; min-width:40px; height:40px; padding:0 6px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; background:${st.color};`, start && it.d !== null ? String(i + 1) : pl.type.slice(0, 4)));
+        const body = makeEl("button", "ai-choice-body");
+        body.type = "button";
+        body.setAttribute("aria-label", `${pl.name} 지도에서 보기`);
+        body.appendChild(makeEl("div", "pc-title", pl.name));
+        const dist = it.d !== null ? ` · 걸어서 약 ${Math.max(5, Math.round(it.d / 5) * 5)}m` : "";
+        body.appendChild(makeEl("div", "pc-meta", `${pl.floor} · ${pl.type}${dist}`));
+        if (pl.near) body.appendChild(makeEl("div", "pc-desc", pl.near));
+        body.onclick = (ev) => { ev.stopPropagation(); focusAiPlace(pl.id, false); };
+        card.appendChild(body);
+        const btns = makeEl("div", "ai-choice-actions");
+        const mk = (kind, text) => {
+          const b = makeEl("button", "ai-choice-btn" + (kind === role ? " primary" : ""), text);
+          b.type = "button";
+          b.onclick = (ev) => { ev.stopPropagation(); pickAiRouteChoice(action, pl, kind); };
+          return b;
+        };
+        btns.append(mk("end", "도착"), mk("via", "경유"));
+        card.appendChild(btns);
+        return card;
+      };
+      items.slice(0, AI_CHOICE_SHOW).forEach((it, i) => list.appendChild(makeCard(it, i)));
+      if (items.length > AI_CHOICE_SHOW) {
+        const more = makeEl("button", "ai-choice-more", `더 보기 (${items.length - AI_CHOICE_SHOW}곳)`);
+        more.type = "button";
+        more.onclick = (ev) => { ev.stopPropagation(); more.remove(); items.slice(AI_CHOICE_SHOW).forEach((it, k) => list.appendChild(makeCard(it, AI_CHOICE_SHOW + k))); };
+        list.appendChild(more);
+      }
+      if (!start) list.appendChild(makeEl("div", "ai-choice-hint", "지금 계신 곳(예: 10번 출구)을 함께 말씀해 주시면 가까운 순으로 보여 드려요."));
+      return true;
+    }
+    // 후보를 도착 또는 경유로 고름 → 경로 찾기 화면 (이미 정해진 출발·도착·경유지는 그대로)
+    function pickAiRouteChoice(action, place, kind) {
+      const cand = { placeId: place.id };
+      const fixedVia = Array.isArray(action.via) ? action.via.filter(v => v && typeof v === "object") : [];
+      const name = place.name.replace(/\s*\(.*\)\s*$/, "");
+      const act = kind === "end"
+        ? { from: action.from || null, to: cand, via: fixedVia }
+        : { from: action.from || null, to: action.to || null, via: [...fixedVia, cand].slice(0, ROUTE_VIA_MAX) };
+      const note = kind === "end" ? `${name}까지 경로를 표시했어요` : `${name}을(를) 경유지로 넣었어요`;
+      startAiIndoorRoute(act, note).then(ok => { if (!ok) showToast("경로를 만들지 못했어요. 지도에서 직접 골라 주세요"); });
     }
 
     function isValidAiCategoryAction(a) {
