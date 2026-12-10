@@ -2090,7 +2090,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11k</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11l</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2146,15 +2146,9 @@
     const mainSuggestions = document.getElementById("main-suggestions");
 
     function getLineBadgeClass(lineName) {
-      if (lineName.includes("01") || lineName.includes("1호")) return "badge-line-1";
-      if (lineName.includes("02") || lineName.includes("2호")) return "badge-line-2";
-      if (lineName.includes("03") || lineName.includes("3호")) return "badge-line-3";
-      if (lineName.includes("04") || lineName.includes("4호")) return "badge-line-4";
-      if (lineName.includes("05") || lineName.includes("5호")) return "badge-line-5";
-      if (lineName.includes("06") || lineName.includes("6호")) return "badge-line-6";
-      if (lineName.includes("07") || lineName.includes("7호")) return "badge-line-7";
-      if (lineName.includes("08") || lineName.includes("8호")) return "badge-line-8";
-      if (lineName.includes("09") || lineName.includes("9호")) return "badge-line-9";
+      // 서울 1~9호선만 숫자 색 ('인천2호선'이 2호선 색이 되지 않게 이름 전체로 비교)
+      const m = /^0?([1-9])호선$/.exec(lineName);
+      if (m) return "badge-line-" + m[1];
       if (lineName.includes("신분당")) return "badge-shin";
       return "badge-default";
     }
