@@ -1990,7 +1990,7 @@
       <!-- 앱 정보: 버전은 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
       <section class="account-card info-card" aria-labelledby="app-info-title">
         <h3 id="app-info-title">앱 정보</h3>
-        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10i</b></div>
+        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10j</b></div>
         <div class="info-row"><span>실내 지도 지원</span><b>강남역</b></div>
       </section>
       <!-- 로그아웃·회원 탈퇴 (로그인했을 때만, renderMypage가 채운다) -->
@@ -5266,6 +5266,8 @@
       }
       return floorConnectorsPromise;
     }
+    // 화면에 쓰는 종류 이름: label이 있으면 그것(예: 계단과 에스컬레이터가 나란히 있는 신분당선 자리 → '계단·에스컬레이터'), 비용은 type
+    const connectorKind = c => (c && (c.label || c.type)) || "연결 통로";
     // 층 이동 비용(걷는 거리 m로 환산): 타는 데 드는 기본 + 한 층마다. 걷기 거리와 더해 가장 작은 조합을 고른다
     const CONNECTOR_COST = {
       "에스컬레이터": { base: 10, perFloor: 12 },
@@ -5782,12 +5784,12 @@
           }
           const first = pts[0], last = pts[pts.length - 1];
           if (k === 0) routeGroup.add(createRouteMarker("start", first, seg.floor));
-          else if (seg.entry) routeGroup.add(createRouteLabel(`${seg.entry.connector.type} ${connectorArrow(seg.entry.fromFloor, seg.floor)} ${seg.entry.fromFloor}에서`, ROUTE_TRANSFER_COLOR, first, seg.floor));
+          else if (seg.entry) routeGroup.add(createRouteLabel(`${connectorKind(seg.entry.connector)} ${connectorArrow(seg.entry.fromFloor, seg.floor)} ${seg.entry.fromFloor}에서`, ROUTE_TRANSFER_COLOR, first, seg.floor));
           if (k === segs.length - 1) routeGroup.add(createRouteMarker("end", last, seg.floor));
           else if (seg.viaEnd) routeGroup.add(createRouteLabel(routeViaLabelText(seg.viaEnd), ROUTE_VIA_COLOR, last, seg.floor));   // 경유지 (다음 구간 시작과 같은 자리라 한 번만)
           else if (seg.exit) {
             // 층별 길안내의 '다음 층' 버튼: 누르면 다음 층 지도로 (tapRouteTransferLabel). 전체 보기에서는 글자표만
-            const lb = createRouteLabel(`${seg.exit.connector.type} ${connectorArrow(seg.floor, seg.exit.toFloor)} ${seg.exit.toFloor}로` + (routeOverviewOn ? "" : " ▶"), ROUTE_TRANSFER_COLOR, last, seg.floor);
+            const lb = createRouteLabel(`${connectorKind(seg.exit.connector)} ${connectorArrow(seg.floor, seg.exit.toFloor)} ${seg.exit.toFloor}로` + (routeOverviewOn ? "" : " ▶"), ROUTE_TRANSFER_COLOR, last, seg.floor);
             lb.userData.transferTo = seg.exit.toFloor;
             routeGroup.add(lb);
           }
@@ -6294,8 +6296,8 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "route-step" + (!routeOverviewOn && seg.floor === activeFloor ? " current" : "");
-          const from = k === 0 ? "출발" : seg.viaStart ? routeViaLabelText(seg.viaStart) : `${seg.entry ? seg.entry.connector.type : "연결 통로"}`;
-          const to = k === indoorRoute.segments.length - 1 ? "도착" : seg.viaEnd ? routeViaLabelText(seg.viaEnd) : `${seg.exit ? seg.exit.connector.type : "연결 통로"}`;
+          const from = k === 0 ? "출발" : seg.viaStart ? routeViaLabelText(seg.viaStart) : `${seg.entry ? connectorKind(seg.entry.connector) : "연결 통로"}`;
+          const to = k === indoorRoute.segments.length - 1 ? "도착" : seg.viaEnd ? routeViaLabelText(seg.viaEnd) : `${seg.exit ? connectorKind(seg.exit.connector) : "연결 통로"}`;
           const fl = document.createElement("b");
           fl.textContent = seg.floor;
           const tx = document.createElement("span");
@@ -6317,7 +6319,7 @@
       const viewBtn = document.getElementById("route-view-toggle");
       viewBtn.hidden = !indoorRoute;
       viewBtn.textContent = routeOverviewOn ? "▶ 층별 길안내 시작" : "🏢 전체 경로 한눈에 보기";
-      if (!nextBtn.hidden) nextBtn.textContent = `${cur.exit.connector.type} 타고 ${cur.exit.toFloor}로 이동 ▶`;
+      if (!nextBtn.hidden) nextBtn.textContent = `${connectorKind(cur.exit.connector)} 타고 ${cur.exit.toFloor}로 이동 ▶`;
       updateRoutePanelMini();
     }
 
@@ -6784,7 +6786,7 @@
        reference/gangnam/B1_facilities.json(지하도상가 배치도에서 읽은 위치)을 불러와 핀이 아니라 글자로 지도에 띄운다.
        글자는 화면에서 늘 같은 크기(updateRouteScale), 겹치면 중요한 것만 남긴다(updateFacilityLabels).
        지도 표시 설정의 '시설 이름 보기'로 끄고 켠다 (localStorage subnote-facility-labels). 지금은 B1 자료만 있다. */
-    const FACILITY_DATA_URLS = { "강남역": { B1: "reference/gangnam/B1_facilities.json", B2: "reference/gangnam/B2_facilities.json" } };
+    const FACILITY_DATA_URLS = { "강남역": { B1: "reference/gangnam/B1_facilities.json", B2: "reference/gangnam/B2_facilities.json", B4: "reference/gangnam/B4_facilities.json" } };
     const FACILITY_LABEL_PX = 15;          // 글자 높이 (화면 픽셀)
     const FACILITY_LABEL_GAP_PX = 3;       // 글자끼리 이만큼은 띄운다 (겹치면 덜 중요한 쪽을 숨김)
     const FACILITY_LABELS_KEY = "subnote-facility-labels";
