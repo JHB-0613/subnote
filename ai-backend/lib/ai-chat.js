@@ -29,7 +29,7 @@ const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
 const MAX_MESSAGE_CHARS = 500;
 const MAX_HISTORY = 10;
 const MAX_PINS = 300;
-const MAX_PLACES = 300;   // 0.7 배치도 시설 (강남역 B1 87개)
+const MAX_PLACES = 500;   // 0.7 배치도 시설 (2026-12-10 강남역 B1·B2·B4 314곳 — 300으로 두었더니 맨 끝 B4 신분당선 승강장이 잘렸다)
 // AI 호출 1회당 제한 시간과 재시도 횟수.
 // 평소 응답은 2~4초지만 Gemini가 가끔 응답 없이 멈춘다(45초 대기 후 타임아웃 사례).
 // 1단계 15초 × 최대 2회 + 2단계(웹 검색) 25초 1회 = 55초로, vercel.json maxDuration(60초) 안에서 끝낸다.
