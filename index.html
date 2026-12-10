@@ -1763,8 +1763,9 @@
         <button class="btn-circle-tool" id="btn-tool-explore" onclick="toggleExplorePanel()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         </button>
-        <button class="btn-circle-tool" id="btn-tool-route" onclick="toggleRouteMode()" aria-label="경로 찾기" aria-controls="route-panel">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><path d="M8.5 19H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/><path d="M15 4l3 3-3 3"/></svg>
+        <!-- 전체 지도: 모든 층이 이어진 통짜 모델을 3D로 (경로가 있으면 경로도). 다시 누르면 층별 지도 (2026-12-11, 예전 '경로 찾기' 버튼 자리) -->
+        <button class="btn-circle-tool" id="btn-tool-route" onclick="toggleStationOverview()" aria-label="전체 지도 보기" aria-pressed="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 18 10 5 10-5" opacity=".55"/></svg>
         </button>
         <button class="btn-circle-tool" id="btn-tool-menu" onclick="toggleToolsPopover()" aria-label="지도 표시 설정" aria-controls="tools-popover">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
@@ -1990,7 +1991,7 @@
       <!-- 앱 정보: 버전은 휴대폰 앱이 최신 코드로 열렸는지 확인용. 배포할 때 올린다 -->
       <section class="account-card info-card" aria-labelledby="app-info-title">
         <h3 id="app-info-title">앱 정보</h3>
-        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-11a</b></div>
+        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-11b</b></div>
         <div class="info-row"><span>실내 지도 지원</span><b>강남역</b></div>
       </section>
       <!-- 로그아웃·회원 탈퇴 (로그인했을 때만, renderMypage가 채운다) -->
@@ -4435,7 +4436,8 @@
           update2DPinsScaling();
           renderer.render(scene, camera);
           // 경로를 보고 있었으면 바뀐 화면(2D↔3D)에 맞춰 경로 전체가 보이게 다시 맞춘다
-          if (indoorRoute && routeModeOn) fitCameraToRoute();
+          if (overviewRestoreCamera) restoreOverviewPrevCamera();   // 경로 없이 본 전체 지도에서 나왔으면 그 전 화면으로
+          else if ((indoorRoute && routeModeOn) || routeOverviewOn) fitCameraToRoute();   // 경로 없는 전체 지도도
         }
       }
 
@@ -5710,8 +5712,8 @@
 
     // 경로를 정하면 (길안내 시작 전) 통짜 모델 위 전체 경로로. 모델을 불러오는 동안 경로가 바뀌거나 안내를 시작했으면 그만둔다
     async function enterRouteOverview() {
-      if (!indoorRoute || !scene) return;
-      const route = indoorRoute;
+      if (!scene) return;
+      const route = indoorRoute;   // null = 경로 없이 역 전체 지도 (하단 '전체 지도' 버튼, toggleStationOverview)
       let model;
       try {
         if (!overviewModel) { loadingIndicator.style.display = "block"; loadingIndicator.innerText = "전체 경로 모델 불러오는 중..."; }
@@ -5721,17 +5723,20 @@
         fitCameraToRoute();   // 층별 보기 그대로
         return;
       } finally { loadingIndicator.style.display = "none"; }
-      if (indoorRoute !== route || !routeModeOn) return;
+      if (indoorRoute !== route || (route && !routeModeOn)) return;
       if (routeOverviewOn) { renderIndoorRoute(); fitCameraToRoute(); return; }
       routeOverviewOn = true;
       overviewPrevMode = currentIndoorMode;
+      // 나올 때 경로가 없으면 들어오기 전 카메라로 되돌린다 (exitRouteOverview)
+      overviewPrevCamera = camera && controls ? { target: controls.target.clone(), pos: camera.position.clone(), zoom: camera.zoom } : null;
+      syncStationOverviewButton();
       closePinModal();
       closeFacilitySheet();
       scene.add(model);
       if (loadedStationModel) loadedStationModel.visible = false;
       pins3DGroup.visible = false;
       renderIndoorRoute();   // 층 이동 구간을 통짜 모델 표면에 얹어 다시 그린다
-      updateRoutePanel();
+      if (routeModeOn) updateRoutePanel();
       if (currentIndoorMode !== "3D") setIndoorMode("3D");   // 전환이 끝나면 transitionCamera가 fitCameraToRoute
       else fitCameraToRoute();
     }
@@ -5740,13 +5745,52 @@
     function exitRouteOverview({ restoreMode = true, fit = true } = {}) {
       if (!routeOverviewOn) return;
       routeOverviewOn = false;
+      syncStationOverviewButton();
       if (overviewModel && overviewModel.parent) overviewModel.parent.remove(overviewModel);
       if (loadedStationModel) loadedStationModel.visible = true;
       pins3DGroup.visible = true;
       renderIndoorRoute();
       if (routeModeOn) updateRoutePanel();
+      // 경로 없이 본 전체 지도에서 나오면 들어오기 전 화면으로 (2D로 바꾸는 중이면 전환이 끝난 뒤 transitionCamera가)
+      if (!indoorRoute && restoreMode) overviewRestoreCamera = overviewPrevCamera;
       if (restoreMode && overviewPrevMode === "2D" && currentIndoorMode !== "2D") setIndoorMode("2D");
       else if (fit && indoorRoute) fitCameraToRoute();
+      else if (overviewRestoreCamera && !isCameraTransitioning) restoreOverviewPrevCamera();
+    }
+    let overviewRestoreCamera = null;
+    function restoreOverviewPrevCamera() {
+      const c = overviewRestoreCamera;
+      overviewRestoreCamera = null;
+      if (!c || routeOverviewOn || indoorRoute || !camera || !controls) return;
+      controls.target.copy(c.target);
+      camera.position.copy(c.pos);
+      camera.zoom = c.zoom;
+      camera.updateProjectionMatrix();
+      controls.update();
+      update2DPinsScaling();
+    }
+
+    // 하단 '전체 지도' 버튼(#btn-tool-route, 2026-12-11 사용자 요청): 언제나 역 전체(모든 층 통짜 모델) ↔ 층별 지도.
+    // 경로가 있으면 전체 경로도 같이 그린다 (경로 패널의 전체 보기 버튼과 같은 상태 routeOverviewOn)
+    let overviewPrevCamera = null;
+    function toggleStationOverview() {
+      if (routeOverviewOn) {
+        if (indoorRoute) { toggleRouteOverview(); return; }
+        exitRouteOverview();
+        return;
+      }
+      toggleExplorePanel(false);
+      closeAiReply();
+      closePinModal();
+      closeFacilitySheet();
+      if (routeModeOn && routePick.picking && !indoorRoute) routePick.picking = null;   // 지점 고르기는 층별 지도에서
+      enterRouteOverview();
+    }
+    function syncStationOverviewButton() {
+      const b = document.getElementById("btn-tool-route");
+      if (!b) return;
+      b.classList.toggle("active", routeOverviewOn);
+      b.setAttribute("aria-pressed", routeOverviewOn ? "true" : "false");
     }
 
     // 패널 버튼: 전체 경로 ↔ 층별
@@ -5975,7 +6019,6 @@
       else if (!routePick.end) routePick.picking = "end";
       routePanel.hidden = false;
       setRoutePanelCollapsed(false, false);   // 새로 열면 펼친 상태로
-      document.getElementById("btn-tool-route").classList.add("active");
       updateRoutePanel();
     }
 
@@ -5983,7 +6026,6 @@
       routeModeOn = false;
       routePick.picking = null;
       routePanel.hidden = true;
-      document.getElementById("btn-tool-route").classList.remove("active");
       clearIndoorRoute();
     }
 
@@ -6173,16 +6215,36 @@
 
     // 경로(지금 보는 층 구간) 전체가 '패널 위로 보이는 지도 영역'에 들어오게 카메라 중심·배율을 맞춘다 (2D·3D 모두, 0.7초 동안 부드럽게).
     // 직교 카메라라 배율을 바꾸면 화면 중심 기준으로 크기만 바뀌고, 평행 이동은 화면 위 모든 점을 똑같이 옮긴다.
+    let overviewSampleCache = null;   // { model, pts } 통짜 모델 꼭짓점 표본 (모델이 바뀌지 않으면 다시 안 뽑음)
+    function overviewSamplePoints() {
+      if (overviewSampleCache && overviewSampleCache.model === overviewModel) return overviewSampleCache.pts;
+      overviewModel.updateMatrixWorld(true);
+      let total = 0;
+      overviewModel.traverse(o => { if (o.isMesh && o.geometry.attributes.position) total += o.geometry.attributes.position.count; });
+      const stride = Math.max(1, Math.floor(total / 3000));
+      const pts = [];
+      overviewModel.traverse(o => {
+        if (!o.isMesh || !o.geometry.attributes.position) return;
+        const pos = o.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i += stride) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+      });
+      overviewSampleCache = { model: overviewModel, pts };
+      return pts;
+    }
     function fitCameraToRoute() {
       const ov = routeOverviewOn && indoorRoute;   // 전체 경로 보기: 모든 층 구간을 한 화면에
-      const seg = ov ? indoorRoute.segments[0] : routeSegmentOn(activeFloor);
-      if (!seg || !camera || !controls || !renderer || (!ov && !loadedStationModel) || isCameraTransitioning) return;
+      const stationOv = routeOverviewOn && !indoorRoute && overviewModel;   // 경로 없이 역 전체 지도: 통짜 모델 전체를 한 화면에
+      const seg = ov ? indoorRoute.segments[0] : stationOv ? null : routeSegmentOn(activeFloor);
+      if ((!seg && !stationOv) || !camera || !controls || !renderer || (!ov && !loadedStationModel) || isCameraTransitioning) return;
       const rect = renderer.domElement.getBoundingClientRect();
       if (!rect.height) return;
       cancelFocusZoom();
       const start = { target: controls.target.clone(), pos: camera.position.clone(), zoom: camera.zoom };
       // 경유지가 있으면 한 층에 구간이 여럿일 수 있다 → 그 층 구간을 모두 화면에
-      const pts = indoorRoute.segments.filter(sg => ov || sg.floor === activeFloor).flatMap(sg => sg.points).map(p => new THREE.Vector3(p.x, p.y, p.z));
+      // 역 전체 지도: 상자 꼭짓점이면 비스듬한 모델 둘레에 빈 곳이 많아 작게 보인다 → 모델 꼭짓점을 골고루 약 3000개 뽑아 맞춘다
+      const pts = stationOv
+        ? overviewSamplePoints()
+        : indoorRoute.segments.filter(sg => ov || sg.floor === activeFloor).flatMap(sg => sg.points).map(p => new THREE.Vector3(p.x, p.y, p.z));
       const center = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
 
       // 1) 보는 방향은 그대로 두고 경로 가운데를 바라보게
@@ -6215,7 +6277,7 @@
       const availH = (visibleBottom - visibleTop) - markerH - 2 * 16;
       const fit = Math.min(availW / Math.max(1, maxX - minX), availH / Math.max(1, maxY - minY));
       // 경로 맞춤은 사용자 축소 한계(minZoom)보다 조금 더 축소해도 된다 (긴 경로 + 큰 패널일 때 끝 표시가 잘리지 않게)
-      camera.zoom = THREE.MathUtils.clamp(camera.zoom * fit, ROUTE_FIT_MIN_ZOOM, controls.maxZoom);
+      camera.zoom = THREE.MathUtils.clamp(camera.zoom * fit, stationOv ? 0.05 : ROUTE_FIT_MIN_ZOOM, controls.maxZoom);   // 역 전체 지도는 더 축소
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
 
