@@ -1980,7 +1980,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11d</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11e</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -4830,6 +4830,12 @@
     -------------------------------------------------------- */
     const NAV_CELL = 0.5;               // 격자 한 칸 크기 (m)
     const NAV_FLOOR_TOLERANCE = 0.5;    // 바닥 높이 ± 이 값 안이면 걸을 수 있는 칸
+    // 모델로는 바닥이지만 실제로 지나갈 수 없는 곳 (층 모델 파일 → 월드 x·z 사각형). 격자에서 걸을 수 없는 칸으로 만든다.
+    const NAV_BLOCKS = {
+      // B2 2호선 승강장: 북쪽 계단 줄과 남쪽 계단 줄 사이 띠는 지나갈 수 없다 (사용자 확인 2026-12-11).
+      // B2에서 엘리베이터 문은 북쪽 것은 북쪽, 남쪽 것은 남쪽을 본다 (B1에서는 둘 다 이 사이를 본다)
+      "models/gangnam/gangnam_B2.glb": [{ x0: -18.75, x1: -7.75, z0: -65.25, z1: -63.75 }],
+    };
     const ROUTE_WIDTH_PX = 9;           // 경로선 굵기 (화면 픽셀)
     const ROUTE_MARKER_PX = 44;         // 출발·도착 표시 크기 (화면 픽셀)
     const navGridCache = {};            // 층 모델 파일 → navGrid
@@ -4839,7 +4845,7 @@
     const connectorDebugGroup = new THREE.Group();   // 좌표 찍기 모드(?navedit=1)에서 연결점 표시
 
     // 층 모델 → 걸을 수 있는 칸 격자. 결과는 모델 파일별로 캐시한다.
-    function buildNavGrid(model) {
+    function buildNavGrid(model, key) {
       const t0 = performance.now();
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);
@@ -4899,6 +4905,17 @@
 
       const walk = new Uint8Array(W * H);
       for (let k = 0; k < top.length; k++) walk[k] = top[k] !== -Infinity && Math.abs(top[k] - floorY) <= NAV_FLOOR_TOLERANCE ? 1 : 0;
+      // 지나갈 수 없는 곳 (NAV_BLOCKS): 칸 가운데가 사각형 안이면 막는다
+      (NAV_BLOCKS[key] || []).forEach(b => {
+        for (let j = 0; j < H; j++) {
+          const pz = minZ + (j + 0.5) * S;
+          if (pz < b.z0 || pz > b.z1) continue;
+          for (let i = 0; i < W; i++) {
+            const px = minX + (i + 0.5) * S;
+            if (px >= b.x0 && px <= b.x1) walk[j * W + i] = 0;
+          }
+        }
+      });
 
       // 벽까지 거리(칸 수, 체비셰프). 걸을 수 없는 칸에서 시작하는 다중 출발 BFS
       const clear = new Uint8Array(W * H).fill(255);
@@ -4942,7 +4959,7 @@
     function getNavGrid(floor) {
       if (!loadedStationModel || floor !== activeFloor) return null;
       const key = FLOOR_MODEL_MAP[floor] || floor;
-      if (!navGridCache[key]) navGridCache[key] = buildNavGrid(loadedStationModel);
+      if (!navGridCache[key]) navGridCache[key] = buildNavGrid(loadedStationModel, key);
       return navGridCache[key];
     }
 
@@ -5216,7 +5233,7 @@
       if (!navGridLoading[key]) {
         navGridLoading[key] = new Promise((resolve, reject) => {
           new THREE.GLTFLoader().load(key, (gltf) => {
-            const g = navGridCache[key] || buildNavGrid(applyFloorModelTransform(gltf.scene, key));
+            const g = navGridCache[key] || buildNavGrid(applyFloorModelTransform(gltf.scene, key), key);
             navGridCache[key] = g;
             gltf.scene.traverse(c => {
               if (!c.isMesh) return;
