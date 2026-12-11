@@ -13,9 +13,16 @@ self.addEventListener('activate', (event) => {
 
 // 네트워크 요청 처리 (기본 캐시 패스스루)
 // 페이지(index.html) 요청은 브라우저 HTTP 캐시(GitHub Pages는 10분)를 거치지 않고 서버에 새로 확인한다.
-// 그러지 않으면 설치한 앱이 푸시 후에도 한동안 예전 코드로 열린다.
+// 실내 모델(.glb)·자료(.json)도 같다: 로컬 python http.server는 캐시 시간을 안 줘서 더 오래 예전 것을 쓴다.
+// 바뀌지 않았으면 304라 가볍다 (2026-12-12 모델 교체 후 예전 모델이 보였다).
+// 그러지 않으면 설치한 앱이 푸시 후에도 한동안 예전 코드·예전 모델로 열린다.
+const REVALIDATE_RE = /\.(glb|json)$/i;
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req);
+  const url = new URL(req.url);
+  const ours = url.origin === self.location.origin;
+  const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+    : (ours && req.method === 'GET' && REVALIDATE_RE.test(url.pathname)) ? fetch(req, { cache: 'no-cache' })
+    : fetch(req);
   event.respondWith(fresh.catch(() => caches.match(req)));
 });
