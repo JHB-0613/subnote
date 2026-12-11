@@ -20,7 +20,7 @@
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
-const SCHEMA_VERSION = "0.11";
+const SCHEMA_VERSION = "0.12";
 const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
@@ -609,11 +609,19 @@ function formatPlaces(places) {
   return out.join("\n");
 }
 
+// 0.12 고장·통제 핀(pins[].obstacle = { kind, status }): 정해진 값만 받아 한 줄 표시로
+const OBSTACLE_KINDS = ["에스컬레이터", "계단", "엘리베이터", "통로"];
+function obstacleTag(p) {
+  const o = p && p.obstacle;
+  if (!o || typeof o !== "object" || !OBSTACLE_KINDS.includes(o.kind)) return "";
+  return ` | ⚠️ 고장·통제 신고: ${o.kind} 막힘 (${o.status === "confirmed" ? "2명 이상 확인됨 — 앱 길찾기가 이곳을 피해 감" : "확인 전 — 길찾기는 그대로"})`;
+}
+
 // 핀 목록을 상황 그룹 → 시설 → 핀(층) 순서로 정리한 글. 핀이 없는 시설도 "등록된 핀 없음"으로 적는다.
 function formatPinsByCategory(groups, pins) {
-  const line = p => `    - id=${p.id} | ${p.floor} | ${p.title}${p.desc ? " | " + p.desc : ""}`;
+  const line = p => `    - id=${p.id} | ${p.floor} | ${p.title}${p.desc ? " | " + p.desc : ""}${obstacleTag(p)}`;
   if (!groups.length) {
-    return pins.map(p => `- id=${p.id} | ${p.floor} | ${p.category} | ${p.title}${p.desc ? " | " + p.desc : ""}`).join("\n");
+    return pins.map(p => `- id=${p.id} | ${p.floor} | ${p.category} | ${p.title}${p.desc ? " | " + p.desc : ""}${obstacleTag(p)}`).join("\n");
   }
   const out = [];
   const used = new Set();
@@ -711,6 +719,9 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "- 현재 위치나 도착지에 맞는 배치도 시설·핀·연결점이 없으면 show_indoor_route를 넣지 말고 아직 앱에 등록되지 않았다고 말한다. 없는 id를 만들지 않는다.",
     "- ⚠️ replyText에 '지도에서 탭하면 경로를 그려 드릴게요'처럼 경로를 그려 준다고 말할 때는 반드시 show_indoor_route를 넣는다 (도착만 채우고 from은 null이어도 된다).",
     "  도착이 계단·에스컬레이터·엘리베이터면 toConnectorId에 [강남역 층 연결점]의 id를 넣는다 (예: '2호선 서쪽 에스컬레이터까지' → 그 이름의 id).",
+    "- 고장·통제 신고(규격 0.12, 핀 줄 끝 '⚠️ 고장·통제 신고'): 사용자가 올린 고장·막힘이다. 길안내·시설 질문에서 같은 층의 그 시설(에스컬레이터·계단·엘리베이터·통로)과 관련되면",
+    "  답변에 한 줄로 알린다. '확인됨'이면 '○○ 고장 신고가 확인돼 앱이 그곳을 피하는 길을 먼저 보여 줘요(원래 길도 고를 수 있어요)', '확인 전'이면 '확인 안 된 고장 신고가 있어요'.",
+    "  경로를 바꾸려고 출발·도착·경유지를 다르게 고르지 않는다(피하는 길은 앱이 계산한다). 관련 없으면 말하지 않는다. 비상 상황이 아니므로 callout emergency·119 안내는 붙이지 않는다.",
     "- 걷는 방향·거리는 앱이 지도에서 계산해 보여준다. replyText·blocks에 '직진', '왼쪽으로', 'OO m'처럼 방향·거리를 지어내지 않는다.",
     "  replyText는 '엘리베이터에서 타르트집까지 경로를 지도에 표시했어요'처럼 출발·도착만 짧게. blocks는 짧은 paragraph 하나(+ 도착 핀이면 pins 카드, 도착 배치도 시설이면 places 카드)만 쓴다.",
     "- from(출발)을 채웠거나 [현재 상태]에 지도에서 찍은 출발 지점이 있으면 '지도에서 탭하세요'라는 말은 쓰지 않는다 (이미 경로가 그려진다). 탭 안내는 from이 null이고 찍은 출발 지점도 없을 때만.",
