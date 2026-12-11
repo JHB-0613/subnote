@@ -1,5 +1,5 @@
 sub note 변경 기록 — 2026-12-11
-커밋 19개 (오래된 것부터)
+커밋 20개 (오래된 것부터)
 ============================================================
 
 1. [00:06] 신분당선 쪽 가게 업종을 사용자 상가 목록에 맞춤, 영업 안 하는 가게 3곳 '(영업 안함)' 표시, 앱 버전 2026-12-11a
@@ -708,3 +708,36 @@ sub note 변경 기록 — 2026-12-11
     [수정] README.md
     [수정] index.html
     [추가] supabase/010_place_reports.sql
+
+------------------------------------------------------------
+
+20. [16:59] 단계별 길안내 (피그마 06): 한 단계씩 보여 주고 '다음 안내'로 넘기기 + 예전 걸음 측정 코드 보관, 앱 버전 2026-12-11r
+   커밋 2a0aa80 · 500₩
+
+   단계별 길안내 (사용자 요청: 걸음 수를 재서 넘어가는 것이 아니라 05 화면의 경로 단계를 하나씩 보여 주고, 그 자리에 도착하면 사용자가 다음으로 넘긴다):
+   - 시작: 경로 전체 보기의 '층별 길안내 시작 →'(routeViewButton → startGuideNav), 층별 보기에는 새 버튼 '단계별 길안내 시작 →'(#route-guide-start, 안내를 끝낸 뒤 다시 시작).
+   - 시트 #guide-sheet(피그마 06 sn-sheet sn-guide)가 경로 패널 대신 화면 아래에: '길 안내 중 · 2 / 13 · B1' + '안내 종료',
+     단계 아이콘·지금 할 일('남쪽으로 48m 직진')·'다음 · 왼쪽으로 돌아 15m 이동', 단계 수만큼 진행 막대, ‹ 이전 / '다음 안내 →'(마지막은 '안내 완료').
+   - 단계 자료: buildRouteGuideSteps가 단계마다 floor·pts(걷는 구간이면 그 구간 점들 — guideLegs가 i0·i1 기록, 아니면 한 점)를 붙인다.
+   - showGuideStep: 다른 층 단계면 selectFloor(층 모델이 뜨면 fitCameraToRoute), fitCameraToRoute는 안내 중 guideFocusPoints(둘레 최소 14m)·시트 위 영역에 맞춘다.
+     걷는 구간은 주황 강조선(addGuideHighlight, 13px — updateRouteScale이 userData.widthPx를 따름).
+   - 지도 위 층 이동 글자표('… B2로 ▶')를 누르면 그 층 첫 단계로(guideJumpToFloor).
+   - 끝: 마지막 '안내 완료'·'안내 종료' = endGuideNav → closeRouteMode + 알림. 뒤로가기(BACK_LAYERS)·경로 다시 계산·'전체 지도' 버튼 = stopGuideNav(경로 패널로).
+   - 안내 중 #indoor-view.guiding이 아래 도구 버튼·AI 입력을 숨김. css/sn의 .sn-sheet(z-index 3)가 뒤에 와서 .sn-sheet.guide-sheet로 z-index 70을 덮어씀.
+   - 05 단계 목록 표시는 그대로(출발·도착 단계에 층 글자가 붙지 않게 조건만 보강).
+   - 시험(미리보기 430×900): 10번 출구 → 광교 방면 승강장(B1→B4, 13단계) 처음부터 끝까지, 이전으로 층 되돌리기, 2D 전환, 뒤로가기 후 다시 시작,
+     '안내 종료', 같은 층 경로(10번 → 1번 출구, 6단계), 층 이동 글자표로 건너뛰기. 콘솔 오류 없음(metroimg.jpg 404만).
+
+   예전 걸음 측정 코드 보관 (사용자 요청): 2026-12-10 d5c99d0에서 지운 걸으며 안내(걸음 세기·나침반·보폭·앱 떠났다 오기)를
+   archive/walk-nav/에 — walk-nav.js·css·html(지운 줄), removed.patch(그 커밋 diff 전체), README(다시 넣는 법). 앱은 읽지 않는다.
+
+   README·CLAUDE.md·AGENTS.md 갱신.
+
+   바뀐 파일 (7개)
+    [수정] README.md
+    [추가] archive/walk-nav/README.md
+    [추가] archive/walk-nav/removed.patch
+    [추가] archive/walk-nav/walk-nav.css
+    [추가] archive/walk-nav/walk-nav.html
+    [추가] archive/walk-nav/walk-nav.js
+    [수정] index.html
