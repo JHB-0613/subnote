@@ -592,7 +592,7 @@ function readPlaces(ctx) {
 
 // 0.13 places[].blocked = { kind, status }: 정해진 값만
 function readBlocked(b) {
-  if (!b || typeof b !== "object" || !["에스컬레이터", "계단", "엘리베이터"].includes(b.kind)) return null;
+  if (!b || typeof b !== "object" || !["에스컬레이터", "계단", "엘리베이터", "화장실"].includes(b.kind)) return null;
   return { kind: b.kind, status: b.status === "confirmed" ? "confirmed" : "pending" };
 }
 const blockedTag = p => !p.blocked ? "" : ` | ⚠️ 고장·통제 신고: ${p.blocked.kind} 고장 (${p.blocked.status === "confirmed" ? "2명 이상 확인됨 — 도착·경유로 쓰지 않음" : "확인 전"})`;
@@ -618,7 +618,7 @@ function formatPlaces(places) {
 }
 
 // 0.12 고장·통제 핀(pins[].obstacle = { kind, status }): 정해진 값만 받아 한 줄 표시로
-const OBSTACLE_KINDS = ["에스컬레이터", "계단", "엘리베이터", "통로"];
+const OBSTACLE_KINDS = ["에스컬레이터", "계단", "엘리베이터", "통로", "화장실"];   // 화장실: 2026-12-11 (supabase/011)
 function obstacleTag(p) {
   const o = p && p.obstacle;
   if (!o || typeof o !== "object" || !OBSTACLE_KINDS.includes(o.kind)) return "";
@@ -1516,7 +1516,13 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
       return isBlocked(p) ? p : null;
     };
     const gateIn = p => /개찰구\s*안/.test(p.name);
-    const altsFor = b => places.filter(p => p.id !== b.id && p.type === b.type && p.floor === b.floor && p.group !== "매장" && !isBlocked(p) && gateIn(p) === gateIn(b));
+    const sex = p => (String(p.name).match(/여자|남자/) || [])[0] || null;
+    const altsFor = b => {
+      const all = places.filter(p => p.id !== b.id && p.type === b.type && p.floor === b.floor && p.group !== "매장" && !isBlocked(p) && gateIn(p) === gateIn(b));
+      // 화장실은 같은 성별(이름의 여자·남자)이 있으면 그것만 (고장 난 여자 화장실 → 옆 남자 화장실을 후보로 내지 않게)
+      const same = sex(b) ? all.filter(p => !sex(p) || sex(p) === sex(b)) : all;
+      return same.length ? same : all;
+    };
     const note = (b, mode) => { if (!blockedHit) { blockedHit = b; blockedMode = mode; } };
     actions = actions.flatMap(a => {
       if (a.type === "focus_place" || a.type === "focus_pin") {
@@ -1546,7 +1552,7 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
       const eun = last >= 0xac00 && last <= 0xd7a3 ? ((last - 0xac00) % 28 ? "은" : "는") : "은(는)";
       const head = `${full}${eun} 고장 신고가 확인돼 지금 이용할 수 없어요.`;
       if (blockedMode === "end") {
-        reply.text = `${head} 아래 다른 ${blockedHit.type} 중에서 도착(또는 경유지)으로 골라 주세요. 계단을 이용할 수 있으면 가려는 출구를 말씀해 주세요.`;
+        reply.text = `${head} 아래 다른 ${blockedHit.type} 중에서 도착(또는 경유지)으로 골라 주세요.${/엘리베이터|에스컬레이터/.test(blockedHit.type) ? " 계단을 이용할 수 있으면 가려는 출구를 말씀해 주세요." : ""}`;
         out.blocks = null;
       } else if (blockedMode === "via") {
         reply.text = `${head} 그곳은 빼고 경로를 지도에 표시했어요.`;

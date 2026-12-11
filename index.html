@@ -2077,6 +2077,7 @@
             <option value="계단">계단</option>
             <option value="엘리베이터">엘리베이터</option>
             <option value="통로">통로</option>
+            <option value="화장실">화장실</option>
           </select>
           <small>다른 사람 1명이 더 확인하면 길찾기가 이곳을 피해 가요. 24시간 뒤 저절로 풀려요. 고장 핀은 항상 모두에게 보여요.</small>
         </div>
@@ -2164,8 +2165,8 @@
         <p class="facility-sheet-note">실제와 몇 m 다를 수 있어요.</p>
         <!-- 피그마 04 '정보가 달라요' (2026-12-11, supabase/010 place_reports): 로그인한 사람이 종류 + 메모로 신고, 운영자는 대시보드에서 봄 -->
         <div class="facility-report-links">
-          <!-- 고장 신고 (2026-12-11): 엘리베이터·에스컬레이터·계단·통로 시설이면 이 자리에 '고장·통제' 핀 등록 창, 이미 신고가 있으면 그 핀(나도 확인) (reportFacilityBroken) -->
-          <button type="button" class="sn-report facility-report-btn facility-broken-btn" id="btn-facility-broken" hidden onclick="reportFacilityBroken()">⚠️ <span id="btn-facility-broken-label">고장 신고</span></button>
+          <!-- '고장 및 통제' (2026-12-11): 엘리베이터·에스컬레이터·계단·화장실·출구·개찰구·연결통로 시설이면(사용자 요청), 이 자리에 '고장·통제' 핀 등록 창, 이미 신고가 있으면 그 핀(나도 확인) (reportFacilityBroken) -->
+          <button type="button" class="sn-report facility-report-btn facility-broken-btn" id="btn-facility-broken" hidden onclick="reportFacilityBroken()">⚠️ <span id="btn-facility-broken-label">고장 및 통제</span></button>
           <button type="button" class="sn-report facility-report-btn" id="btn-facility-report" aria-expanded="false" aria-controls="facility-report" onclick="toggleFacilityReport()"><img class="sn-icon" src="img/sn/icon-flag.svg" alt="">정보가 달라요</button>
         </div>
         <form class="facility-report" id="facility-report" hidden onsubmit="submitFacilityReport(event)">
@@ -2237,7 +2238,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11u</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11v</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -5790,6 +5791,7 @@
     };
     function obstacleEffect(pin) {
       const kind = pin.blockedKind;
+      if (kind === "화장실") return null;   // 화장실 고장은 지나가는 길과 무관 → 시설 표시(blockedPlaces)만
       if (!kind || !Number.isFinite(pin.realX3d) || !Number.isFinite(pin.realZ3d)) return null;
       const x = pin.realX3d, z = pin.realZ3d;
       if (kind !== "통로") {
@@ -5929,6 +5931,11 @@
         const st = obstacleStatus.get(String(endHit.pin.id));
         lines.push(st.active ? `⚠️ 도착지에 고장·통제 신고가 확인됐어요: ${obstacleLabel(endHit.pin)}. 다른 곳을 도착으로 골라 주세요.`
           : `확인 안 된 고장 신고가 도착지에 있어요: ${obstacleLabel(endHit.pin)} (확인 ${st.confirms}/2)`);
+      } else if (endPick && endPick.ref && endPick.ref.placeId) {
+        // 길을 막지 않는 신고(화장실)도 도착 시설이면 알린다
+        const bp = blockedPlaces().get(endPick.ref.placeId);
+        if (bp && bp.kind === "화장실") lines.push(bp.status === "confirmed" ? `⚠️ 도착지에 고장·통제 신고가 확인됐어요: ${obstacleLabel(bp.pin)}. 다른 화장실을 골라 주세요.`
+          : `확인 안 된 고장 신고가 도착지에 있어요: ${obstacleLabel(bp.pin)}`);
       }
       obstacleEffects(false).forEach(e => {
         if ((endHit && e.pin.id === endHit.pin.id) || !routeHitsEffect(indoorRoute, e)) return;
@@ -8483,8 +8490,8 @@
       obNote.hidden = !ob;
       const brokenBtn = document.getElementById("btn-facility-broken");
       brokenBtn.hidden = posEditMode || !f.id || !facilityObstacleKind(f);
-      document.getElementById("btn-facility-broken-label").textContent = !ob ? "고장 신고"
-        : `고장 신고 보기 (확인 ${Math.min(2, (obstacleStatus.get(String(ob.pin.id)) || {}).confirms || 1)}/2)`;
+      document.getElementById("btn-facility-broken-label").textContent = !ob ? "고장 및 통제"
+        : `고장 및 통제 보기 (확인 ${Math.min(2, (obstacleStatus.get(String(ob.pin.id)) || {}).confirms || 1)}/2)`;
       updateFacilityEta(facilitySheetPoint);
       facilitySheetFacility = f;
       updateFacilitySaveButton();
@@ -8518,13 +8525,14 @@
     }
     function closeFacilitySheet() { if (facilitySheet.open) facilitySheet.close(); }
     // 시설 창에서 바로 고장 신고 (2026-12-11 사용자 요청): 시설 종류 → 고장 핀의 '무엇이 막혔나요?'
-    // 엘리베이터·에스컬레이터·계단은 종류(이름 포함) 그대로, 출구·개찰구·연결통로는 '통로'. 가게·승강장 등은 버튼 없음
+    // 엘리베이터·에스컬레이터·계단·화장실(종류·이름에 든 것)은 그 종류, 출구·개찰구·연결통로는 '통로'. 가게·승강장 등은 버튼 없음 (2026-12-11 사용자 요청)
     function facilityObstacleKind(f) {
       const t = `${f.type || ""} ${f.name || ""}`;
       if (f.group === "매장") return null;
       if (t.includes("엘리베이터")) return "엘리베이터";
       if (t.includes("에스컬레이터")) return "에스컬레이터";   // '계단·에스컬레이터' 자리도 (등록 창에서 계단으로 바꿀 수 있다)
       if (t.includes("계단")) return "계단";
+      if (t.includes("화장실")) return "화장실";   // 화장실 고장은 길을 막지 않고, 그 화장실로 안내하지 않게만 (supabase/011)
       if (["출구", "개찰구", "연결통로"].includes(f.type)) return "통로";
       return null;
     }
@@ -8541,7 +8549,7 @@
       const floor = f.floor || activeFloor;
       if (floor !== activeFloor) { showToast(`${floor} 층에서 신고해 주세요`); return; }
       const y = getSurfaceHeightAt(pt.x, pt.z);
-      if (!currentUser) { openLoginRequiredSheet("고장 신고를 하려면 로그인이 필요해요. 로그인하면 이 자리에 고장 핀을 바로 올릴 수 있어요."); return; }
+      if (!currentUser) { openLoginRequiredSheet("고장·통제를 알리려면 로그인이 필요해요. 로그인하면 이 자리에 고장 핀을 바로 올릴 수 있어요."); return; }
       closeFacilitySheet();
       const c2 = coord3Dto2D(pt.x, pt.z);
       openCreatePinModal(c2.x, c2.y, Number.isFinite(y) ? y : 0, pt.x, pt.z);
@@ -8549,7 +8557,7 @@
       pinCatSelect.dispatchEvent(new Event("change"));   // 고장 줄 보이기 + 임시 핀 아이콘
       document.getElementById("pin-blocked-kind").value = kind;
       pinTitleInput.value = `${String(f.name).trim() || f.type} 고장`.slice(0, 60);   // 괄호(어느 쪽 엘리베이터)까지 넣어야 구분된다
-      document.getElementById("pin-modal-title").innerText = `⚠️ [${floor}] ${f.name} 고장 신고`;
+      document.getElementById("pin-modal-title").innerText = `⚠️ [${floor}] ${f.name} 고장 및 통제`;
     }
     facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; facilitySheetFacility = null; setSelectedFacility(null); setTimeout(restoreParkedAiReply, 0); });
 

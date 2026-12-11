@@ -40,7 +40,7 @@
           "description": "0.12 추가. 고장·통제 신고 핀일 때만. kind = 무엇이 막혔나, status = confirmed(2명 이상 확인, 앱 길찾기가 피함) | pending(확인 전, 길은 그대로). 24시간이 지났거나 해결된 신고는 보내지 않는다.",
           "required": ["kind", "status"],
           "properties": {
-            "kind": { "type": "string", "enum": ["에스컬레이터", "계단", "엘리베이터", "통로"] },
+            "kind": { "type": "string", "enum": ["에스컬레이터", "계단", "엘리베이터", "통로", "화장실"] },
             "status": { "type": "string", "enum": ["confirmed", "pending"] },
             "placeId": { "type": "string", "description": "0.13 추가. 이 신고가 가리키는 배치도 시설 id (같은 층·같은 종류, 핀에서 8m 안 가장 가까운 곳). 없으면 생략" }
           }
@@ -823,10 +823,10 @@
         },
         "blocked": {
           "type": "object",
-          "description": "0.13 추가. 이 시설(엘리베이터·에스컬레이터·계단)에 고장·통제 신고가 있을 때만. status = confirmed(2명 이상 확인 — 서버는 이곳이 도착이면 같은 종류 다른 시설 후보(choose_route_place)로, 경유지면 빼고 안내) | pending(확인 전, 알리기만)",
+          "description": "0.13 추가. 이 시설(엘리베이터·에스컬레이터·계단·화장실(2026-12-11))에 고장·통제 신고가 있을 때만. status = confirmed(2명 이상 확인 — 서버는 이곳이 도착이면 같은 종류 다른 시설 후보(choose_route_place)로, 경유지면 빼고 안내) | pending(확인 전, 알리기만)",
           "required": ["kind", "status"],
           "properties": {
-            "kind": { "type": "string", "enum": ["에스컬레이터", "계단", "엘리베이터"] },
+            "kind": { "type": "string", "enum": ["에스컬레이터", "계단", "엘리베이터", "화장실"] },
             "status": { "type": "string", "enum": ["confirmed", "pending"] }
           }
         }
