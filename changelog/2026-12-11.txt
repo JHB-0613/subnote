@@ -1,5 +1,5 @@
 sub note 변경 기록 — 2026-12-11
-커밋 16개 (오래된 것부터)
+커밋 17개 (오래된 것부터)
 ============================================================
 
 1. [00:06] 신분당선 쪽 가게 업종을 사용자 상가 목록에 맞춤, 영업 안 하는 가게 3곳 '(영업 안함)' 표시, 앱 버전 2026-12-11a
@@ -609,3 +609,33 @@ sub note 변경 기록 — 2026-12-11
     [수정] README.md
     [수정] index.html
     [수정] stations.json
+
+------------------------------------------------------------
+
+17. [10:32] 역 시설 저장 버튼 (피그마 04): 출구·가게 등을 저장한 장소에
+   커밋 9371ec6 · 500₩
+
+   - 시설 창(출구·가게·화장실 등 글자를 눌렀을 때) '출발·경유' 옆에 책갈피 네모 버튼 #btn-facility-save
+     → toggleFacilitySave. 저장되면 남색(.is-saved), 다시 누르면 빼기. 로그인 안 했으면 로그인 안내 창
+   - Supabase 새 표 saved_places (supabase/008_saved_places.sql, 새 프로젝트용 schema.sql에도 같은 내용)
+     - 칸: station, place_id(시설 id 'B1-12'), floor, name, type, x, z, created_at. 시설은 앱 자료 파일에 있어 외래키 없음
+     - RLS 본인 것만 읽기·추가·삭제, 수정 없음. insert는 칸 단위 권한(id·user_id·created_at은 기본값만)
+     - 글자 길이·좌표 범위 check, 계정당 500곳 트리거, 계정 삭제 시 cascade
+   - 시설 id는 자료 순서라 바뀔 수 있어서 resolveSavedPlace: id의 시설 이름이 다르면 같은 층·같은 이름 중 저장한 좌표에 가장 가까운 시설
+   - 지도 글자(userData.facility)에는 x·z가 없어 stationPlacesList의 같은 id 항목에서 좌표를 가져옴
+     (처음엔 x가 비어 서버 not-null 제약에 걸려 저장 실패 → 고침)
+   - Backend: listSavedPlaces·addSavedPlace·removeSavedPlace (Supabase / 체험 모드 / 연결 실패 모두), 로그인 때 reloadSavedPlaces
+   - 저장 페이지 '저장한 장소': 핀과 저장한 시설을 저장한 때 순서로 섞어 표시(buildSavedFacilityCard, 종류별 이모지),
+     개수에 시설 포함, 카드 누르면 goToSavedPlace(실내 지도·그 층 → 시설 창), ★로 빼기. 안내 글에 '저장한 역 시설'
+   - 시설 창 버튼 줄: '여기로 길찾기'가 두 줄로 꺾이지 않게 출발·경유 여백을 줄임
+   - 앱 버전 2026-12-11o, README
+
+   시험(새 시험 계정, 끝나고 계정 삭제): 10번 출구·Bami Lounge 저장/빼기, 저장 페이지 표시·이동(B4 신분당선 승강장 포함)·★ 빼기,
+   id가 바뀐 경우 이름·좌표로 찾기, 로그인 안 함 읽기·남의 user_id·created_at 넣기·수정·범위 밖 좌표 모두 거절,
+   두 번째 계정은 첫 계정 행을 못 보고 못 지움, 탈퇴 후 행 0개
+
+   바뀐 파일 (4개)
+    [수정] README.md
+    [수정] index.html
+    [추가] supabase/008_saved_places.sql
+    [수정] supabase/schema.sql
