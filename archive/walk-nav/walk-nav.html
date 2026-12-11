@@ -1,0 +1,53 @@
+<!-- 2026-12-10 d5c99d0에서 지운 걸으며 안내 마크업 (앱이 읽지 않음) -->
+        <!-- 걸으며 안내: 걸음 수로 경로선 위 현재 위치를 옮긴다 (updateWalkPanel) -->
+        <div class="route-walk" id="route-walk" hidden>
+          <div class="route-walk-status" id="route-walk-status" hidden aria-live="polite"></div>
+          <div class="route-walk-actions">
+            <button type="button" class="route-walk-btn" id="btn-walk-toggle" onclick="toggleWalkNav()"></button>
+            <button type="button" class="route-walk-test" id="btn-walk-test" hidden onclick="simulateWalkStep()">+1걸음 (시험)</button>
+            <button type="button" class="route-walk-calib" id="btn-compass-calibrate" hidden onclick="calibrateCompass()" title="경로선 방향을 보고 서서 누르세요">🧭 방향 보정</button>
+            <button type="button" class="route-walk-calib" id="btn-sensor-record" hidden onclick="startSensorRecording()">📈 10초 기록</button>
+          </div>
+          <p class="route-walk-dir" id="route-walk-dir" hidden role="status"></p>
+          <p class="route-walk-note" id="route-walk-note" hidden></p>
+          <!-- 앱을 떠나 있던 동안은 걸음을 셀 수 없다: 돌아오면 안내 + 그동안 걸음 어림 반영 (offerMissedSteps) -->
+          <div class="route-walk-missed" id="route-walk-missed" hidden>
+            <p id="route-walk-missed-text"></p>
+            <div class="route-walk-actions">
+              <button type="button" class="route-stride-suggest" id="btn-walk-missed" onclick="applyMissedSteps()"></button>
+              <button type="button" class="route-walk-calib" onclick="dismissMissedSteps()">닫기</button>
+            </div>
+          </div>
+          <!-- 보폭: 설정은 마이페이지 '설정'에 있다. 여기엔 위치를 맞춘 직후 '경로로 잰 보폭' 제안만 -->
+          <button type="button" class="route-stride-suggest" id="btn-stride-suggest" hidden onclick="applyStrideSuggestion()"></button>
+        </div>
+
+<!-- ----- 예전 2046행 -----
+        <div class="info-row"><span>앱 버전</span><b id="app-version">2026-12-10d</b></div>
+
+<!-- ----- 예전 2049행 -----
+      <!-- 설정: 로그인과 상관없이 보이고, 이 휴대폰(localStorage)에만 저장한다. 새 설정은 .setting-item으로 이어 붙인다 -->
+      <section class="account-card settings-card" aria-labelledby="settings-title">
+        <h3 id="settings-title">설정</h3>
+        <div class="setting-item" id="setting-stride">
+          <div class="setting-head">
+            <b>걸으며 안내 보폭</b>
+            <span class="setting-value" id="setting-stride-value"></span>
+          </div>
+          <p class="hint">길안내의 '걸으며 안내'가 걸음 수 × 보폭만큼 지도 위 현재 위치를 옮겨요. 이 휴대폰에만 저장돼요.</p>
+          <div class="stride-line">
+            <label for="stride-height-input">키</label>
+            <input id="stride-height-input" type="number" inputmode="numeric" min="100" max="230" placeholder="170">
+            <span>cm</span>
+            <button type="button" onclick="applyStrideHeight()">키로 맞추기</button>
+          </div>
+          <div class="stride-line">
+            <label for="stride-manual-input">보폭</label>
+            <input id="stride-manual-input" type="number" inputmode="decimal" step="0.01" min="0.4" max="1.0">
+            <span>m</span>
+            <button type="button" onclick="applyStrideManual()">적용</button>
+          </div>
+          <p class="hint">길안내 중 10걸음 넘게 걸은 뒤 경로선을 탭해 현재 위치를 맞추면, 그 거리로 잰 보폭을 길안내 패널에서 바로 적용할 수 있어요.</p>
+          <button type="button" class="link-btn" id="btn-stride-reset" onclick="resetWalkStride()">기본값(0.70m)으로 되돌리기</button>
+        </div>
+      </section>

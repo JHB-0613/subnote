@@ -1675,6 +1675,18 @@
     .route-guide .sn-step__icon .sn-icon { width: 15px; height: 15px; }
     .route-guide .is-right .sn-step__icon .sn-icon { transform: scaleX(-1); }
     .route-guide .is-current-floor .sn-step__text { font-weight: var(--sn-weight-bold, 700); }
+    /* ===== 피그마 06 단계별 길안내 시트 (2026-12-11): 화면 아래 붙음, 넓은 화면은 가운데 560px. 안내 중에는 아래 도구·AI 입력을 숨긴다 ===== */
+    .sn-sheet.guide-sheet { z-index: 70; max-width: 560px; margin-inline: auto; padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+    .guide-sheet[hidden] { display: none; }
+    .guide-sheet p { margin: 0; }
+    .guide-sheet .sn-guide__end { border: 0; background: none; padding: 8px 0 8px 8px; font-family: inherit; cursor: pointer; }
+    .guide-sheet.sn-guide .sn-guide__now { margin-top: 18px; }
+    .guide-sheet .sn-guide__icon .sn-icon { filter: brightness(0) invert(1); }
+    .guide-sheet .sn-guide__icon.is-right .sn-icon { transform: scaleX(-1); }
+    .guide-sheet .sn-btn-square, .guide-sheet .sn-btn-primary { font-family: inherit; cursor: pointer; }
+    .guide-sheet .sn-btn-square:disabled { opacity: 0.4; cursor: default; }
+    .guide-sheet :is(button):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    #indoor-view.guiding :is(.floating-tools-left, .floating-ai-capsule) { display: none; }
   </style>
   <!-- 피그마 디자인 (2026-12-11, design/subnote-ui 패키지 → css/sn·img/sn). sn- 클래스만 쓰므로 기존 CSS와 이름이 겹치지 않는다.
        글꼴 Noto Sans KR은 프로젝트에 넣은 파일(글자 범위별로 나뉘어 화면에 나온 글자의 파일만 받음) -->
@@ -1964,9 +1976,28 @@
           <ol class="sn-steps route-guide" id="route-guide"></ol>
         </details>
         <!-- 길안내 시작 전: 모든 층이 이어진 통짜 모델 위에 경로 전체 (enterRouteOverview) ↔ 층별 보기 -->
-        <button type="button" class="route-view-toggle" id="route-view-toggle" hidden onclick="toggleRouteOverview()"></button>
+        <!-- 전체 보기에서는 '층별 길안내 시작 →' = 06 단계별 길안내 시작(routeViewButton), 층별 보기에서는 전체 경로 보기 -->
+        <button type="button" class="route-view-toggle is-primary" id="route-guide-start" hidden onclick="startGuideNav()">단계별 길안내 시작 →</button>
+        <button type="button" class="route-view-toggle" id="route-view-toggle" hidden onclick="routeViewButton()"></button>
         <ol class="route-steps" id="route-steps" hidden></ol>
         <button type="button" class="route-next-floor" id="route-next-floor" hidden onclick="goToNextRouteFloor()"></button>
+      </section>
+
+      <!-- 피그마 06 단계별 길안내 (2026-12-11): 걸음을 세지 않고, 그 자리에 닿으면 '다음 안내'로 넘긴다 (startGuideNav·renderGuideSheet) -->
+      <section class="sn-sheet sn-guide guide-sheet" id="guide-sheet" hidden aria-label="단계별 길안내">
+        <div class="sn-guide__status"><span id="guide-status-text" aria-live="polite"></span><button class="sn-guide__end" type="button" onclick="endGuideNav(false)">안내 종료</button></div>
+        <div class="sn-guide__now">
+          <span class="sn-guide__icon" id="guide-icon" aria-hidden="true"></span>
+          <div>
+            <p class="sn-guide__title" id="guide-title" aria-live="polite"></p>
+            <p class="sn-guide__next" id="guide-next"></p>
+          </div>
+        </div>
+        <div class="sn-progress" id="guide-progress" role="img"></div>
+        <div class="sn-sheet__actions">
+          <button class="sn-btn-square" type="button" id="guide-prev" aria-label="이전 안내" onclick="guideStepMove(-1)"><img class="sn-icon" src="img/sn/icon-chevron-left.svg" alt=""></button>
+          <button class="sn-btn-primary" type="button" id="guide-next-btn" onclick="guideStepMove(1)"><span id="guide-next-label">다음 안내</span><img class="sn-icon" src="img/sn/icon-arrow-right.svg" alt=""></button>
+        </div>
       </section>
 
       <!-- AI 답변 패널 -->
@@ -2180,7 +2211,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11q</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11r</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -6371,6 +6402,7 @@
     // 경로가 있으면 전체 경로도 같이 그린다 (경로 패널의 전체 보기 버튼과 같은 상태 routeOverviewOn)
     let overviewPrevCamera = null;
     function toggleStationOverview() {
+      stopGuideNav({ refit: false });   // 06 단계별 길안내 중이면 경로 패널로 돌아가 전체 보기
       if (routeOverviewOn) {
         if (indoorRoute) { toggleRouteOverview(); return; }
         exitRouteOverview();
@@ -6390,7 +6422,13 @@
       b.setAttribute("aria-pressed", routeOverviewOn ? "true" : "false");
     }
 
-    // 패널 버튼: 전체 경로 ↔ 층별
+    // 패널 버튼(#route-view-toggle): 전체 보기에서는 06 단계별 길안내 시작, 층별 보기에서는 전체 경로로
+    function routeViewButton() {
+      if (routeOverviewOn && indoorRoute) startGuideNav();
+      else toggleRouteOverview();
+    }
+
+    // 전체 경로 ↔ 층별
     function toggleRouteOverview() {
       if (routeOverviewOn) {
         exitRouteOverview({ fit: false });   // 2D로 되돌리면 전환이 끝날 때 transitionCamera가 맞춘다
@@ -6436,6 +6474,7 @@
             routeGroup.add(lb);
           }
         });
+        addGuideHighlight();   // 06 단계별 길안내: 지금 단계 구간
       } else {
         // 경로가 아직 없으면 고른 지점만 표시
         for (const kind of ["start", "end"]) {
@@ -6460,7 +6499,7 @@
       const doneGeo = new Set();
       const scaleOne = o => {
         if (o.material && o.material.uniforms) {
-          o.material.uniforms.uWidthPx.value = ROUTE_WIDTH_PX;
+          o.material.uniforms.uWidthPx.value = o.userData.widthPx || ROUTE_WIDTH_PX;   // 06 강조선은 더 굵게
           o.material.uniforms.uResolution.value.set(viewW, viewH);
           const geo = o.geometry;
           if (!doneGeo.has(geo) && geo.userData.routePoints) {
@@ -6501,6 +6540,7 @@
     }
 
     function clearIndoorRoute() {
+      stopGuideNav({ showPanel: false });
       exitRouteOverview({ fit: false });
       indoorRoute = null;
       routeOptions = null;
@@ -6725,6 +6765,7 @@
     }
 
     async function recomputePickedRoute() {
+      stopGuideNav({ refit: false });   // 경로가 바뀌면 단계별 길안내는 경로 패널로 돌아가 다시 시작
       const token = ++routeCalcToken;
       indoorRoute = null;
       routeError = null;
@@ -6787,7 +6828,8 @@
         const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height;
         const w = o.userData.routeMarker.px, h = w * o.userData.routeMarker.aspect, pad = 8;
         if (clientX >= sx - w / 2 - pad && clientX <= sx + w / 2 + pad && clientY >= sy - h - pad && clientY <= sy + pad) {
-          goToRouteFloor(o.userData.transferTo);
+          if (guideNav.on) guideJumpToFloor(o.userData.transferTo);   // 06 단계별 길안내: 그 층 첫 단계로
+          else goToRouteFloor(o.userData.transferTo);
           return true;
         }
       }
@@ -6851,9 +6893,10 @@
       const start = { target: controls.target.clone(), pos: camera.position.clone(), zoom: camera.zoom };
       // 경유지가 있으면 한 층에 구간이 여럿일 수 있다 → 그 층 구간을 모두 화면에
       // 역 전체 지도: 상자 꼭짓점이면 비스듬한 모델 둘레에 빈 곳이 많아 작게 보인다 → 모델 꼭짓점을 골고루 약 3000개 뽑아 맞춘다
+      // 06 단계별 길안내 중이면 지금 단계 자리만 (guideFocusPoints)
       const pts = stationOv
         ? overviewSamplePoints()
-        : indoorRoute.segments.filter(sg => ov || sg.floor === activeFloor).flatMap(sg => sg.points).map(p => new THREE.Vector3(p.x, p.y, p.z));
+        : (guideFocusPoints() || indoorRoute.segments.filter(sg => ov || sg.floor === activeFloor).flatMap(sg => sg.points).map(p => new THREE.Vector3(p.x, p.y, p.z)));
       const center = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
 
       // 1) 보는 방향은 그대로 두고 경로 가운데를 바라보게
@@ -6874,6 +6917,7 @@
       const visibleTop = Math.max(rect.top, header ? header.getBoundingClientRect().bottom : rect.top);
       let visibleBottom = rect.bottom;
       if (!routePanel.hidden) visibleBottom = Math.min(visibleBottom, routePanel.getBoundingClientRect().top);
+      if (!guideSheet.hidden) visibleBottom = Math.min(visibleBottom, guideSheet.getBoundingClientRect().top);
       // 좌우: 오른쪽 층 버튼 줄(#floor-list) 왼쪽까지만
       const floorCol = document.getElementById("floor-list");
       const visibleLeft = rect.left + 16;
@@ -7028,6 +7072,8 @@
       viewBtn.hidden = !indoorRoute;
       viewBtn.textContent = routeOverviewOn ? "층별 길안내 시작 →" : "🏢 전체 경로 한눈에 보기";
       viewBtn.classList.toggle("is-primary", routeOverviewOn);   // 피그마 05 '안내 시작' 큰 버튼
+      // 층별 보기에서도 06 단계별 길안내를 (다시) 시작할 수 있게
+      document.getElementById("route-guide-start").hidden = !indoorRoute || routeOverviewOn || routeBusy;
       if (!nextBtn.hidden) nextBtn.textContent = `${connectorKind(cur.exit.connector)} 타고 ${cur.exit.toFloor}로 이동 ▶`;
       updateRoutePanelMini();
     }
@@ -7056,37 +7102,45 @@
         const ang = last ? Math.abs(Math.atan2(last.dx * dz - last.dz * dx, last.dx * dx + last.dz * dz)) * 180 / Math.PI : 180;
         if (last && (ang < GUIDE_STRAIGHT_DEG || len < GUIDE_MIN_LEG_M)) {   // 같은 방향이거나 아주 짧은 꺾임 → 앞 구간에 합침 (방향은 앞 구간 그대로)
           last.len += len;
+          last.i1 = i;
           continue;
         }
-        legs.push({ dx: dx / len, dz: dz / len, len });
+        legs.push({ dx: dx / len, dz: dz / len, len, i0: i - 1, i1: i });   // i0~i1 = 이 구간의 points 번호 (06 단계별 길안내가 그 구간을 강조)
       }
       return legs;
     }
     function buildRouteGuideSteps(route) {
       if (!route || !Array.isArray(route.segments) || !route.segments.length) return [];
-      const steps = [{ kind: "start", text: `${guidePlaceName(routePick.start)}에서 출발` }];
-      route.segments.forEach((seg, k) => {
-        if (seg.viaStart && k > 0) steps.push({ kind: "via", text: `${guidePlaceName(seg.viaStart)} 들르기`, floor: seg.floor });
-        const legs = seg.length >= 1 ? guideLegs(seg.points || []) : [];
+      // 단계마다 floor·pts(그 단계 자리: 걷는 구간이면 구간 점들, 아니면 한 점) — 06 단계별 길안내가 화면을 맞추고 강조한다
+      const segs = route.segments, firstSeg = segs[0], lastSeg = segs[segs.length - 1];
+      const pt = p => p ? { x: p.x, y: p.y, z: p.z } : null;
+      const one = p => p ? [pt(p)] : [];
+      const steps = [{ kind: "start", text: `${guidePlaceName(routePick.start)}에서 출발`, floor: firstSeg.floor, pts: one(firstSeg.points[0]) }];
+      segs.forEach((seg, k) => {
+        const P = seg.points || [];
+        if (seg.viaStart && k > 0) steps.push({ kind: "via", text: `${guidePlaceName(seg.viaStart)} 들르기`, floor: seg.floor, pts: one(P[0]) });
+        const legs = seg.length >= 1 ? guideLegs(P) : [];
         legs.forEach((lg, i) => {
           const m = Math.max(1, Math.round(lg.len));
+          const pts = P.slice(lg.i0, lg.i1 + 1).map(pt);
           if (i === 0) {
-            steps.push({ kind: "straight", text: `${compassWord(lg.dx, lg.dz)}으로 ${m}m 직진`, dist: m, floor: seg.floor });
+            steps.push({ kind: "straight", text: `${compassWord(lg.dx, lg.dz)}으로 ${m}m 직진`, dist: m, floor: seg.floor, pts });
             return;
           }
           const pv = legs[i - 1];
           const cross = pv.dx * lg.dz - pv.dz * lg.dx;
           const ang = Math.abs(Math.atan2(cross, pv.dx * lg.dx + pv.dz * lg.dz)) * 180 / Math.PI;
           const side = cross > 0 ? "오른쪽" : "왼쪽";
-          steps.push({ kind: cross > 0 ? "right" : "left", text: `${ang < GUIDE_SLIGHT_DEG ? "살짝 " : ""}${side}으로 돌아 ${m}m 이동`, dist: m, floor: seg.floor });
+          steps.push({ kind: cross > 0 ? "right" : "left", text: `${ang < GUIDE_SLIGHT_DEG ? "살짝 " : ""}${side}으로 돌아 ${m}m 이동`, dist: m, floor: seg.floor, pts });
         });
         if (seg.exit && seg.exit.connector) {
           const kind = connectorKind(seg.exit.connector);
           const up = FLOOR_ORDER.indexOf(seg.exit.toFloor) < FLOOR_ORDER.indexOf(seg.floor);
-          steps.push({ kind: "transfer", text: `${kind}${josaRo(kind)} ${seg.exit.toFloor}까지 ${up ? "올라가기" : "내려가기"}`, floor: seg.floor });
+          steps.push({ kind: "transfer", text: `${kind}${josaRo(kind)} ${seg.exit.toFloor}까지 ${up ? "올라가기" : "내려가기"}`, floor: seg.floor, toFloor: seg.exit.toFloor, pts: one(P[P.length - 1]) });
         }
       });
-      steps.push({ kind: "end", text: `${guidePlaceName(routePick.end)} 도착` });
+      const lp = lastSeg.points || [];
+      steps.push({ kind: "end", text: `${guidePlaceName(routePick.end)} 도착`, floor: lastSeg.floor, pts: one(lp[lp.length - 1]) });
       return steps;
     }
     const GUIDE_ICONS = { start: "icon-step-start.svg", straight: "icon-step-straight.svg", left: "icon-step-left.svg", right: "icon-step-left.svg", via: "icon-step-straight.svg", transfer: "icon-step-stairs.svg", end: "icon-pin-dest.svg" };
@@ -7101,14 +7155,14 @@
       ol.replaceChildren(...steps.map(st => {
         const li = document.createElement("li");
         li.className = `sn-step route-guide-step is-${st.kind}` + (st.kind === "start" ? " sn-step--start" : st.kind === "end" || st.kind === "transfer" ? " sn-step--end" : "")
-          + (!routeOverviewOn && st.floor && st.floor === activeFloor && indoorRoute.segments.length > 1 ? " is-current-floor" : "");
+          + (!routeOverviewOn && st.floor && st.floor === activeFloor && indoorRoute.segments.length > 1 && st.kind !== "start" && st.kind !== "end" ? " is-current-floor" : "");
         const ic = document.createElement("span");
         ic.className = "sn-step__icon";
         ic.setAttribute("aria-hidden", "true");
         ic.appendChild(snIcon(GUIDE_ICONS[st.kind]));
         const tx = document.createElement("span");
         tx.className = "sn-step__text";
-        tx.textContent = (st.floor && indoorRoute.segments.length > 1 && st.kind !== "transfer" ? `[${st.floor}] ` : "") + st.text;
+        tx.textContent = (st.floor && indoorRoute.segments.length > 1 && !["transfer", "start", "end"].includes(st.kind) ? `[${st.floor}] ` : "") + st.text;
         li.append(ic, tx);
         if (st.dist) {
           const d = document.createElement("span");
@@ -7119,6 +7173,136 @@
         return li;
       }));
       document.getElementById("route-guide-title").textContent = `단계별 안내 · ${steps.length}단계`;
+    }
+
+    /* ---------- 06 단계별 길안내 (2026-12-11 사용자 요청) ----------
+       걸음을 세지 않는다(예전 걸음 측정 코드는 archive/walk-nav/에 보관). 05의 단계(buildRouteGuideSteps)를 하나씩 보여 주고,
+       그 자리에 닿으면 사용자가 '다음 안내'로 넘긴다. 단계마다 그 층으로 옮겨 그 구간(step.pts)에 화면을 맞추고(fitCameraToRoute),
+       걷는 구간은 주황 강조선(renderIndoorRoute → addGuideHighlight). 시트 #guide-sheet(피그마 06 sn-sheet sn-guide)가 경로 패널 대신 뜬다.
+       마지막 단계의 '안내 완료'·'안내 종료' = 길안내 끝(closeRouteMode), 뒤로가기 = 경로 패널로 돌아감(stopGuideNav). */
+    const GUIDE_FOCUS_MIN_M = 14;          // 단계 화면 맞춤 최소 폭(m): 짧은 구간·한 점은 이만큼 둘레까지 보이게
+    const GUIDE_HIGHLIGHT_COLOR = 0xf59e0b;
+    const GUIDE_HIGHLIGHT_WIDTH_PX = 13;   // 경로선(9px)보다 굵게
+    const GUIDE_STEP_ICONS = { start: "icon-guide-start.svg", straight: "icon-step-straight.svg", left: "icon-step-left.svg", right: "icon-step-left.svg", via: "icon-step-straight.svg", transfer: "icon-step-stairs.svg", end: "icon-pin-dest.svg" };
+    const guideNav = { on: false, steps: [], idx: 0 };
+    const guideSheet = document.getElementById("guide-sheet");
+
+    function startGuideNav() {
+      if (!indoorRoute || routeBusy) return;
+      const steps = buildRouteGuideSteps(indoorRoute);
+      if (!steps.length) return;
+      guideNav.on = true;
+      guideNav.steps = steps;
+      closePinModal();
+      closeFacilitySheet();
+      closeAiReply();
+      toggleExplorePanel(false);
+      routePick.picking = null;
+      routePanel.hidden = true;
+      guideSheet.hidden = false;
+      indoorView.classList.add("guiding");
+      exitRouteOverview({ restoreMode: false, fit: false });
+      showGuideStep(0);
+    }
+
+    // 경로 패널로 돌아간다 (뒤로가기, 경로가 바뀔 때). showPanel false = 길안내 자체가 끝나는 중
+    function stopGuideNav({ showPanel = true, refit = true } = {}) {
+      if (!guideNav.on) return;
+      guideNav.on = false;
+      guideNav.steps = [];
+      guideNav.idx = 0;
+      guideSheet.hidden = true;
+      indoorView.classList.remove("guiding");
+      if (indoorRoute) renderIndoorRoute();   // 강조선 지우기
+      if (showPanel && routeModeOn) {
+        routePanel.hidden = false;
+        updateRoutePanel();
+        if (refit && indoorRoute) requestAnimationFrame(() => fitCameraToRoute());
+      }
+    }
+
+    function endGuideNav(arrived) {
+      stopGuideNav({ showPanel: false });
+      closeRouteMode();
+      showToast(arrived ? "도착했어요. 길안내를 마쳤어요" : "길안내를 마쳤어요");
+    }
+
+    function guideStepMove(d) {
+      if (!guideNav.on) return;
+      const n = guideNav.idx + d;
+      if (n >= guideNav.steps.length) { endGuideNav(true); return; }
+      if (n >= 0) showGuideStep(n);
+    }
+
+    // 지도 위 층 이동 글자표('… B2로 ▶')를 눌렀으면 그 층의 첫 단계로
+    function guideJumpToFloor(floor) {
+      const i = guideNav.steps.findIndex((st, k) => k > guideNav.idx && st.floor === floor);
+      if (i >= 0) showGuideStep(i); else goToRouteFloor(floor);
+    }
+
+    function showGuideStep(i) {
+      guideNav.idx = i;
+      const st = guideNav.steps[i];
+      renderGuideSheet();
+      renderIndoorRoute();   // 지금 단계 강조선
+      if (st.floor && st.floor !== activeFloor) {
+        // 층 모델이 다 뜨면 loadFloorGlbModel → fitCameraToRoute가 이 단계에 맞춘다
+        const btn = [...document.querySelectorAll(".floor-btn")].find(b => b.textContent === st.floor);
+        selectFloor(st.floor, btn);
+      } else fitCameraToRoute();
+    }
+
+    function renderGuideSheet() {
+      const { steps, idx } = guideNav;
+      const st = steps[idx], next = steps[idx + 1];
+      const multi = indoorRoute && indoorRoute.segments.length > 1;
+      document.getElementById("guide-status-text").textContent = `길 안내 중 · ${idx + 1} / ${steps.length}` + (multi && st.floor ? ` · ${st.floor}` : "");
+      const icon = document.getElementById("guide-icon");
+      icon.replaceChildren(snIcon(GUIDE_STEP_ICONS[st.kind] || "icon-step-straight.svg"));
+      icon.classList.toggle("is-right", st.kind === "right");
+      document.getElementById("guide-title").textContent = st.text;
+      document.getElementById("guide-next").textContent = next
+        ? `다음 · ${next.floor && multi && next.floor !== st.floor ? `[${next.floor}] ` : ""}${next.text}`
+        : "도착하면 '안내 완료'를 눌러 주세요";
+      const prog = document.getElementById("guide-progress");
+      prog.style.gridTemplateColumns = `repeat(${steps.length}, 1fr)`;
+      prog.setAttribute("aria-label", `${steps.length}단계 중 ${idx + 1}단계`);
+      prog.replaceChildren(...steps.map((_, k) => {
+        const s = document.createElement("span");
+        s.className = "sn-progress__seg" + (k <= idx ? " is-done" : "");
+        return s;
+      }));
+      document.getElementById("guide-prev").disabled = idx === 0;
+      document.getElementById("guide-next-label").textContent = next ? "다음 안내" : "안내 완료";
+    }
+
+    // 지금 단계의 걷는 구간을 강조 (renderIndoorRoute 끝에서, 층별 보기일 때만)
+    function addGuideHighlight() {
+      if (!guideNav.on || routeOverviewOn) return;
+      const st = guideNav.steps[guideNav.idx];
+      if (!st || !st.pts || st.pts.length < 2) return;
+      const geo = buildRouteRibbonGeometry(st.pts.map(p => ({ x: p.x, y: p.y + 0.18, z: p.z })));
+      const mat = createRouteMaterial(0.95, false);
+      mat.uniforms.uColor.value.set(GUIDE_HIGHLIGHT_COLOR);
+      const m = new THREE.Mesh(geo, mat);
+      m.renderOrder = 22;
+      m.frustumCulled = false;
+      m.userData.floor = st.floor;
+      m.userData.widthPx = GUIDE_HIGHLIGHT_WIDTH_PX;
+      routeGroup.add(m);
+    }
+
+    // 화면 맞춤용 점: 지금 단계 자리 둘레 최소 GUIDE_FOCUS_MIN_M (null = 이 층 단계가 아님 → 이 층 경로 전체)
+    function guideFocusPoints() {
+      if (!guideNav.on || routeOverviewOn) return null;
+      const st = guideNav.steps[guideNav.idx];
+      if (!st || st.floor !== activeFloor || !st.pts || !st.pts.length) return null;
+      const pts = st.pts.map(p => new THREE.Vector3(p.x, p.y, p.z));
+      const box = new THREE.Box3().setFromPoints(pts);
+      const c = box.getCenter(new THREE.Vector3()), h = GUIDE_FOCUS_MIN_M / 2;
+      if (box.max.x - box.min.x < GUIDE_FOCUS_MIN_M) pts.push(new THREE.Vector3(c.x - h, c.y, c.z), new THREE.Vector3(c.x + h, c.y, c.z));
+      if (box.max.z - box.min.z < GUIDE_FOCUS_MIN_M) pts.push(new THREE.Vector3(c.x, c.y, c.z - h), new THREE.Vector3(c.x, c.y, c.z + h));
+      return pts;
     }
 
     /* ---------- 핀 창에서 출발·도착 고르기 ----------
@@ -10548,6 +10732,7 @@
       [() => aiReplyParked, () => restoreParkedAiReply()],   // 답변에서 핀·시설을 보러 숨겨 둔 답변 창 → 다시 보이기
       [() => aiCapsule.classList.contains("expanded"), () => toggleAiCapsule()],
       [() => ["saved", "mypage"].some(isSubpageOpen), () => toggleSubpage(null)],
+      [() => guideNav.on, () => stopGuideNav()],   // 06 단계별 길안내 → 경로 패널로
       [() => routeModeOn, () => closeRouteMode()],
       [() => explorePanel.style.display === "flex", () => toggleExplorePanel(false)],
       [() => !indoorView.classList.contains("hidden"), () => exitIndoorView()],
