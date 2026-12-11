@@ -1557,6 +1557,9 @@
     .facility-sheet-type { font-size: 12px; font-weight: var(--sn-weight-bold, 700); color: var(--sn-text-accent); }
     .facility-sheet-title { margin: 6px 0 0; font-size: 22px; font-weight: var(--sn-weight-bold, 700); letter-spacing: -0.5px; line-height: 1.3; color: var(--sn-text-strong); }
     .facility-sheet-desc { font-size: 14px; line-height: 22px; color: #4d5470; }
+    .facility-report-links { display: flex; justify-content: center; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .facility-report-links .facility-broken-btn { color: #c2410c; }
+    .facility-obstacle-note { margin: 0; padding: 8px 12px; border-radius: 12px; background: #fff7ed; color: #9a3412; font-size: 13px; line-height: 20px; font-weight: 600; }
     /* '정보가 달라요' (2026-12-11) */
     .facility-report-btn { margin-top: 0; background: none; border: none; padding: 4px 8px; font: inherit; font-size: 13px; color: var(--sn-text-muted, #7b819c); cursor: pointer; }
     .facility-report-btn[aria-expanded="true"] { color: var(--sn-text-strong, #1e2340); }
@@ -2123,6 +2126,8 @@
           <button type="button" class="sheet-close" aria-label="닫기" onclick="closeFacilitySheet()"><img class="sn-icon" src="img/sn/icon-close.svg" alt=""></button>
         </div>
         <p class="facility-sheet-desc" id="facility-sheet-desc" hidden></p>
+        <!-- 이 시설을 가리키는 고장·통제 신고 (blockedPlaces, 2026-12-11) -->
+        <p class="facility-obstacle-note" id="facility-obstacle-note" role="status" hidden></p>
         <!-- 피그마 04 걸리는 시간: 출발 위치(길안내 출발 또는 마지막 출발)가 있으면 걸음 거리로 (updateFacilityEta) -->
         <div class="sn-eta facility-eta" id="facility-eta" hidden>
           <span class="sn-eta__icon" aria-hidden="true"><img class="sn-icon" src="img/sn/icon-walk.svg" alt=""></span>
@@ -2141,7 +2146,11 @@
         </div>
         <p class="facility-sheet-note">실제와 몇 m 다를 수 있어요.</p>
         <!-- 피그마 04 '정보가 달라요' (2026-12-11, supabase/010 place_reports): 로그인한 사람이 종류 + 메모로 신고, 운영자는 대시보드에서 봄 -->
-        <button type="button" class="sn-report facility-report-btn" id="btn-facility-report" aria-expanded="false" aria-controls="facility-report" onclick="toggleFacilityReport()"><img class="sn-icon" src="img/sn/icon-flag.svg" alt="">정보가 달라요</button>
+        <div class="facility-report-links">
+          <!-- 고장 신고 (2026-12-11): 엘리베이터·에스컬레이터·계단·통로 시설이면 이 자리에 '고장·통제' 핀 등록 창, 이미 신고가 있으면 그 핀(나도 확인) (reportFacilityBroken) -->
+          <button type="button" class="sn-report facility-report-btn facility-broken-btn" id="btn-facility-broken" hidden onclick="reportFacilityBroken()">⚠️ <span id="btn-facility-broken-label">고장 신고</span></button>
+          <button type="button" class="sn-report facility-report-btn" id="btn-facility-report" aria-expanded="false" aria-controls="facility-report" onclick="toggleFacilityReport()"><img class="sn-icon" src="img/sn/icon-flag.svg" alt="">정보가 달라요</button>
+        </div>
         <form class="facility-report" id="facility-report" hidden onsubmit="submitFacilityReport(event)">
           <p class="facility-report-title" id="facility-report-title">무엇이 실제와 다른가요?</p>
           <div class="facility-report-reasons" role="radiogroup" aria-labelledby="facility-report-title">
@@ -2211,7 +2220,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11r</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11t</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2235,7 +2244,7 @@
     // - 둘 중 하나라도 비워두면 '체험 모드': 이 브라우저(localStorage)에만 저장하는 가짜 서버로 동작한다 (UI 개발·시연용).
     const SUPABASE_URL = "https://ieoewgtbspxwtvzrvbad.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_UfH3YIaSa7FbjzUWBoxlow_uc0xLesw";   // Publishable key (공개용)
-    const AI_SCHEMA_VERSION = "0.12";
+    const AI_SCHEMA_VERSION = "0.13";
 
     /* ========================================================
        1. 토스트 알림 헬퍼
@@ -3308,6 +3317,8 @@
       // 0.7: 배치도 시설도 핀처럼 항상 보낸다 (자료를 못 불러오면 빈 목록)
       const places = await getStationPlaces("강남역").catch(() => []);
       await loadFloorConnectors();
+      const blocked = blockedPlaces();   // 0.13 고장 신고가 가리키는 시설
+      const pinPlace = new Map([...blocked].map(([id, b]) => [String(b.pin.id), id]));
       const startRef = routeModeOn && routePick.start && routePick.start.ref ? routePick.start.ref : {};
       return {
         schemaVersion: AI_SCHEMA_VERSION,
@@ -3322,12 +3333,14 @@
           pins: pins.filter(p => !p.blockedKind || obstacleStatus.has(String(p.id))).map(p => ({
             id: String(p.id), title: p.title, category: normalizeCategory(p.category),
             group: getCategoryGroup(p.category).id, desc: p.desc || "", floor: p.floor,
-            ...(p.blockedKind ? { obstacle: { kind: p.blockedKind, status: obstacleStatus.get(String(p.id)).active ? "confirmed" : "pending" } } : {})
+            ...(p.blockedKind ? { obstacle: { kind: p.blockedKind, status: obstacleStatus.get(String(p.id)).active ? "confirmed" : "pending",
+              ...(pinPlace.has(String(p.id)) ? { placeId: pinPlace.get(String(p.id)) } : {}) } } : {})   // 0.13 placeId
           })),
           // 0.6: 층 연결점(계단·에스컬레이터·엘리베이터). 실내 길안내의 출발·도착 기준점 (좌표는 보내지 않는다)
           connectors: FLOOR_CONNECTORS.map(c => ({ id: c.id, type: c.type, name: c.name || c.type, floors: c.ends.map(e => e.floor) })),
           // 0.7: 배치도 시설 (출구·개찰구·화장실 등). 좌표 대신 가까운 출구·개찰구 이름(near)
-          places: places.map(p => ({ id: p.id, type: p.type, name: p.name, floor: p.floor, near: p.near, ...(p.desc ? { desc: p.desc } : {}), ...(p.group ? { group: p.group } : {}) })),   // 0.11 group(가게 = 매장)
+          places: places.map(p => ({ id: p.id, type: p.type, name: p.name, floor: p.floor, near: p.near, ...(p.desc ? { desc: p.desc } : {}), ...(p.group ? { group: p.group } : {}),
+            ...(blocked.has(p.id) ? { blocked: { kind: blocked.get(p.id).kind, status: blocked.get(p.id).status } } : {}) })),   // 0.11 group(가게 = 매장), 0.13 blocked
           // 0.6: 경로 찾기에서 이미 지도에 찍어 둔 출발 지점(현재 위치)
           routeStart: routeModeOn && routePick.start ? {
             floor: routePick.start.floor, label: routePick.start.label,
@@ -3691,14 +3704,39 @@
       try { start = await resolveAiEndpoint(action.from); } catch (err) { start = null; }
       if (!start && routeModeOn && routePick.start) start = routePick.start;
       const items = cands.map(p => ({ p, d: null }));
-      if (start) {
-        const straight = it => it.p.floor === start.floor ? Math.hypot(it.p.routeX - start.x, it.p.routeZ - start.z) : 1e6;
-        items.sort((a, b) => straight(a) - straight(b));
+      // 들르는 곳(via)이고 도착이 정해져 있으면(to 또는 toOptions) 출발 → 가게 → 도착 전체 거리로 정렬한다
+      // (2026-12-11 사용자 시험: '10번 출구로 들어와서 꽃집 들렀다가 신사역' → 10번 출구에서 가까운 북쪽 꽃집이 1순위라 남쪽 신분당선까지 되돌아오는 동선)
+      let dest = null;
+      const destOpts = [];
+      if (role === "via") {
+        try { dest = await resolveAiEndpoint(action.to); } catch (err) { dest = null; }
+        if (!dest && Array.isArray(action.toOptions)) action.toOptions.forEach(o => { const p = o && o.placeId ? findPlaceById(o.placeId) : null; if (p) destOpts.push(p); });
+      }
+      const onWay = !!(dest || destOpts.length);
+      const ptOf = p => ({ floor: p.floor, x: p.routeX, z: p.routeZ });
+      const flat = (a, b) => a.floor === b.floor ? Math.hypot(a.x - b.x, a.z - b.z) : 60 + Math.hypot(a.x - b.x, a.z - b.z);   // 층이 다르면 어림으로 더함
+      const destFor = p => dest || destOpts.map(ptOf).sort((a, b) => flat(ptOf(p), a) - flat(ptOf(p), b))[0] || null;
+      if (start || onWay) {
+        const guess = it => (start ? flat(start, ptOf(it.p)) : 0) + (onWay ? flat(ptOf(it.p), destFor(it.p)) : 0);
+        items.sort((a, b) => guess(a) - guess(b));
         for (const it of items.slice(0, AI_CHOICE_WALK_MAX)) {
           try {
             const g = await loadNavGrid(it.p.floor);
-            const r = await planIndoorRoute(start, { floor: it.p.floor, x: it.p.routeX, y: g.floorY, z: it.p.routeZ });
-            if (!r.error && Number.isFinite(r.length)) it.d = r.length;
+            const here = { floor: it.p.floor, x: it.p.routeX, y: g.floorY, z: it.p.routeZ };
+            let d = 0;
+            if (start) {
+              const r = await planIndoorRoute(start, here);
+              if (r.error || !Number.isFinite(r.length)) throw new Error("no route");
+              d += r.length;
+            }
+            if (onWay) {
+              const t = destFor(it.p);
+              const gt = await loadNavGrid(t.floor);
+              const r2 = await planIndoorRoute(here, { floor: t.floor, x: t.x, y: Number.isFinite(t.y) ? t.y : gt.floorY, z: t.z });
+              if (r2.error || !Number.isFinite(r2.length)) throw new Error("no route");
+              d += r2.length;
+            }
+            it.d = d;
           } catch (err) { /* 길을 못 찾으면 거리 없이 */ }
           if (seq !== aiChoiceSeq) return true;
         }
@@ -3706,19 +3744,20 @@
       }
       if (seq !== aiChoiceSeq || !wrap.isConnected) return true;   // 그새 다른 질문을 했으면 그리지 않는다
 
-      title.textContent = `${label} 후보 ${cands.length}곳` + (start ? ` · ${start.label}에서 가까운 순` : "");
+      title.textContent = `${label} 후보 ${cands.length}곳` + (onWay ? " · 들렀다 가는 길이 짧은 순" : start ? ` · ${start.label}에서 가까운 순` : "");
       list.replaceChildren();
       const makeCard = (it, i) => {
         const pl = it.p;
         const card = makeEl("div", "ai-pin-card ai-choice-card");
         card.setAttribute("role", "group");
         const st = FACILITY_STYLE[pl.styleType] || FACILITY_STYLE[pl.type] || FACILITY_STYLE_DEFAULT;
-        card.appendChild(styledEl("span", `flex:0 0 auto; min-width:40px; height:40px; padding:0 6px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; background:${st.color};`, start && it.d !== null ? String(i + 1) : pl.type.slice(0, 4)));
+        card.appendChild(styledEl("span", `flex:0 0 auto; min-width:40px; height:40px; padding:0 6px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; background:${st.color};`, (start || onWay) && it.d !== null ? String(i + 1) : pl.type.slice(0, 4)));
         const body = makeEl("button", "ai-choice-body");
         body.type = "button";
         body.setAttribute("aria-label", `${pl.name} 지도에서 보기`);
         body.appendChild(makeEl("div", "pc-title", pl.name));
-        const dist = it.d !== null ? ` · 걸어서 약 ${Math.max(5, Math.round(it.d / 5) * 5)}m` : "";
+        const dist = it.d === null ? "" : `${onWay ? (start ? " · 들렀다 가면 전체 약 " : " · 여기서 도착까지 약 ") : " · 걸어서 약 "}${Math.max(5, Math.round(it.d / 5) * 5)}m`
+          + (onWay && i === 0 ? " · 가장 짧은 동선" : "");
         body.appendChild(makeEl("div", "pc-meta", `${pl.floor} · ${pl.type}${dist}`));
         if (pl.near) body.appendChild(makeEl("div", "pc-desc", pl.near));
         body.onclick = (ev) => { ev.stopPropagation(); goToAiPlace(pl.id); };   // 시설 창으로 확인 → 닫으면 후보 목록으로
@@ -5804,6 +5843,35 @@
       return route.segments.some(sg => sg.floor === e.floor && sg.points.length && distToPolyline(e.x, e.z, sg.points) <= e.r + 0.3);
     }
     function obstacleLabel(pin) { return `${pin.title} (${pin.blockedKind} 고장·통제)`; }
+    // 고장 핀이 가리키는 배치도 시설: 같은 층·같은 종류(이름에 종류가 든 것 포함) 중 핀에서 OBSTACLE_CONN_M 안 가장 가까운 곳 (2026-12-11).
+    // 출구 엘리베이터처럼 층 연결점이 아닌 시설은 길찾기가 둘레만 피해서, 그곳이 도착이면 그대로 안내됐다 → AI 요청(0.13 places[].blocked)·시설 창에 알린다.
+    // '계단·에스컬레이터'가 나란히 있는 자리의 에스컬레이터 고장은 옆 계단이 있어 뺀다 (obstacleEffect의 warn과 같은 규칙)
+    function obstaclePlaceOf(pin, places) {
+      const kind = pin.blockedKind;
+      if (!kind || kind === "통로" || !Number.isFinite(pin.realX3d) || !Number.isFinite(pin.realZ3d)) return null;
+      let best = null, bestD = Infinity;
+      places.forEach(p => {
+        if (p.floor !== pin.floor || p.group === "매장" || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+        const t = `${p.type} ${p.name}`;
+        if (!t.includes(kind) || (kind === "에스컬레이터" && t.includes("계단"))) return;
+        const d = Math.hypot(p.x - pin.realX3d, p.z - pin.realZ3d);
+        if (d < bestD) { bestD = d; best = p; }
+      });
+      return best && bestD <= OBSTACLE_CONN_M ? best : null;
+    }
+    // 시설 id → { kind, status: 'confirmed'|'pending', pin } (풀린 신고는 obstacleStatus에 없다). 같은 시설에 여럿이면 확인된 것
+    function blockedPlaces() {
+      const places = stationPlacesList["강남역"] || [];
+      const out = new Map();
+      getGangnamPins().forEach(pin => {
+        const st = pin.blockedKind && obstacleStatus.get(String(pin.id));
+        const p = st ? obstaclePlaceOf(pin, places) : null;
+        if (!p) return;
+        const prev = out.get(p.id);
+        if (!prev || (st.active && prev.status !== "confirmed")) out.set(p.id, { kind: pin.blockedKind, status: st.active ? "confirmed" : "pending", pin });
+      });
+      return out;
+    }
     // 경로 패널: 두 길 고르기 + 경고 줄
     function renderRouteObstacleUi() {
       const box = document.getElementById("route-options");
@@ -5836,8 +5904,17 @@
         activeObstacleEffects().filter(e => e.type !== "warn" && routeHitsEffect(routeOptions.original, e))
           .forEach(e => lines.push(`⚠️ ${obstacleLabel(e.pin)} 신고가 확인돼 이곳을 피하는 길을 먼저 보여 드려요. 원래 길도 고를 수 있어요.`));
       }
+      // 도착지 자체가 고장 신고 자리(출구 엘리베이터 등, 층 연결점이 아닌 곳)면 피할 길이 없다 → 다른 곳을 고르라고.
+      // 피하는 길은 막힌 둘레 바로 밖에서 끝나 경로가 그 자리를 안 지나므로 도착 지점으로 따로 본다 (2026-12-11)
+      const endPick = routePick.end;
+      const endHit = endPick ? obstacleEffects(false).find(e => e.type === "area" && e.floor === endPick.floor && Math.hypot(endPick.x - e.x, endPick.z - e.z) <= e.r + 1) : null;
+      if (endHit) {
+        const st = obstacleStatus.get(String(endHit.pin.id));
+        lines.push(st.active ? `⚠️ 도착지에 고장·통제 신고가 확인됐어요: ${obstacleLabel(endHit.pin)}. 다른 곳을 도착으로 골라 주세요.`
+          : `확인 안 된 고장 신고가 도착지에 있어요: ${obstacleLabel(endHit.pin)} (확인 ${st.confirms}/2)`);
+      }
       obstacleEffects(false).forEach(e => {
-        if (!routeHitsEffect(indoorRoute, e)) return;
+        if ((endHit && e.pin.id === endHit.pin.id) || !routeHitsEffect(indoorRoute, e)) return;
         const st = obstacleStatus.get(String(e.pin.id));
         if (e.type === "warn") lines.push(`⚠️ ${obstacleLabel(e.pin)} 신고${st.active ? "(확인됨)" : "(확인 전)"}가 있어요. 옆 계단을 이용하세요.`);
         else if (st.active) lines.push(`⚠️ ${obstacleLabel(e.pin)} — ${routeOptions ? "이 길은 막힌 곳을 지나요." : "피해서 갈 길이 없어 그대로 안내해요."}`);
@@ -8333,6 +8410,16 @@
       const descEl = document.getElementById("facility-sheet-desc");
       descEl.textContent = f.desc || "";
       descEl.hidden = !f.desc;
+      const obNote = document.getElementById("facility-obstacle-note");
+      const ob = f.id ? blockedPlaces().get(f.id) : null;
+      obNote.textContent = !ob ? "" : ob.status === "confirmed"
+        ? `⚠️ 고장·통제 신고가 확인됐어요 (${ob.pin.title}). 지금 이용할 수 없을 수 있어요.`
+        : `확인 안 된 고장 신고가 있어요 (${ob.pin.title}).`;
+      obNote.hidden = !ob;
+      const brokenBtn = document.getElementById("btn-facility-broken");
+      brokenBtn.hidden = posEditMode || !f.id || !facilityObstacleKind(f);
+      document.getElementById("btn-facility-broken-label").textContent = !ob ? "고장 신고"
+        : `고장 신고 보기 (확인 ${Math.min(2, (obstacleStatus.get(String(ob.pin.id)) || {}).confirms || 1)}/2)`;
       updateFacilityEta(facilitySheetPoint);
       facilitySheetFacility = f;
       updateFacilitySaveButton();
@@ -8365,6 +8452,40 @@
       } catch (err) { /* 계산 못 하면 상자 없이 */ }
     }
     function closeFacilitySheet() { if (facilitySheet.open) facilitySheet.close(); }
+    // 시설 창에서 바로 고장 신고 (2026-12-11 사용자 요청): 시설 종류 → 고장 핀의 '무엇이 막혔나요?'
+    // 엘리베이터·에스컬레이터·계단은 종류(이름 포함) 그대로, 출구·개찰구·연결통로는 '통로'. 가게·승강장 등은 버튼 없음
+    function facilityObstacleKind(f) {
+      const t = `${f.type || ""} ${f.name || ""}`;
+      if (f.group === "매장") return null;
+      if (t.includes("엘리베이터")) return "엘리베이터";
+      if (t.includes("에스컬레이터")) return "에스컬레이터";   // '계단·에스컬레이터' 자리도 (등록 창에서 계단으로 바꿀 수 있다)
+      if (t.includes("계단")) return "계단";
+      if (["출구", "개찰구", "연결통로"].includes(f.type)) return "통로";
+      return null;
+    }
+    function reportFacilityBroken() {
+      const f = facilitySheetFacility;
+      const kind = f && facilityObstacleKind(f);
+      if (!kind) return;
+      // 이미 이 시설을 가리키는 신고가 있으면 새로 만들지 않고 그 핀을 연다 ('나도 확인' → 2명이면 길찾기가 피함)
+      const ob = blockedPlaces().get(f.id);
+      if (ob) { closeFacilitySheet(); openViewPinModal(ob.pin); return; }
+      const pl = findPlaceById(f.id);
+      const pt = pl && Number.isFinite(pl.x) ? { x: pl.x, z: pl.z } : facilitySheetPoint;
+      if (!pt) return;
+      const floor = f.floor || activeFloor;
+      if (floor !== activeFloor) { showToast(`${floor} 층에서 신고해 주세요`); return; }
+      const y = getSurfaceHeightAt(pt.x, pt.z);
+      if (!currentUser) { openLoginRequiredSheet("고장 신고를 하려면 로그인이 필요해요. 로그인하면 이 자리에 고장 핀을 바로 올릴 수 있어요."); return; }
+      closeFacilitySheet();
+      const c2 = coord3Dto2D(pt.x, pt.z);
+      openCreatePinModal(c2.x, c2.y, Number.isFinite(y) ? y : 0, pt.x, pt.z);
+      pinCatSelect.value = OBSTACLE_CATEGORY;
+      pinCatSelect.dispatchEvent(new Event("change"));   // 고장 줄 보이기 + 임시 핀 아이콘
+      document.getElementById("pin-blocked-kind").value = kind;
+      pinTitleInput.value = `${String(f.name).trim() || f.type} 고장`.slice(0, 60);   // 괄호(어느 쪽 엘리베이터)까지 넣어야 구분된다
+      document.getElementById("pin-modal-title").innerText = `⚠️ [${floor}] ${f.name} 고장 신고`;
+    }
     facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; facilitySheetFacility = null; setSelectedFacility(null); setTimeout(restoreParkedAiReply, 0); });
 
     // ---- 역 시설 저장 (피그마 04 저장 버튼, 2026-12-11) ----
@@ -8389,6 +8510,8 @@
         const d = Math.hypot(p.x - row.x, p.z - row.z);
         if (d < bestD) { bestD = d; best = p; }
       });
+      // 이름만 바뀐 시설(같은 id·같은 자리, 예: 2026-12-11 신분당선 '신사 방면' → '신논현 방면')
+      if (!best && byId && byId.floor === row.floor && Math.hypot(byId.x - row.x, byId.z - row.z) <= 1) return byId;
       return best;
     }
     function currentPlaceStation() { return currentSelectedStation ? currentSelectedStation.name : "강남역"; }
