@@ -1545,6 +1545,12 @@
     .pin-route-label { font-weight: var(--sn-weight-bold, 700); color: var(--sn-text-strong); }
     .facility-route-row .pin-route-btn { min-height: 54px; }
     .facility-route-row .pin-route-btn.end { flex: 2.2; font-size: 16px; }
+    .facility-route-row .pin-route-btn:not(.end) { padding: 8px 6px; gap: 5px; }
+    .facility-route-row .pin-route-btn.end { white-space: nowrap; padding: 8px; }
+    .facility-route-row .facility-save-btn { width: 54px; height: auto; min-height: 54px; flex: none; cursor: pointer; }
+    .facility-save-btn.is-saved { background: var(--sn-navy); border-color: var(--sn-navy); }
+    .facility-save-btn.is-saved .sn-icon { filter: brightness(0) invert(1); }
+    .facility-save-btn:disabled { opacity: 0.5; cursor: default; }
     /* ===== 피그마 05 경로 패널 (2026-12-11): 시트 바탕, 제목 '○○까지 약 N분', 출발·도착 줄, 층별 단계, '층별 길안내 시작' 큰 버튼 ===== */
     .route-panel { background: var(--sn-bg-subbar); border: 1px solid var(--sn-border-control); border-radius: var(--sn-radius-sheet); padding: 14px 18px 18px; gap: 10px; box-shadow: 0 -10px 24px rgba(53, 58, 78, 0.12); }
     .route-panel-grip::before { left: 4px; right: 4px; background: var(--sn-handle); }
@@ -2034,6 +2040,8 @@
           <button type="button" class="pin-route-btn end" onclick="setRouteFromSheet('end')"><img class="sn-icon" src="img/sn/icon-navigate.svg" alt="">여기로 길찾기</button>
           <button type="button" class="pin-route-btn start" onclick="setRouteFromSheet('start')"><span class="route-dot start" aria-hidden="true"></span>출발</button>
           <button type="button" class="pin-route-btn via" onclick="setRouteFromSheet('via')"><span class="route-dot via" aria-hidden="true"></span>경유</button>
+          <!-- 피그마 04 저장 버튼: 이 시설을 '저장한 장소'에 (toggleFacilitySave, Supabase saved_places) -->
+          <button type="button" class="sn-btn-square facility-save-btn" id="btn-facility-save" aria-pressed="false" aria-label="장소 저장" onclick="toggleFacilitySave()"><img class="sn-icon" src="img/sn/icon-bookmark-outline.svg" alt=""></button>
         </div>
         <p class="facility-sheet-note">실제와 몇 m 다를 수 있어요.</p>
       </dialog>
@@ -2044,7 +2052,7 @@
       <button type="button" class="subpage-back sn-back sn-back--regular" onclick="toggleSubpage(null)"><img class="sn-icon sn-back__arrow" src="img/sn/icon-back-arrow.svg" alt="">돌아가기</button>
       <p class="sn-overline">MY PLACES</p>
       <h2 class="sn-page-title">다음에도, 헤매지 않도록.</h2>
-      <p class="sn-page-desc">자주 찾는 장소는 가까이 두세요.<br>내가 등록한 핀과 즐겨찾기한 핀, 메모가 여기 모여요.</p>
+      <p class="sn-page-desc">자주 찾는 장소는 가까이 두세요.<br>내가 등록한 핀, 즐겨찾기한 핀, 저장한 역 시설과 메모가 여기 모여요.</p>
       <div class="saved-tabs" role="tablist" aria-label="저장 종류">
         <button type="button" role="tab" id="saved-tab-places" aria-controls="saved-places-pane" aria-selected="true" onclick="setSavedTab('places')">저장한 장소<span id="saved-places-count"></span></button>
         <button type="button" role="tab" id="saved-tab-memos" aria-controls="saved-memos-pane" aria-selected="false" tabindex="-1" onclick="setSavedTab('memos')">메모<span id="saved-memos-count"></span></button>
@@ -2090,7 +2098,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11n</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11o</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -7813,6 +7821,8 @@
       descEl.textContent = f.desc || "";
       descEl.hidden = !f.desc;
       updateFacilityEta(facilitySheetPoint);
+      facilitySheetFacility = f;
+      updateFacilitySaveButton();
       if (!facilitySheet.open) facilitySheet.show();
       // 핀을 눌렀을 때처럼 그 시설로 확대하며 이동 (방금 연 창에 가려지지 않게 창 위 영역 가운데로)
       if (isThreeInitialized && f.floor === activeFloor) focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());
@@ -7840,7 +7850,111 @@
       } catch (err) { /* 계산 못 하면 상자 없이 */ }
     }
     function closeFacilitySheet() { if (facilitySheet.open) facilitySheet.close(); }
-    facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; setSelectedFacility(null); setTimeout(restoreParkedAiReply, 0); });
+    facilitySheet.addEventListener("close", () => { facilitySheetPoint = null; facilitySheetFacility = null; setSelectedFacility(null); setTimeout(restoreParkedAiReply, 0); });
+
+    // ---- 역 시설 저장 (피그마 04 저장 버튼, 2026-12-11) ----
+    // Supabase saved_places(008)에 시설 id + 층·이름·종류·좌표를 적는다. 시설 id('B1-12')는 자료 순서라 바뀔 수 있어서
+    // resolveSavedPlace가 id의 시설 이름이 다르면 같은 층·같은 이름 중 저장한 좌표에 가장 가까운 시설로 찾는다.
+    const SAVED_PLACE_COLS = "id, station, place_id, floor, name, type, x, z, created_at";
+    let savedPlaceRows = [];          // 로그인한 사람의 저장한 시설 (최근 것 먼저)
+    let facilitySheetFacility = null; // 시설 창에 띄운 시설 (userData.facility)
+    let facilitySavePending = false;
+    async function reloadSavedPlaces() {
+      if (!currentUser) { savedPlaceRows = []; return; }
+      try { savedPlaceRows = await Backend.listSavedPlaces(); }
+      catch (e) { console.warn("[저장한 시설] 불러오기 실패:", e); }   // 008을 아직 실행 안 했으면 빈 목록
+    }
+    function resolveSavedPlace(row) {
+      const list = stationPlacesList[row.station] || [];
+      const byId = list.find(p => p.id === row.place_id);
+      if (byId && byId.name === row.name) return byId;
+      let best = null, bestD = Infinity;
+      list.forEach(p => {
+        if (p.floor !== row.floor || p.name !== row.name) return;
+        const d = Math.hypot(p.x - row.x, p.z - row.z);
+        if (d < bestD) { bestD = d; best = p; }
+      });
+      return best;
+    }
+    function currentPlaceStation() { return currentSelectedStation ? currentSelectedStation.name : "강남역"; }
+    function savedRowsForFacility(stName, f) {
+      return savedPlaceRows.filter(r => r.station === stName && (resolveSavedPlace(r) || {}).id === f.id);
+    }
+    async function updateFacilitySaveButton() {
+      const btn = document.getElementById("btn-facility-save");
+      const f = facilitySheetFacility;
+      const stName = currentPlaceStation();
+      if (f && currentUser) await getStationPlaces(stName).catch(() => null);   // resolve에 시설 목록이 필요
+      if (f !== facilitySheetFacility) return;
+      // 위치 편집 모드의 저장 전 새 시설은 id가 없다
+      btn.hidden = !f || !f.id || posEditMode;
+      const saved = !!(f && currentUser && savedRowsForFacility(stName, f).length);
+      btn.classList.toggle("is-saved", saved);
+      btn.setAttribute("aria-pressed", String(saved));
+      btn.setAttribute("aria-label", saved ? "저장한 장소에서 빼기" : "장소 저장");
+      btn.title = saved ? "저장됨 (누르면 빼기)" : "저장한 장소에 넣기";
+    }
+    async function toggleFacilitySave() {
+      const f = facilitySheetFacility;
+      if (!f || !f.id || facilitySavePending) return;
+      if (!currentUser) { openLoginRequiredSheet("장소 저장은 로그인 후 이용할 수 있어요."); return; }
+      const stName = currentPlaceStation();
+      const btn = document.getElementById("btn-facility-save");
+      facilitySavePending = true;
+      btn.disabled = true;
+      try {
+        await getStationPlaces(stName);
+        const rows = savedRowsForFacility(stName, f);
+        if (rows.length) {
+          for (const r of rows) await Backend.removeSavedPlace(r.id);
+          const gone = new Set(rows.map(r => r.id));
+          savedPlaceRows = savedPlaceRows.filter(r => !gone.has(r.id));
+          showToast("저장한 장소에서 뺐어요.");
+        } else {
+          // 글자(userData.facility)에는 x·z가 없어서 시설 목록의 같은 id 항목에서 좌표를 가져온다
+          const pl = (stationPlacesList[stName] || []).find(p => p.id === f.id);
+          if (!pl) throw new Error("이 시설을 자료에서 찾지 못했어요.");
+          const row = await Backend.addSavedPlace({ station: stName, place_id: pl.id, floor: pl.floor, name: pl.name, type: pl.type, x: pl.x, z: pl.z });
+          savedPlaceRows.unshift(row);
+          showToast("저장한 장소에 넣었어요. 머리글 책갈피에서 볼 수 있어요.");
+        }
+      } catch (e) {
+        console.warn("[저장한 시설] 변경 실패:", e);
+        showToast(friendlyError(e, "장소를 저장하지 못했어요."));
+      } finally {
+        facilitySavePending = false;
+        btn.disabled = false;
+        updateFacilitySaveButton();
+        if (isSubpageOpen("saved")) updateSavedCounts();
+      }
+    }
+    // 저장한 시설로 이동 (저장 페이지 카드): 실내 지도에 들어가 그 층에서 시설 창까지 연다
+    function goToSavedPlace(row) {
+      const pl = resolveSavedPlace(row);
+      if (!pl) { showToast(`'${row.name}'을(를) 지금 자료에서 찾지 못했어요. 바뀌었거나 없어졌을 수 있어요.`); return; }
+      toggleSubpage(null);
+      if (indoorView.classList.contains("hidden")) {
+        const st = STATIONS_LIST.find(s => s.name === row.station);
+        if (!st) return;
+        setHomeSheet(false);
+        selectStation(st);
+        enterIndoorView(pl.floor);
+      }
+      focusAiPlace(pl.id, true);
+    }
+    function placeTypeEmoji(row) {
+      const t = row.type || "";
+      if (t === "출구") return "🚪";
+      if (/화장실/.test(t)) return "🚻";
+      if (t === "엘리베이터") return "🛗";
+      if (/에스컬레이터|계단/.test(t)) return "🪜";
+      if (t === "개찰구") return "🎫";
+      if (t === "승강장") return "🚇";
+      if (/카페/.test(t)) return "☕";
+      if (/식|집|분식|베이커리|디저트/.test(t)) return "🍽️";
+      if (t === "쉼터") return "🪑";
+      return "🛍️";
+    }
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && facilitySheet.open) { e.preventDefault(); closeFacilitySheet(); } });
 
     const MAP_LAYER_TEXT = {
@@ -8877,6 +8991,13 @@
         async listFavorites() { return check(await sb.from("favorites").select("pin_id")).map(r => r.pin_id); },
         async addFavorite(pinId) { check(await sb.from("favorites").insert({ pin_id: pinId })); },
         async removeFavorite(pinId) { check(await sb.from("favorites").delete().eq("pin_id", pinId)); },
+        // 저장한 역 시설 (supabase/008_saved_places.sql)
+        async listSavedPlaces() { return check(await sb.from("saved_places").select(SAVED_PLACE_COLS).order("created_at", { ascending: false })); },
+        async addSavedPlace(row) { return check(await sb.from("saved_places").insert(row).select(SAVED_PLACE_COLS).single()); },
+        async removeSavedPlace(id) {
+          const rows = check(await sb.from("saved_places").delete().eq("id", id).select("id"));
+          if (!rows.length) throw new Error("내가 저장한 장소만 지울 수 있어요(권한 없음).");
+        },
         async listMemos() { return check(await sb.from("memos").select("*").order("updated_at", { ascending: false })); },
         async insertMemo(row) { return check(await sb.from("memos").insert(row).select().single()); },
         async updateMemo(id, row) { return check(await sb.from("memos").update(row).eq("id", id).select().single()); },
@@ -8930,7 +9051,7 @@
       const KEY = "subnote-demo-v1";
       let db;
       try { db = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { db = {}; }
-      db = Object.assign({ users: [], session: null, pins: [], favorites: [], memos: [] }, db);
+      db = Object.assign({ users: [], session: null, pins: [], favorites: [], memos: [], savedPlaces: [] }, db);
       const save = () => {
         try { localStorage.setItem(KEY, JSON.stringify(db)); }
         catch (e) { throw new Error("이 기기 저장 공간이 부족해요. 사진을 줄이거나 지워주세요."); }
@@ -8993,6 +9114,12 @@
           if (!db.favorites.some(f => f.user_id === u.id && f.pin_id === pinId)) { db.favorites.push({ user_id: u.id, pin_id: pinId }); save(); }
         },
         async removeFavorite(pinId) { const u = need(); db.favorites = db.favorites.filter(f => !(f.user_id === u.id && f.pin_id === pinId)); save(); },
+        async listSavedPlaces() {
+          const u = me();
+          return u ? db.savedPlaces.filter(r => r.user_id === u.id).sort((a, b) => b.created_at.localeCompare(a.created_at)) : [];
+        },
+        async addSavedPlace(row) { const u = need(); const r = { ...row, id: crypto.randomUUID(), user_id: u.id, created_at: now() }; db.savedPlaces.push(r); save(); return r; },
+        async removeSavedPlace(id) { const u = need(); db.savedPlaces = db.savedPlaces.filter(r => !(r.id === id && r.user_id === u.id)); save(); },
         async listMemos() {
           const u = me();
           return u ? db.memos.filter(m => m.owner_id === u.id).sort((a, b) => b.updated_at.localeCompare(a.updated_at)) : [];
@@ -9023,6 +9150,7 @@
           db.pins = db.pins.filter(p => !myPinIds.has(p.id));
           db.favorites = db.favorites.filter(f => f.user_id !== u.id && !myPinIds.has(f.pin_id));
           db.memos = db.memos.filter(m => m.owner_id !== u.id);
+          db.savedPlaces = db.savedPlaces.filter(r => r.user_id !== u.id);
           db.memos.forEach(m => { if (myPinIds.has(m.pin_id)) m.pin_id = null; });
           db.users = db.users.filter(x => x.id !== u.id);
           db.session = null;
@@ -9041,6 +9169,7 @@
         onAuthChange() {},
         signUp: fail, signIn: fail, signOut: fail, listPins: fail, insertPin: fail, updatePin: fail, deletePin: fail,
         async listFavorites() { return []; }, addFavorite: fail, removeFavorite: fail,
+        async listSavedPlaces() { return []; }, addSavedPlace: fail, removeSavedPlace: fail,
         async listMemos() { return []; }, insertMemo: fail, updateMemo: fail, deleteMemo: fail,
         uploadPhoto: fail, async deletePhoto() {}, deleteAccount: fail,
       };
@@ -9090,9 +9219,11 @@
       if (changed) {
         favoriteIds = new Set();
         myMemos = [];
+        savedPlaceRows = [];
         if (user) {
           try { favoriteIds = new Set((await Backend.listFavorites()).map(String)); }
           catch (e) { console.warn("[즐겨찾기] 불러오기 실패:", e); }
+          await reloadSavedPlaces();
         } else if (myPinsOnly) {
           setMyPinsOnly(false);
         }
@@ -9572,7 +9703,7 @@
       return isNaN(d) ? "" : `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
     }
 
-    // ---- 저장 페이지(머리글 책갈피 버튼): 저장한 장소 = 내가 등록한 핀 + 즐겨찾기한 핀, 메모 ----
+    // ---- 저장 페이지(머리글 책갈피 버튼): 저장한 장소 = 내가 등록한 핀 + 즐겨찾기한 핀 + 저장한 역 시설, 메모 ----
     // (커뮤니티 화면은 2026-12-10 삭제. 나중에 링크로 특정 사람에게만 공유하는 방식으로 바꿀 예정)
     let savedTab = "places";   // "places" | "memos"
 
@@ -9615,7 +9746,7 @@
     }
 
     function updateSavedCounts() {
-      document.getElementById("saved-places-count").textContent = currentUser ? String(getSavedPins().length) : "";
+      document.getElementById("saved-places-count").textContent = currentUser ? String(getSavedPins().length + savedPlaceRows.length) : "";
       document.getElementById("saved-memos-count").textContent = currentUser ? String(myMemos.length) : "";
     }
 
@@ -9653,20 +9784,26 @@
       const list = document.getElementById("saved-places-list");
       if (!currentUser) {
         list.replaceChildren(buildEmptyCard("icon-empty-bookmark.svg", "로그인하고 장소를 모아보세요",
-          "로그인하면 내가 등록한 핀과 즐겨찾기한 핀이 여기에 모여요.", "로그인하기", () => openSubpage("mypage")));
+          "로그인하면 내가 등록한 핀, 즐겨찾기한 핀, 저장한 역 시설이 여기에 모여요.", "로그인하기", () => openSubpage("mypage")));
         return;
       }
       if (!list.childElementCount) list.replaceChildren(styledEl("p", "", "불러오는 중…"));
-      await reloadPins();
+      await Promise.all([reloadPins(), reloadSavedPlaces()]);
+      await Promise.all([...new Set(savedPlaceRows.map(r => r.station))].map(st => getStationPlaces(st).catch(() => null)));
       if (!isSubpageOpen("saved") || savedTab !== "places") return;
       const pins = getSavedPins();
       updateSavedCounts();
-      if (!pins.length) {
+      if (!pins.length && !savedPlaceRows.length) {
         list.replaceChildren(buildEmptyCard("icon-empty-bookmark.svg", "나만의 장소를 모아보세요",
-          "실내 지도에서 핀을 등록하거나, 다른 핀을 ☆ 즐겨찾기하면 여기에 모여요.", "지도에서 찾아보기", openGangnamIndoor));
+          "실내 지도에서 핀을 등록하거나, 다른 핀을 ☆ 즐겨찾기하거나, 출구·가게 같은 역 시설을 저장하면 여기에 모여요.", "지도에서 찾아보기", openGangnamIndoor));
         return;
       }
-      list.replaceChildren(...pins.map(buildSavedPlaceCard));
+      // 핀과 저장한 시설을 저장한 때 순서로 섞는다 (최근 것 먼저)
+      const items = [
+        ...pins.map(p => ({ at: String(p.createdAt || ""), el: () => buildSavedPlaceCard(p) })),
+        ...savedPlaceRows.map(r => ({ at: String(r.created_at || ""), el: () => buildSavedFacilityCard(r) })),
+      ].sort((a, b) => b.at.localeCompare(a.at));
+      list.replaceChildren(...items.map(it => it.el()));
     }
 
     function buildSavedPlaceCard(pin) {
@@ -9710,6 +9847,44 @@
       }
       card.onclick = () => goToPinFromList(pin);
       card.onkeydown = (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); goToPinFromList(pin); } };
+      return card;
+    }
+
+    // 저장한 역 시설 카드: 누르면 그 시설로, ★로 바로 빼기
+    function buildSavedFacilityCard(row) {
+      const pl = resolveSavedPlace(row);
+      const card = document.createElement("div");
+      card.className = "saved-card";
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `${row.name} 지도에서 보기`);
+      const icon = document.createElement("div");
+      icon.className = "saved-card-icon";
+      icon.textContent = placeTypeEmoji(row);
+      const titleEl = styledEl("b", "", row.name);
+      const text = document.createElement("div");
+      text.className = "saved-card-text";
+      text.append(titleEl, styledEl("small", "", `${row.station} ${row.floor} · ${row.type} · 역 시설`));
+      if (!pl) text.append(styledEl("p", "", "지금 자료에서 찾지 못했어요"));
+      const fav = document.createElement("button");
+      fav.type = "button";
+      fav.className = "fav-btn";
+      fav.textContent = "★";
+      fav.setAttribute("aria-pressed", "true");
+      fav.setAttribute("aria-label", "저장한 장소에서 빼기");
+      fav.onclick = async (e) => {
+        e.stopPropagation();
+        fav.disabled = true;
+        try {
+          await Backend.removeSavedPlace(row.id);
+          savedPlaceRows = savedPlaceRows.filter(r => r.id !== row.id);
+          showToast("저장한 장소에서 뺐어요.");
+        } catch (err) { showToast(friendlyError(err, "장소를 빼지 못했어요.")); }
+        renderSavedPlaces();
+      };
+      card.append(icon, text, fav);
+      card.onclick = () => goToSavedPlace(row);
+      card.onkeydown = (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); goToSavedPlace(row); } };
       return card;
     }
 
