@@ -1557,6 +1557,22 @@
     .facility-sheet-type { font-size: 12px; font-weight: var(--sn-weight-bold, 700); color: var(--sn-text-accent); }
     .facility-sheet-title { margin: 6px 0 0; font-size: 22px; font-weight: var(--sn-weight-bold, 700); letter-spacing: -0.5px; line-height: 1.3; color: var(--sn-text-strong); }
     .facility-sheet-desc { font-size: 14px; line-height: 22px; color: #4d5470; }
+    /* '정보가 달라요' (2026-12-11) */
+    .facility-report-btn { margin-top: 0; background: none; border: none; padding: 4px 8px; font: inherit; font-size: 13px; color: var(--sn-text-muted, #7b819c); cursor: pointer; }
+    .facility-report-btn[aria-expanded="true"] { color: var(--sn-text-strong, #1e2340); }
+    .facility-report { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--sn-border-input, #e3e6f0); padding-top: 12px; }
+    .facility-report[hidden] { display: none; }
+    .facility-report-title { margin: 0; font-size: 13px; font-weight: var(--sn-weight-bold, 700); color: var(--sn-text-strong, #1e2340); }
+    .facility-report-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+    .facility-report-reasons label { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--sn-border-input, #d6dbe8); font-size: 12.5px; font-weight: 700; color: #4d5470; cursor: pointer; background: #fff; }
+    .facility-report-reasons input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .facility-report-reasons label:has(input:checked) { background: var(--sn-navy, #29306b); border-color: var(--sn-navy, #29306b); color: #fff; }
+    .facility-report-reasons label:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .facility-report-actions { display: flex; gap: 8px; }
+    .facility-report-actions button { flex: 1; min-height: 44px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .facility-report-cancel { border: 1px solid var(--sn-border-input, #d6dbe8); background: #fff; color: #4d5470; }
+    .facility-report-send { border: none; background: var(--sn-navy, #29306b); color: #fff; }
+    .facility-report-send:disabled { opacity: 0.6; cursor: default; }
     .facility-sheet-note { font-size: 12px; color: var(--sn-text-muted); text-align: center; }
     .pin-route-btn { min-height: 44px; border: 1px solid var(--sn-border-input); background: var(--sn-bg-surface, #fff); color: var(--sn-text-strong); border-radius: var(--sn-radius-lg); font-family: inherit; font-size: 14px; font-weight: var(--sn-weight-bold, 700); }
     .pin-route-btn.end { border-color: transparent; background: var(--sn-grad-primary); color: #fff; box-shadow: var(--sn-shadow-primary); }
@@ -2093,6 +2109,23 @@
           <button type="button" class="sn-btn-square facility-save-btn" id="btn-facility-save" aria-pressed="false" aria-label="장소 저장" onclick="toggleFacilitySave()"><img class="sn-icon" src="img/sn/icon-bookmark-outline.svg" alt=""></button>
         </div>
         <p class="facility-sheet-note">실제와 몇 m 다를 수 있어요.</p>
+        <!-- 피그마 04 '정보가 달라요' (2026-12-11, supabase/010 place_reports): 로그인한 사람이 종류 + 메모로 신고, 운영자는 대시보드에서 봄 -->
+        <button type="button" class="sn-report facility-report-btn" id="btn-facility-report" aria-expanded="false" aria-controls="facility-report" onclick="toggleFacilityReport()"><img class="sn-icon" src="img/sn/icon-flag.svg" alt="">정보가 달라요</button>
+        <form class="facility-report" id="facility-report" hidden onsubmit="submitFacilityReport(event)">
+          <p class="facility-report-title" id="facility-report-title">무엇이 실제와 다른가요?</p>
+          <div class="facility-report-reasons" role="radiogroup" aria-labelledby="facility-report-title">
+            <label><input type="radio" name="facility-report-reason" value="위치" required>위치가 달라요</label>
+            <label><input type="radio" name="facility-report-reason" value="이름">이름이 달라요</label>
+            <label><input type="radio" name="facility-report-reason" value="업종·영업">업종·영업이 달라요</label>
+            <label><input type="radio" name="facility-report-reason" value="없어짐">없어졌어요</label>
+            <label><input type="radio" name="facility-report-reason" value="기타">기타</label>
+          </div>
+          <textarea class="pin-textarea" id="facility-report-memo" maxlength="300" rows="2" placeholder="자세히 알려 주세요 (선택, 300자까지). 예: 실제로는 엘리베이터 오른쪽에 있어요"></textarea>
+          <div class="facility-report-actions">
+            <button type="button" class="facility-report-cancel" onclick="toggleFacilityReport(false)">취소</button>
+            <button type="submit" class="facility-report-send" id="btn-facility-report-send">보내기</button>
+          </div>
+        </form>
       </dialog>
     </div>
 
@@ -2147,7 +2180,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11p</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-11q</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -8119,6 +8152,8 @@
       updateFacilityEta(facilitySheetPoint);
       facilitySheetFacility = f;
       updateFacilitySaveButton();
+      toggleFacilityReport(false);
+      document.getElementById("btn-facility-report").hidden = !f.id || posEditMode;   // 저장 전 새 시설(위치 편집)은 id 없음
       if (!facilitySheet.open) facilitySheet.show();
       // 핀을 눌렀을 때처럼 그 시설로 확대하며 이동 (방금 연 창에 가려지지 않게 창 위 영역 가운데로)
       if (isThreeInitialized && f.floor === activeFloor) focusCameraOnPoint(o.position.x, o.position.z, o.position.clone());
@@ -8224,6 +8259,50 @@
         if (isSubpageOpen("saved")) updateSavedCounts();
       }
     }
+    // ---- '정보가 달라요' (피그마 04, 2026-12-11, supabase/010 place_reports) ----
+    // 로그인한 사람이 종류(위치·이름·업종·영업·없어짐·기타) + 메모(선택)로 보낸다. 앱은 남의 신고를 읽지 못하고, 운영자는 대시보드에서 본다
+    function toggleFacilityReport(open) {
+      const form = document.getElementById("facility-report");
+      const btn = document.getElementById("btn-facility-report");
+      const on = typeof open === "boolean" ? open : form.hidden;
+      if (on && !currentUser) { openLoginRequiredSheet("'정보가 달라요'는 로그인 후 보낼 수 있어요."); return; }
+      form.hidden = !on;
+      btn.setAttribute("aria-expanded", String(on));
+      if (!on) form.reset();
+      else form.scrollIntoView({ block: "nearest" });
+    }
+    let facilityReportSending = false;
+    async function submitFacilityReport(e) {
+      e.preventDefault();
+      const f = facilitySheetFacility;
+      if (!f || !f.id || facilityReportSending) return;
+      if (!currentUser) { openLoginRequiredSheet("'정보가 달라요'는 로그인 후 보낼 수 있어요."); return; }
+      const form = document.getElementById("facility-report");
+      const reason = (form.querySelector('input[name="facility-report-reason"]:checked') || {}).value;
+      if (!reason) { showToast("무엇이 다른지 골라 주세요."); return; }
+      const stName = currentPlaceStation();
+      const send = document.getElementById("btn-facility-report-send");
+      facilityReportSending = true;
+      send.disabled = true;
+      try {
+        await getStationPlaces(stName);
+        const pl = (stationPlacesList[stName] || []).find(p => p.id === f.id) || f;
+        await Backend.addPlaceReport({
+          station: stName, place_id: f.id, floor: pl.floor, place_name: String(pl.name).slice(0, 80), place_type: String(pl.type).slice(0, 40),
+          reason, memo: document.getElementById("facility-report-memo").value.trim().slice(0, 300),
+        });
+        toggleFacilityReport(false);
+        showToast("알려 주셔서 고마워요. 확인한 뒤 고칠게요.");
+      } catch (err) {
+        console.warn("[정보가 달라요] 보내기 실패:", err);
+        if (err && err.code === "23505") { toggleFacilityReport(false); showToast("이 곳은 같은 내용으로 이미 보내 주셨어요. 확인 중이에요."); }
+        else showToast(friendlyError(err, "신고를 보내지 못했어요."));
+      } finally {
+        facilityReportSending = false;
+        send.disabled = false;
+      }
+    }
+
     // 저장한 시설로 이동 (저장 페이지 카드): 실내 지도에 들어가 그 층에서 시설 창까지 연다
     function goToSavedPlace(row) {
       const pl = resolveSavedPlace(row);
@@ -9301,6 +9380,8 @@
           const rows = check(await sb.from("pin_reports").delete().eq("pin_id", pinId).eq("kind", kind).select("pin_id"));
           if (!rows.length) throw new Error("취소하지 못했어요('나도 확인'은 취소할 수 없어요).");
         },
+        // '정보가 달라요' (supabase/010_place_reports.sql). 넣기만 (돌려받지 않음 — 본인 읽기 규칙에 기대지 않게)
+        async addPlaceReport(row) { check(await sb.from("place_reports").insert(row)); },
         // 저장한 역 시설 (supabase/008_saved_places.sql)
         async listSavedPlaces() { return check(await sb.from("saved_places").select(SAVED_PLACE_COLS).order("created_at", { ascending: false })); },
         async addSavedPlace(row) { return check(await sb.from("saved_places").insert(row).select(SAVED_PLACE_COLS).single()); },
@@ -9361,7 +9442,7 @@
       const KEY = "subnote-demo-v1";
       let db;
       try { db = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { db = {}; }
-      db = Object.assign({ users: [], session: null, pins: [], favorites: [], memos: [], savedPlaces: [], reports: [] }, db);
+      db = Object.assign({ users: [], session: null, pins: [], favorites: [], memos: [], savedPlaces: [], reports: [], placeReports: [] }, db);
       const save = () => {
         try { localStorage.setItem(KEY, JSON.stringify(db)); }
         catch (e) { throw new Error("이 기기 저장 공간이 부족해요. 사진을 줄이거나 지워주세요."); }
@@ -9439,6 +9520,12 @@
           });
           return out;
         },
+        async addPlaceReport(row) {
+          const u = need();
+          if (db.placeReports.some(r => r.user_id === u.id && r.station === row.station && r.place_id === row.place_id && r.reason === row.reason)) throw Object.assign(new Error("이미 보냈어요."), { code: "23505" });
+          if (db.placeReports.filter(r => r.user_id === u.id && Date.parse(r.created_at) > Date.now() - 864e5).length >= 10) throw new Error("신고는 하루 10건까지 보낼 수 있어요.");
+          db.placeReports.push({ ...row, id: crypto.randomUUID(), user_id: u.id, status: "접수", created_at: now() }); save();
+        },
         async listMyReports() { const u = me(); return u ? db.reports.filter(r => r.user_id === u.id).map(r => ({ pin_id: r.pin_id, kind: r.kind })) : []; },
         async addReport(pinId, kind) {
           const u = need(); const p = db.pins.find(x => x.id === pinId);
@@ -9489,6 +9576,7 @@
           db.memos = db.memos.filter(m => m.owner_id !== u.id);
           db.savedPlaces = db.savedPlaces.filter(r => r.user_id !== u.id);
           db.reports = db.reports.filter(r => r.user_id !== u.id && !myPinIds.has(r.pin_id));
+          db.placeReports = db.placeReports.filter(r => r.user_id !== u.id);
           db.memos.forEach(m => { if (myPinIds.has(m.pin_id)) m.pin_id = null; });
           db.users = db.users.filter(x => x.id !== u.id);
           db.session = null;
@@ -9509,6 +9597,7 @@
         async listFavorites() { return []; }, addFavorite: fail, removeFavorite: fail,
         async listSavedPlaces() { return []; }, addSavedPlace: fail, removeSavedPlace: fail,
         async obstacleStatus() { return []; }, async listMyReports() { return []; }, addReport: fail, removeReport: fail,
+        addPlaceReport: fail,
         async listMemos() { return []; }, insertMemo: fail, updateMemo: fail, deleteMemo: fail,
         uploadPhoto: fail, async deletePhoto() {}, deleteAccount: fail,
       };
