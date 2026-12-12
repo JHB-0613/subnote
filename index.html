@@ -27,6 +27,11 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"
     integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o"
     crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script>
+    // PC에서 휴대폰 목업 틀 없이 전체 화면으로 보기: 주소 끝 /full (full/index.html이 ?full=1로 넘김) 또는 ?full=1.
+    // 그리기 전에 클래스를 붙여 목업이 잠깐 보였다 바뀌지 않게 <style>보다 먼저 둔다. 아래 'html.full-mode' 규칙이 휴대폰 전체 화면 규칙과 같다
+    if (new URLSearchParams(location.search).has("full")) document.documentElement.classList.add("full-mode");
+  </script>
 
   <style>
     :root {
@@ -117,6 +122,21 @@
         top: calc(var(--indoor-top) + 12px) !important;
       }
     }
+    /* PC 전체 화면 보기(/full, html.full-mode): 위 휴대폰 규칙과 같게. 노치가 없으니 safe-area는 0 */
+    html.full-mode body { background-color: var(--bg-main) !important; }
+    html.full-mode .phone-container {
+      width: 100vw !important;
+      max-width: 100% !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      max-height: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    html.full-mode .status-bar { display: none !important; }
+    html.full-mode { --header-h: calc(60px + env(safe-area-inset-top, 0px)); }
+    html.full-mode .figma-header { padding-top: env(safe-area-inset-top, 0px) !important; }
+    html.full-mode .btn-indoor-back, html.full-mode .indoor-top-controls { top: calc(var(--indoor-top) + 12px) !important; }
 
     /* 상단 상태표시줄 (실내 지도 및 모든 화면 최상단 고정) */
     .status-bar {
@@ -1286,6 +1306,7 @@
       /* 실제 모바일·설치한 앱: 프레임이 화면 전체이므로 좌우 16px 여백만 (태블릿처럼 넓으면 560px까지만) */
       .pin-modal { --frame-w: 100vw; --frame-h: 100dvh; width: min(calc(100vw - 32px), 560px); }
     }
+    html.full-mode .pin-modal { --frame-w: 100vw; --frame-h: 100dvh; width: min(calc(100vw - 32px), 560px); }
 
     .pin-input, .pin-textarea, .pin-select {
       width: 100%;
@@ -2238,7 +2259,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-12d</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13a</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2966,7 +2987,7 @@
         }
 
         if (renderer) {
-          const rect = threeContainer.getBoundingClientRect();
+          const rect = threeContainerSize();
           renderer.setSize(rect.width || 412, rect.height || 800);
         }
         setCameraToTopDownView();
@@ -4670,7 +4691,7 @@
       }
 
       if (renderer) {
-        const rect = threeContainer.getBoundingClientRect();
+        const rect = threeContainerSize();
         renderer.setSize(rect.width || 412, rect.height || 800);
       }
 
@@ -5091,8 +5112,14 @@
       updateRouteScale();   // 경로선 굵기도 같은 때 맞춘다 (줌·2D↔3D 전환 중)
     }
 
+    // 3D 화면 크기: getBoundingClientRect는 실내 화면이 들어오는 동안(scale 0.97 애니메이션) 줄어든 크기를 줘서
+    // 캔버스가 오른쪽·아래가 빈 채로 만들어졌다 → transform을 무시하는 clientWidth·clientHeight
+    function threeContainerSize() {
+      return { width: threeContainer.clientWidth, height: threeContainer.clientHeight };
+    }
+
     function initThreeScene() {
-      const rect = threeContainer.getBoundingClientRect();
+      const rect = threeContainerSize();
       const width = rect.width || 412, height = rect.height || 800;
 
       scene = new THREE.Scene();
@@ -5142,7 +5169,7 @@
 
       window.addEventListener("resize", () => {
         if (!renderer || !camera || !threeContainer) return;
-        const r = threeContainer.getBoundingClientRect();
+        const r = threeContainerSize();
         const w = r.width || 412, h = r.height || 800;
         renderer.setSize(w, h);
         const asp = w / h;

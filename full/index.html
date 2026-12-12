@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>sub note - 전체 화면</title>
+  <!-- PC 전체 화면 보기 입구: 주소 끝 /full → 앱 첫 화면(../)을 ?full=1로 연다 (앱 파일 경로가 모두 ./라서 이 폴더에서 바로 열 수 없다) -->
+  <meta http-equiv="refresh" content="0; url=../?full=1">
+  <script>location.replace("../?full=1" + location.hash);</script>
+</head>
+<body>
+  <p><a href="../?full=1">전체 화면으로 열기</a></p>
+</body>
+</html>
