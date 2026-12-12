@@ -1,5 +1,5 @@
 sub note 변경 기록 — 2026-12-12
-커밋 4개 (오래된 것부터)
+커밋 5개 (오래된 것부터)
 ============================================================
 
 1. [01:33] 1·12번 출구 쪽 2호선 계단 4개 추가(모델 B1·B2·통짜 교체), 앱 버전 2026-12-12a
@@ -90,3 +90,24 @@ sub note 변경 기록 — 2026-12-12
    바뀐 파일 (2개)
     [수정] README.md
     [수정] index.html
+
+------------------------------------------------------------
+
+5. [20:24] AI 모델을 gpt-6.1-terra로 교체(gpt-5-mini 종료), 설정값 거절 시 고쳐서 다시 보내기
+   커밋 a3440ec · 500₩
+
+   - 문제: AI 답변이 'AI 응답을 처리하지 못했습니다'로만 나왔다(사용자 신고). Vercel 로그:
+     OpenAI HTTP 404 model_not_found "The model `gpt-5-mini` has been deprecated".
+     OpenAI deprecations 표: gpt-5-mini는 2026-12-11 종료, 대체 모델 gpt-6.1-terra.
+   - ai-backend/lib/ai-chat.js
+     - DEFAULT_OPENAI_MODEL = "gpt-6.1-terra" (Vercel에 OPENAI_MODEL 변수 없음 → 기본값이 쓰인다).
+     - 1단계 사고 수준: gpt-5 계열만 minimal, 그 밖은 low (gpt-6.1-terra는 minimal을 400으로 거절).
+     - openaiPost: 400이 reasoning·verbosity 값 때문이면 minimal → low → 빼기 / verbosity 빼기로 고쳐 다시 보내고
+       모델별로 기억(openaiParamFix, 로그 'AI param fix'). 1단계(chat/completions)·검색(responses) 모두.
+   - Vercel 재배포 후 실제 질문: 10번 출구 화장실 6.5초(focus_place), 10번 출구 카페 4.9초(choose_route_place),
+     교대역에서 내려 11번 출구 5.6초(show_indoor_route), 잠실역 화장실 웹 검색 11.3초(출처 2). 로그에 오류 없음.
+   - 문서(CLAUDE.md·AGENTS.md·README.md) 갱신. 앱 화면은 바뀌지 않아 앱 버전은 그대로.
+
+   바뀐 파일 (2개)
+    [수정] README.md
+    [수정] ai-backend/lib/ai-chat.js
