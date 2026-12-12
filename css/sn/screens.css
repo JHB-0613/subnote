@@ -173,6 +173,24 @@
   box-shadow: var(--sn-shadow-send);
 }
 
+/* 음성으로 묻기 버튼 (보내기 버튼 왼쪽). 듣는 중 색은 index.html의 .voice-mic.listening */
+.sn-ask__mic {
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  border: 0;
+  background: var(--sn-bg-chip);
+  color: #435c96;
+  cursor: pointer;
+}
+
+.sn-ask__mic:not([hidden]) + .sn-ask__send {
+  margin-left: 0;
+}
+
 .sn-ask__send .sn-icon {
   width: 20px;
   height: 20px;

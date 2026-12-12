@@ -1099,6 +1099,33 @@
     }
     .ai-input::placeholder { color: #7a7fb8; }
 
+    /* 실내 AI 캡슐의 음성 버튼: 펼쳤을 때만 보인다 */
+    .btn-ai-mic {
+      display: none;
+      width: 36px;
+      height: 36px;
+      margin-right: 6px;
+      border-radius: 50%;
+      border: none;
+      background: #eef0fb;
+      color: #4f55c4;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .floating-ai-capsule.expanded .btn-ai-mic { display: flex; }
+    /* 음성 버튼 공통: 듣는 중이면 빨갛게, 지원하지 않는 브라우저면 숨김 */
+    .voice-mic[hidden] { display: none !important; }
+    .voice-mic.listening { background: #e5484d; color: #fff; }
+    @media (prefers-reduced-motion: no-preference) {
+      .voice-mic.listening { animation: voiceMicPulse 1.2s ease-out infinite; }
+    }
+    @keyframes voiceMicPulse {
+      0% { box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.45); }
+      100% { box-shadow: 0 0 0 12px rgba(229, 72, 77, 0); }
+    }
+
     .btn-ai-toggle {
       width: 48px;
       height: 48px;
@@ -1844,6 +1871,8 @@
             <div class="sn-ask__footer">
               <span class="sn-ask__badge" aria-hidden="true"><img class="sn-icon" src="img/sn/icon-ai-sparkle.svg" alt=""></span>
               <span class="sn-ask__model">강남역 실내 지도로 안내해요</span>
+              <!-- 음성으로 묻기 (Web Speech API, 지원하지 않는 브라우저에서는 숨김) -->
+              <button type="button" class="sn-ask__mic voice-mic" id="home-mic-btn" aria-label="음성으로 묻기" aria-pressed="false" onclick="toggleVoiceInput('home')"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5M7.5 17.5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
               <button type="submit" class="sn-ask__send" aria-label="질문 보내기"><img class="sn-icon" src="img/sn/icon-send.svg" alt=""></button>
             </div>
           </form>
@@ -2062,6 +2091,7 @@
         <div class="ai-input-wrap">
           <input type="text" id="ai-query-input" class="ai-input" placeholder="궁금한 점이 있으신가요?" onkeydown="handleAiSubmit(event)">
         </div>
+        <button type="button" class="btn-ai-mic voice-mic" id="ai-mic-btn" aria-label="음성으로 묻기" aria-pressed="false" onclick="toggleVoiceInput('indoor')"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5M7.5 17.5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
         <button class="btn-ai-toggle" onclick="toggleAiCapsule()">AI</button>
       </div>
 
@@ -2259,7 +2289,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13d</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13e</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2995,6 +3025,7 @@
     }
 
     function exitIndoorView() {
+      cancelVoiceInput("indoor");
       indoorView.classList.add("hidden");
       mainView.classList.remove("hidden");
       closeRouteMode();
@@ -3297,6 +3328,7 @@
     function toggleAiCapsule() {
       const isExpanded = aiCapsule.classList.contains("expanded");
       if (isExpanded) {
+        cancelVoiceInput("indoor");   // 접으면 듣던 음성도 멈춘다 (보내지 않음)
         aiCapsule.classList.remove("expanded");
         aiQueryInput.blur();   // 질문을 보내거나 접으면 휴대폰 키보드도 내린다 (켜진 채면 지도·경로 패널을 가림)
       } else {
@@ -3321,6 +3353,7 @@
       if (e.key !== 'Enter' || e.isComposing) return;   // 한글 조합 중 Enter 무시
       const query = aiQueryInput.value.trim();
       if (!query) return;
+      cancelVoiceInput("indoor");
       aiQueryInput.value = "";
       toggleAiCapsule();
       submitAiQuery(query);
@@ -4384,6 +4417,7 @@
     function askFromHome(text) {
       const q = String(text != null ? text : homeAskInput.value).trim();
       if (!q) { homeAskInput.focus(); return; }
+      cancelVoiceInput("home");
       homeAskInput.value = "";
       homeAskInput.blur();
       openGangnamIndoor();
@@ -4395,6 +4429,113 @@
     });
     renderHomeQuickAsks();
     setupHomeSheetDrag();
+
+    /* ========================================================
+       음성으로 묻기 (2026-12-13): 홈 질문 칸·실내 AI 입력창의 🎤 버튼
+       브라우저 내장 음성 인식(Web Speech API, ko-KR)을 쓴다. 서버·키 필요 없음.
+       누르면 듣기 시작 → 말하는 동안 입력칸에 글자가 채워짐 → 말을 멈추면(또는 🎤를 다시 누르면) 그 문장으로 바로 질문한다.
+       지원하지 않는 브라우저(파이어폭스 등)에서는 버튼을 숨긴다. HTTPS(GitHub Pages)·localhost에서만 마이크를 쓸 수 있다.
+    ======================================================== */
+    const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    let voiceRec = null;      // 지금 듣고 있는 인식기
+    let voiceTarget = null;   // "home" | "indoor"
+    const VOICE_TARGETS = {
+      home: {
+        input: () => homeAskInput,
+        btn: () => document.getElementById("home-mic-btn"),
+        send: (q) => askFromHome(q),
+      },
+      indoor: {
+        input: () => aiQueryInput,
+        btn: () => document.getElementById("ai-mic-btn"),
+        send: (q) => {
+          aiQueryInput.value = "";
+          if (aiCapsule.classList.contains("expanded")) toggleAiCapsule();
+          submitAiQuery(q);
+        },
+      },
+    };
+    const VOICE_ERROR_TEXT = {
+      "no-speech": "말소리가 들리지 않았어요. 🎤를 다시 누르고 말해 주세요",
+      "audio-capture": "마이크를 찾지 못했어요",
+      "not-allowed": "마이크 권한을 허용해야 음성으로 물을 수 있어요",
+      "service-not-allowed": "이 브라우저에서는 음성 인식을 쓸 수 없어요. 글로 입력해 주세요",
+      "network": "음성 인식에는 인터넷 연결이 필요해요",
+      "language-not-supported": "이 브라우저는 한국어 음성 인식을 지원하지 않아요",
+    };
+
+    function setupVoiceInput() {
+      if (SpeechRecognitionCtor) return;
+      document.querySelectorAll(".voice-mic").forEach(b => { b.hidden = true; });
+    }
+
+    function toggleVoiceInput(target) {
+      if (voiceRec) {
+        const same = voiceTarget === target;
+        if (same) { voiceRec.stop(); return; }   // 다시 누름 = 말 끝 → 들은 문장으로 질문
+        cancelVoiceInput();
+      }
+      startVoiceInput(target);
+    }
+
+    // 듣던 것을 버린다 (보내지 않음). target을 주면 그 입력창에서 듣는 중일 때만
+    function cancelVoiceInput(target) {
+      if (!voiceRec || (target && voiceTarget !== target)) return;
+      voiceRec._cancelled = true;
+      try { voiceRec.abort(); } catch (_) {}
+    }
+
+    function startVoiceInput(target) {
+      const t = VOICE_TARGETS[target];
+      if (!SpeechRecognitionCtor || !t) return;
+      const input = t.input();
+      const btn = t.btn();
+      const prefix = input.value.trim();   // 이미 쓴 글이 있으면 그 뒤에 이어 붙인다
+      const placeholder = input.placeholder;
+      const rec = new SpeechRecognitionCtor();
+      rec.lang = "ko-KR";
+      rec.interimResults = true;     // 말하는 동안 글자를 바로 보여 준다
+      rec.continuous = false;        // 말을 멈추면 끝
+      rec.maxAlternatives = 1;
+      let heard = "";
+      let errorCode = null;
+
+      rec.onresult = (e) => {
+        heard = Array.from(e.results).map(r => r[0].transcript).join("").trim();
+        input.value = prefix && heard ? prefix + " " + heard : (prefix || heard);
+      };
+      rec.onerror = (e) => { errorCode = e.error; };
+      rec.onend = () => {
+        if (voiceRec === rec) { voiceRec = null; voiceTarget = null; }
+        input.placeholder = placeholder;
+        if (btn) { btn.classList.remove("listening"); btn.setAttribute("aria-pressed", "false"); btn.setAttribute("aria-label", "음성으로 묻기"); }
+        if (rec._cancelled) return;
+        if (errorCode && errorCode !== "aborted") {
+          showToast(VOICE_ERROR_TEXT[errorCode] || "음성 인식이 잠시 안 돼요. 글로 입력해 주세요");
+          return;
+        }
+        const q = input.value.trim();
+        if (heard && q) t.send(q);
+      };
+
+      voiceRec = rec;
+      voiceTarget = target;
+      input.blur();   // 휴대폰 키보드를 내린다 (말하는 동안 지도·답변을 가리지 않게)
+      input.placeholder = "듣고 있어요… 말씀하세요";
+      if (btn) { btn.classList.add("listening"); btn.setAttribute("aria-pressed", "true"); btn.setAttribute("aria-label", "음성 입력 끝내기"); }
+      try {
+        rec.start();
+      } catch (err) {
+        console.warn("[음성] 시작 실패:", err);
+        voiceRec = null; voiceTarget = null;
+        input.placeholder = placeholder;
+        if (btn) { btn.classList.remove("listening"); btn.setAttribute("aria-pressed", "false"); btn.setAttribute("aria-label", "음성으로 묻기"); }
+        showToast("음성 인식을 시작하지 못했어요. 글로 입력해 주세요");
+      }
+    }
+    // 앱을 내리거나 다른 화면으로 가면 듣기를 멈춘다
+    document.addEventListener("visibilitychange", () => { if (document.hidden) cancelVoiceInput(); });
+    setupVoiceInput();
     setHomeSheet(true);
 
     /* ========================================================
