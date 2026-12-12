@@ -2238,7 +2238,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-12c</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-12d</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -4688,12 +4688,22 @@
     }
 
     const TOPDOWN_VIEW_WIDTH = 54;   // 2D 탑뷰 기본 화면에 보이는 가로 폭(m, 배율 1). 처음 화면·2D 버튼 전환 모두 이 값
+    // 층 모델 상자: 면(Mesh)만 센다. B2 파일에 길이 0인 선(z 1.5)이 있어 통째 상자(setFromObject)로 잡으면
+    // 가운데가 남쪽으로 끌려가 B2로 바꿨을 때 승강장이 화면 밖에 있었다 (2026-12-12 사용자 신고)
+    function floorMeshBox(model) {
+      const box = new THREE.Box3();
+      if (!model) return box;
+      model.updateMatrixWorld(true);
+      model.traverse(o => { if (o.isMesh) box.expandByObject(o); });
+      return box.isEmpty() ? new THREE.Box3().setFromObject(model) : box;
+    }
+
     function setCameraToTopDownView() {
       if (!controls || !camera || !renderer) return;
 
       let centerY = -10.86;
       if (loadedStationModel) {
-        const box = new THREE.Box3().setFromObject(loadedStationModel);
+        const box = floorMeshBox(loadedStationModel);
         const center = box.getCenter(new THREE.Vector3());
         centerY = center.y;
       }
@@ -4711,6 +4721,14 @@
       if (activeFloor === "B3" || activeFloor === "B4") {
         targetX = -13.0;
         targetZ = 40.0;   // B3, B4: 신분당선 대합실 및 승강장 중심
+      } else if (activeFloor === "B2" && loadedStationModel) {
+        // B2는 2호선 승강장(z -72~-57)뿐이라 B1 가운데(z -10)를 보면 화면에 아무것도 없다 → 층 모델 가운데 (2026-12-12 사용자 신고)
+        const box = floorMeshBox(loadedStationModel);
+        if (!box.isEmpty()) {
+          const c = box.getCenter(new THREE.Vector3());
+          targetX = c.x;
+          targetZ = c.z;
+        }
       }
       const targetViewHeight = targetViewWidth / aspect;
 
@@ -4752,7 +4770,7 @@
       let maxDim = 114;
 
       if (loadedStationModel) {
-        const box = new THREE.Box3().setFromObject(loadedStationModel);
+        const box = floorMeshBox(loadedStationModel);
         const center = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         centerX = center.x; centerY = center.y; centerZ = center.z;
@@ -4995,7 +5013,7 @@
     function clampTopDownPan() {
       if (currentIndoorMode !== "2D" || !loadedStationModel || !controls || !camera || isClamping || isCameraTransitioning) return;
 
-      const bbox = new THREE.Box3().setFromObject(loadedStationModel);
+      const bbox = floorMeshBox(loadedStationModel);
       const marginX = (bbox.max.x - bbox.min.x) * 0.45;
       const marginZ = (bbox.max.z - bbox.min.z) * 0.45;
 
