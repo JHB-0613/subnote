@@ -14,14 +14,15 @@
  *   GEMINI_API_KEY  Google AI Studio API 키
  *   GEMINI_MODEL    (선택) 없으면 DEFAULT_GEMINI_MODEL
  *   OPENAI_API_KEY  OpenAI API 키
- *   OPENAI_MODEL    (선택) 없으면 DEFAULT_OPENAI_MODEL
+ *   OPENAI_MODEL    (선택) 없으면 DEFAULT_OPENAI_MODEL (gpt-6.1-terra)
  *   OPENAI_REASONING_EFFORT (선택) 추론 모델의 사고 수준 (minimal|low|medium|high, none이면 안 보냄). 기본: 추론 모델이면 low
  *   OPENAI_WEB_SEARCH (선택) off면 OpenAI 웹 검색(2단계)을 끈다
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
 const SCHEMA_VERSION = "0.13";
-const DEFAULT_OPENAI_MODEL = "gpt-5-mini";
+// gpt-5-mini는 2026-12-11 OpenAI가 종료(model_not_found) → 공식 대체 모델 gpt-6.1-terra (2026-12-12)
+const DEFAULT_OPENAI_MODEL = "gpt-6.1-terra";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
 
@@ -388,14 +389,10 @@ async function searchAnswerOpenAI(env, ctx, turns, draft, timeoutMs = SEARCH_TIM
   const verbosity = env.OPENAI_SEARCH_VERBOSITY || (/^gpt-[5-9]/.test(model) ? "low" : "none");
   if (verbosity !== "none") body.text = { verbosity };
   const started = Date.now();
-  const res = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
-    signal: AbortSignal.timeout(timeoutMs),
-    body: JSON.stringify(body),
+  const data = await openaiPost(env, "https://api.openai.com/v1/responses", body, timeoutMs, "OpenAI search", {
+    effort: b => b.reasoning && b.reasoning.effort,
+    setEffort: (b, v) => { if (v) b.reasoning = { effort: v }; else delete b.reasoning; },
   });
-  if (!res.ok) throw httpError("OpenAI search", res.status, await res.text());
-  const data = await res.json();
   const texts = [];
   const sources = [];
   const seen = new Set();
@@ -434,7 +431,7 @@ async function searchAnswerOpenAI(env, ctx, turns, draft, timeoutMs = SEARCH_TIM
 
 // 추론(reasoning) 모델이면 사고 수준을 정한다. OPENAI_REASONING_EFFORT로 바꿀 수 있고 "none"이면 보내지 않는다.
 // gpt-4o·gpt-4.1 같은 일반 모델에 보내면 오류가 나므로 이름으로 추론 모델만 고른다.
-// 기본값: 1단계는 minimal (low로 두면 지침이 길어 15초를 넘겨 재시도됐다), 2단계 검색은 low (web_search는 minimal 불가).
+// 기본값: 1단계는 gpt-5 계열 minimal (gpt-5-mini는 low면 15초를 넘겨 재시도됐다), gpt-6.1-terra는 low(minimal 400, 응답 5~8초), 2단계 검색은 low (web_search는 minimal 불가).
 function openaiReasoningEffort(env, model, fallback) {
   const v = env.OPENAI_REASONING_EFFORT;
   if (v === "none") return null;
@@ -461,6 +458,48 @@ async function withRetry(fn, label) {
   throw lastErr;
 }
 
+// OpenAI 호출. 400이 사고 수준(reasoning effort)·답변 길이(verbosity) 값 때문이면 고쳐서 다시 보낸다:
+// 모델이 바뀌면(2026-12-12 gpt-5-mini 종료 → gpt-6.1-terra) 받는 값이 달라질 수 있어서.
+// 사고 수준은 minimal → low → 빼기, verbosity는 빼기. 고친 값은 모델별로 기억해 다음 요청부터 바로 쓴다.
+const openaiParamFix = new Map();   // "모델|라벨" → { effort?: string|null, noVerbosity?: true }
+async function openaiPost(env, url, bodyIn, timeoutMs, label, acc) {
+  const body = JSON.parse(JSON.stringify(bodyIn));
+  const key = body.model + "|" + label;
+  const fix = openaiParamFix.get(key);
+  if (fix) {
+    if ("effort" in fix && acc.effort(body)) acc.setEffort(body, fix.effort);
+    if (fix.noVerbosity && body.text) delete body.text.verbosity;
+  }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify(body),
+    });
+    if (res.ok) return res.json();
+    const text = await res.text();
+    if (res.status === 400) {
+      const cur = acc.effort(body);
+      if (cur && /reasoning/i.test(text)) {
+        const next = cur === "minimal" ? "low" : null;
+        acc.setEffort(body, next);
+        openaiParamFix.set(key, { ...(openaiParamFix.get(key) || {}), effort: next });
+        console.log(`AI param fix (${label}) ${body.model}: reasoning ${cur} → ${next || "없음"}`);
+        continue;
+      }
+      if (body.text && body.text.verbosity && /verbosity/i.test(text)) {
+        delete body.text.verbosity;
+        openaiParamFix.set(key, { ...(openaiParamFix.get(key) || {}), noVerbosity: true });
+        console.log(`AI param fix (${label}) ${body.model}: verbosity 뺌`);
+        continue;
+      }
+    }
+    throw httpError(label, res.status, text);
+  }
+  throw new Error(`${label}: 설정을 고쳐도 실패`);
+}
+
 function httpError(provider, status, body) {
   const e = new Error(`${provider} HTTP ${status}: ${body.slice(0, 500)}`);
   e.status = status;
@@ -475,16 +514,13 @@ async function callOpenAI(env, system, turns) {
     messages: [{ role: "system", content: system }, ...turns.map(t => ({ role: t.role, content: t.text }))],
     response_format: { type: "json_schema", json_schema: { name: "subnote_reply", strict: true, schema: OPENAI_REPLY_SCHEMA } },
   };
-  const effort = openaiReasoningEffort(env, model, "minimal");
+  // gpt-6.1-terra는 minimal을 받지 않는다(400) → gpt-5 계열만 minimal, 나머지는 low (2026-12-12)
+  const effort = openaiReasoningEffort(env, model, /^gpt-5/.test(model) ? "minimal" : "low");
   if (effort) body.reasoning_effort = effort;
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    body: JSON.stringify(body),
+  const data = await openaiPost(env, "https://api.openai.com/v1/chat/completions", body, AI_TIMEOUT_MS, "OpenAI", {
+    effort: b => b.reasoning_effort,
+    setEffort: (b, v) => { if (v) b.reasoning_effort = v; else delete b.reasoning_effort; },
   });
-  if (!res.ok) throw httpError("OpenAI", res.status, await res.text());
-  const data = await res.json();
   const choice = data.choices && data.choices[0];
   if (!choice || choice.message.refusal) throw userError("이 질문에는 답변할 수 없습니다.");
   return parseJsonText(choice.message.content);

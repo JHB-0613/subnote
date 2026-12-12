@@ -39,7 +39,7 @@
   * 머리글(모든 화면 공통): 로고 = 홈, 🔖 책갈피 = 저장 페이지(저장한 장소·메모), 👤 = 마이페이지(로그인 / 프로필·저장한 장소·메모·앱 정보·설정·로그아웃).
   **앱으로 설치해 열면(태블릿 포함) 휴대폰 틀 없이 화면 전체**를 쓴다 (넓은 화면에서 아래쪽 창은 560px까지만). PC·태블릿 브라우저에서 그냥 열면 지금처럼 휴대폰 틀.
   설치한 앱은 **태블릿에서 가로 화면도 허용**하고, 휴대폰(화면 짧은 변 600px 미만)은 세로로 고정한다 (안드로이드. 아이폰은 기기 회전 잠금을 따름).
-* **AI 대화 백엔드**: Vercel 서버리스 함수 (`ai-backend/`, 서울 리전 `icn1`) + OpenAI `gpt-5-mini` (현재 사용 중, 웹 검색 포함). 환경변수 `AI_PROVIDER`로 Google Gemini로 되돌릴 수 있다
+* **AI 대화 백엔드**: Vercel 서버리스 함수 (`ai-backend/`, 서울 리전 `icn1`) + OpenAI `gpt-6.1-terra` (현재 사용 중, 웹 검색 포함. 2026-12-12 `gpt-5-mini` 종료로 교체). 환경변수 `AI_PROVIDER`로 Google Gemini로 되돌릴 수 있다
 * **디자인** (2026-12-11): 피그마 "Subnote 프로토타입"을 단계별로 입히는 중. 색·글꼴·모서리 값은 `css/sn/tokens.css`(이 파일만 고치면 바뀜), 공통 부품 `css/sn/components.css`, 화면별 `css/sn/screens.css`, 아이콘 `img/sn/`.
   글꼴은 Noto Sans KR을 프로젝트에 넣어 씀(`fonts/noto-sans-kr/`, SIL Open Font License). 원본 패키지와 적용 가이드는 `design/`.
   지금 적용된 화면: 머리글, 저장 페이지, 마이페이지(로그인 전·후), 홈, 노선도, 실내 지도(위 '← 전체 지도' 줄, 2D/3D·층 버튼, 장소 창, 경로 패널). 피그마에만 있던 기능 중 역 목록, 실내 확대·축소, 카테고리 타일·출발 위치, 걸리는 시간, 단계별 안내 문장은 만들었고, 시설 저장 버튼·'정보가 달라요'도 만들었고(2026-12-11), 걸으며 진행하는 안내가 남았다.
@@ -197,7 +197,7 @@ const MODEL_BBOX = {
 
 ## 5. AI 대화 안내
 
-홈 화면의 질문 칸(강남역 실내 지도로 들어가서 답을 보여 준다) 또는 실내 화면 하단 AI 입력창에서 질문하면 Vercel 백엔드(`https://subnote-ai.vercel.app/api/chat`)가 **OpenAI(ChatGPT, `gpt-5-mini`)**로 답한다 (2026-11-29에 Gemini에서 전환).
+홈 화면의 질문 칸(강남역 실내 지도로 들어가서 답을 보여 준다) 또는 실내 화면 하단 AI 입력창에서 질문하면 Vercel 백엔드(`https://subnote-ai.vercel.app/api/chat`)가 **OpenAI(ChatGPT, `gpt-6.1-terra`)**로 답한다 (2026-11-29에 Gemini에서 전환, 2026-12-12 `gpt-5-mini` 종료로 모델 교체).
 공급자는 Vercel 환경변수 `AI_PROVIDER`(`openai` | `gemini`)로 고르며, 바꿔도 앱(프론트)은 수정하지 않는다.
 Gemini로 되돌리려면 `AI_PROVIDER`를 `gemini`로 바꾸고 재배포한다 (`GEMINI_API_KEY`는 남겨 두었다).
 
@@ -244,7 +244,7 @@ Gemini로 되돌리려면 `AI_PROVIDER`를 `gemini`로 바꾸고 재배포한다
 * **AI 없이 개발할 때**: `index.html`의 `AI_CHAT_URL`을 빈 문자열로 두면 키워드 매칭 목업(`mockAiChat`)이 답한다.
 * **백엔드 배포**: `ai-backend` 폴더에서 `npx vercel deploy --prod --yes` (처음 한 번 `npx vercel login`, `npx vercel link --project subnote-ai`).
   GitHub에 푸시해도 백엔드는 배포되지 않으므로 따로 배포한다. 환경변수를 추가·변경해도 재배포해야 한다.
-  * OpenAI (현재): `AI_PROVIDER=openai`, `OPENAI_API_KEY` (선택: `OPENAI_MODEL` 기본 `gpt-5-mini`, `OPENAI_REASONING_EFFORT` 기본 추론 모델이면 1단계 `minimal`·검색 `low`, `OPENAI_WEB_SEARCH=off`, 검색 단계 조절 `OPENAI_SEARCH_MODEL`·`OPENAI_SEARCH_CONTEXT`·`OPENAI_SEARCH_VERBOSITY`·`OPENAI_SEARCH_REASONING_EFFORT`)
+  * OpenAI (현재): `AI_PROVIDER=openai`, `OPENAI_API_KEY` (선택: `OPENAI_MODEL` 기본 `gpt-6.1-terra`, `OPENAI_REASONING_EFFORT` 기본 1단계 gpt-5 계열 `minimal`·그 밖 `low`, 검색 `low`, `OPENAI_WEB_SEARCH=off`, 검색 단계 조절 `OPENAI_SEARCH_MODEL`·`OPENAI_SEARCH_CONTEXT`·`OPENAI_SEARCH_VERBOSITY`·`OPENAI_SEARCH_REASONING_EFFORT`)
   * Gemini: `GEMINI_API_KEY` (선택: `GEMINI_MODEL`, `GEMINI_THINKING_LEVEL`, `GEMINI_WEB_SEARCH=off`)
   * 응답 시간(OpenAI 실측): 강남역 시설 약 6초, 경로 약 8초, 다른 역 웹 검색 약 13~21초 (Gemini일 때 검색 7~10초)
   * 비용: 웹 검색은 두 공급자 모두 토큰과 별도로 검색마다 과금된다. 강남역 질문은 핀 데이터로 답해 검색하지 않는다.
@@ -404,6 +404,7 @@ B1 지도 위에 출구·개찰구·2호선 계단·엘리베이터·에스컬�
 * 실내 모델·자료를 바꿔도 휴대폰·브라우저가 예전 것을 쓰던 문제: 서비스 워커가 .glb·.json을 매번 서버에 새로 확인(바뀌지 않았으면 304), 앱 버전 2026-12-12b (2026-12-12)
 * 사용자가 다시 고친 실내 모델(B1·B2·통짜) 반영: 동쪽 개찰구 옆 가게 6곳(GATE 1 WHISKY·Moon·SNOWFOX FLOWERS·시민 쉼터·보틀하우스·MATILDA) 글자를 옮겨진 칸 가운데로, 1·12번 출구 쪽 계단 연결점 위치도 새 모델에 맞춤, 앱 버전 2026-12-12c (2026-12-12)
 * 지하 2층으로 바꾸면 빈 화면만 보이던 문제: 2D·3D 모두 2호선 승강장이 화면 가운데에 오게, 앱 버전 2026-12-12d (2026-12-12)
+* AI 답변이 'AI 응답을 처리하지 못했습니다'로만 나오던 문제: OpenAI가 `gpt-5-mini`를 2026-12-11에 종료 → 공식 대체 모델 `gpt-6.1-terra`로 바꾸고 Vercel에 재배포. 새 모델이 받지 않는 설정값(사고 수준 등)은 서버가 고쳐 다시 보낸다 (2026-12-12)
 * 단계별 길안내 창을 위쪽 손잡이로 끌어 내리기(접으면 '다음 안내'·'안내 종료' 버튼만 남음, 끌어 올리거나 손잡이를 누르면 다시 펼침), 앱 버전 2026-12-11u (2026-12-11)
 * 시설 창에서 바로 고장 신고(엘리베이터·에스컬레이터·계단·출구 등, 이미 신고가 있으면 그 신고를 열어 '나도 확인'), AI 가게 후보를 '출발 → 가게 → 도착' 전체 거리 순으로(꽃집 들렀다 신사역), 신분당선 방면 이름을 강남역 다음 역으로(신논현 방면·양재 방면), 앱 버전 2026-12-11t (2026-12-11)
 * 고장 시설로 안내하지 않기: 출구 엘리베이터처럼 층 연결점이 아닌 시설에 확인된 고장 신고가 있으면 AI가 그곳 대신 같은 종류 다른 시설 후보를 보여 주고(경유지면 빼고), 시설 창·경로 패널에도 경고. AI 규격 0.13, 앱 버전 2026-12-11s (2026-12-11)
