@@ -2259,7 +2259,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13c</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13d</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -4859,6 +4859,10 @@
       const startRight = camera.right;
       const startTop = camera.top;
       const startBottom = camera.bottom;
+      // 배율은 그대로 두되, 바뀔 화면의 축소 한계보다 작으면 그 한계까지 같이 키운다
+      // (/full의 2D는 0.2배까지라 그대로 3D로 가면 다음 조작 때 0.45배로 튀었다)
+      const startZoom = camera.zoom;
+      const endZoom = Math.max(startZoom, indoorMinZoom(targetMode === "3D" ? "3D" : "2D"));
 
       let endLeft, endRight, endTop, endBottom;
 
@@ -4911,6 +4915,7 @@
         camera.right = THREE.MathUtils.lerp(startRight, endRight, ease);
         camera.top = THREE.MathUtils.lerp(startTop, endTop, ease);
         camera.bottom = THREE.MathUtils.lerp(startBottom, endBottom, ease);
+        camera.zoom = THREE.MathUtils.lerp(startZoom, endZoom, ease);
         camera.updateProjectionMatrix();
 
         update2DPinsScaling();
@@ -4943,11 +4948,16 @@
     // 터치는 setup2DTouchGesture의 두 손가락 비틀기(지도 앱 방식). 3D는 그대로 두 손가락을 함께 좌우로 끌기.
     // 2D 핀 아이콘은 update2DPinsScaling에서 화면에 똑바로 세운다
     const INDOOR_MIN_ZOOM = 0.45;
+    // PC 전체 화면 보기(/full, html.full-mode)의 2D는 더 축소 (2026-12-13 사용자 요청). 가로로 넓은 창(1024×768)에서 B1 남북 전체(약 200m)가 들어오는 배율
+    const FULL_MODE_2D_MIN_ZOOM = 0.2;
+    function indoorMinZoom(mode) {
+      return mode === "2D" && document.documentElement.classList.contains("full-mode") ? FULL_MODE_2D_MIN_ZOOM : INDOOR_MIN_ZOOM;
+    }
     const INDOOR_MAX_ZOOM = { "2D": 4.0, "3D": 4.0 };   // 2D 4.0 = 가게 칸 이름이 다 보이게 (2026-12-06, 예전 2.5 → 3 → 4)
     const TOPDOWN_PHI = 0.001;   // 정수직 탑뷰 (짐벌 락 방지 미세값, transitionCamera와 같음)
     function applyControlsForMode(mode) {
       controls.enableRotate = true;
-      controls.minZoom = INDOOR_MIN_ZOOM;
+      controls.minZoom = indoorMinZoom(mode);
       controls.maxZoom = INDOOR_MAX_ZOOM[mode];
       controls.minPolarAngle = mode === "2D" ? TOPDOWN_PHI : 0;
       controls.maxPolarAngle = mode === "2D" ? TOPDOWN_PHI : Math.PI;
