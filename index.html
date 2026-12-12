@@ -2259,7 +2259,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13a</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13c</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -5091,10 +5091,9 @@
       return PIN_POP_PEAK + (PIN_POP_HOLD - PIN_POP_PEAK) * ease;            // 살짝 줄며 자리 잡음
     }
 
-    // 핀 크기: 2D는 줌아웃돼도 작아지지 않게 1/zoom 배율, 3D는 1. 강조 핀은 여기에 튀어나옴 배율을 곱한다
+    // 핀 크기: 2D·3D 모두 지도 크기 그대로(축소하면 핀도 같이 작아짐, 2026-12-13 사용자 요청 — 예전 2D는 1/zoom으로 크기 유지). 강조 핀은 여기에 튀어나옴 배율을 곱한다
     function update2DPinsScaling() {
       if (!camera || !pins3DGroup) return;
-      const safeScale = currentIndoorMode === "2D" ? Math.max(1.0, 1.0 / Math.max(0.2, camera.zoom)) : 1;
       const target = highlightedPinId !== null
         ? pins3DGroup.children.find(m => m.userData && m.userData.pinData && String(m.userData.pinData.id) === highlightedPinId)
         : null;
@@ -5104,7 +5103,7 @@
       const azimuth = (controls && currentIndoorMode === "2D") ? Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z) : 0;
       pins3DGroup.children.forEach(pinMesh => {
         const is2D = !!(pinMesh.userData && pinMesh.userData.is2DPin);
-        const s = (is2D && currentIndoorMode === "2D" ? safeScale : 1) * (pinMesh === target ? pop : 1);
+        const s = pinMesh === target ? pop : 1;
         pinMesh.scale.set(s, s, s);
         if (is2D) pinMesh.rotation.set(-Math.PI / 2, 0, azimuth);
         if (is2D) pinMesh.renderOrder = pinMesh === target ? 30 : 25;   // 강조 핀을 다른 핀 위에 그린다
@@ -9085,11 +9084,13 @@
       const mesh = pins3DGroup.children.find(m => m.userData && m.userData.pinData && String(m.userData.pinData.id) === String(pin.id));
       const pinWorld = mesh ? mesh.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(x3d, 0, z3d);
       highlightPin(pin);   // 이동한 핀이 튀어나오듯 커져서 어느 핀인지 보이게
-      focusCameraOnPoint(x3d, z3d, pinWorld);
+      // 핀을 등록하려고 지도를 누른 경우(임시 핀)는 3D에서도 돌려 놓은 방향 그대로 (2026-12-13 사용자 요청)
+      focusCameraOnPoint(x3d, z3d, pinWorld, pin.id === DRAFT_PIN_ID);
     }
 
     // 지도 위 한 점(x3d, z3d / 실제로 보이는 위치 world)으로 확대하며 이동한다. 핀(focusOnPin)과 시설 이름 글자(openFacilitySheet)가 같이 쓴다
-    function focusCameraOnPoint(x3d, z3d, world) {
+    // keepAngle: 3D에서도 지금 보는 방향(방위각·기울기)을 그대로 두고 옮기기만 한다 (핀 등록 탭). 없으면 3D는 기본 방향(남쪽에서 봄)으로
+    function focusCameraOnPoint(x3d, z3d, world, keepAngle = false) {
       cancelFocusZoom();
       const start = { target: controls.target.clone(), pos: camera.position.clone(), zoom: camera.zoom };
       // 1) 도착 상태를 먼저 계산한다: 확대 배율을 적용한 뒤 핀을 가운데(창이 있으면 창 위 영역 가운데)에 맞춘 카메라
@@ -9098,9 +9099,10 @@
       camera.zoom = endZoom;
       camera.updateProjectionMatrix();
       controls.target.set(x3d, 0, z3d);
-      if (currentIndoorMode === "2D") {   // 2D: 돌려 놓은 방향 그대로 (카메라와 회전 중심의 수평 차이 유지)
+      if (currentIndoorMode === "2D" || keepAngle) {   // 2D(·keepAngle): 돌려 놓은 방향 그대로 (카메라와 회전 중심의 수평 차이 유지)
         camera.position.x = x3d + (start.pos.x - start.target.x);
         camera.position.z = z3d + (start.pos.z - start.target.z);
+        if (keepAngle) camera.position.y = start.pos.y - start.target.y;   // 회전 중심 높이를 0으로 옮긴 만큼 (기울기 그대로)
       } else {
         camera.position.x = x3d;
         camera.position.z = z3d + 45;
