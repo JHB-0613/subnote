@@ -1,5 +1,5 @@
 sub note 변경 기록 — 2026-12-13
-커밋 6개 (오래된 것부터)
+커밋 7개 (오래된 것부터)
 ============================================================
 
 1. [01:12] PC 전체 화면 보기(/full) 추가, 실내 3D 캔버스가 창보다 작게 만들어지던 문제 고침, 앱 버전 2026-12-13a
@@ -104,3 +104,29 @@ sub note 변경 기록 — 2026-12-13
    바뀐 파일 (2개)
     [수정] README.md
     [수정] index.html
+
+------------------------------------------------------------
+
+7. [11:53] 메모에 저장한 시설 연결(관련 핀·시설), supabase/012, 앱 버전 2026-12-13g
+   커밋 cf51355 · 500₩
+
+   - 메모 편집의 '관련 핀' 칸을 '관련 핀·시설'로: 한 칸 select에 묶음 '저장한 시설'(saved_places, 층·이름순)과 '핀'(서버 핀),
+     값은 place:<saved_places id> / pin:<핀 id>, 하나만 고른다(fillMemoPinSelect(pinId, savedPlaceId)).
+     saveMemo가 pin_id·saved_place_id로 나눠 저장. 메모 카드에 시설 칩(placeTypeEmoji + 층 + 이름) → goToSavedPlace로 실내 지도의 그 시설 창.
+     renderMemoPage가 저장한 시설과 역 시설 목록도 새로 받는다(칩·편집 목록·resolveSavedPlace에 필요).
+   - supabase/012_memo_saved_place.sql(사용자가 실행함): memos.saved_place_id uuid → saved_places(id) on delete set null + 인덱스,
+     트리거 check_memo_saved_place(insert·update of saved_place_id)로 내 saved_places 행만 연결(P0001 '내가 저장한 시설만…'),
+     memos 칸 단위 권한(003)에 saved_place_id insert·update 추가. schema.sql에도 같은 내용.
+   - 012 전 DB 호환: 시설을 고르지 않았고 예전 연결도 없으면 saved_place_id를 보내지 않아 메모 저장이 예전처럼 된다.
+     칸이 없는데 시설을 고르면(PGRST204/42703) '서버 준비가 필요해요(supabase/012)' 안내.
+   - 체험 모드 removeSavedPlace도 그 시설을 가리키는 메모 연결을 비운다(DB on delete set null과 같게).
+   - 확인(실제 시험 계정, 끝나고 계정·메모·저장 시설 삭제): 012 전 시설 없는 메모·핀 메모 저장, 시설 선택은 안내.
+     012 후 시설 연결 저장·칩 표시·다시 열면 선택 유지·다른 시설로 바꾸기·핀으로 바꾸면 시설 연결 비움·
+     시설을 저장에서 빼면 메모는 남고 연결만 비움·칩을 누르면 B1 '10번 출구' 시설 창.
+     다른 계정이 남의 saved_places id로 넣기·고치기 → P0001로 막힘, 자기 시설 연결은 됨.
+
+   바뀐 파일 (4개)
+    [수정] README.md
+    [수정] index.html
+    [추가] supabase/012_memo_saved_place.sql
+    [수정] supabase/schema.sql
