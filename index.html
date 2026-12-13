@@ -2289,7 +2289,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13e</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13f</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -4490,7 +4490,8 @@
       if (!SpeechRecognitionCtor || !t) return;
       const input = t.input();
       const btn = t.btn();
-      const prefix = input.value.trim();   // 이미 쓴 글이 있으면 그 뒤에 이어 붙인다
+      const before = input.value;            // 취소하면 이 글로 되돌린다
+      const prefix = before.trim();   // 이미 쓴 글이 있으면 그 뒤에 이어 붙인다
       const placeholder = input.placeholder;
       const rec = new SpeechRecognitionCtor();
       rec.lang = "ko-KR";
@@ -4498,18 +4499,21 @@
       rec.continuous = false;        // 말을 멈추면 끝
       rec.maxAlternatives = 1;
       let heard = "";
+      let filled = null;     // 들은 글로 마지막에 채운 입력칸 값
       let errorCode = null;
 
       rec.onresult = (e) => {
         heard = Array.from(e.results).map(r => r[0].transcript).join("").trim();
-        input.value = prefix && heard ? prefix + " " + heard : (prefix || heard);
+        input.value = filled = prefix && heard ? prefix + " " + heard : (prefix || heard);
       };
       rec.onerror = (e) => { errorCode = e.error; };
       rec.onend = () => {
         if (voiceRec === rec) { voiceRec = null; voiceTarget = null; }
         input.placeholder = placeholder;
         if (btn) { btn.classList.remove("listening"); btn.setAttribute("aria-pressed", "false"); btn.setAttribute("aria-label", "음성으로 묻기"); }
-        if (rec._cancelled) return;
+        // 취소(캡슐 접기·실내 지도 나가기·앱 내리기): 들은 글자를 지우고 듣기 전 글로 되돌린다.
+        // 글로 보내기(askFromHome·handleAiSubmit)가 먼저 입력칸을 비웠으면 값이 달라서 건드리지 않는다
+        if (rec._cancelled) { if (filled !== null && input.value === filled) input.value = before; return; }
         if (errorCode && errorCode !== "aborted") {
           showToast(VOICE_ERROR_TEXT[errorCode] || "음성 인식이 잠시 안 돼요. 글로 입력해 주세요");
           return;
