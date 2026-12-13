@@ -1052,7 +1052,9 @@ function platformForMessage(message, allPlaces) {
 // 0.10: 다른 역에서 2호선을 타고 와서 강남역에서 내렸다는 말 → 내린 승강장.
 // 승강장 설명의 역 목록은 '강남역에서 이 방면이 더 가까운 역'이므로, 출발역이 교대 방면 목록에 있으면 열차는 교대 쪽에서 와서
 // 역삼 쪽으로 가는 열차 = 역삼 방면 승강장에 내린다 (반대도 같음). 갈아탄 역(예: '교대에서 2호선으로 갈아타서')도 같은 방법.
-// 조건: 도착·하차 말(내렸·도착했·타고 왔 …) + '역이름(역)에서' + 강남역(질문에 '강남' 또는 지금 강남역 화면).
+// 조건: 도착·하차 말(내렸·도착했·타고 왔 …) + '역이름(역)(방향|쪽)에서' + 강남역(질문에 '강남' 또는 지금 강남역 화면).
+// '역삼 방향(방면)에서 내렸어'는 역삼에서 온 열차가 아니라 '역삼 방면 승강장에서 내렸다'는 뜻 → 그 승강장 그대로(direct, 2026-12-13 사용자 확인).
+// '쪽에서'는 두 뜻(그 방면 승강장 / 그쪽에서 온 열차)이 섞여 넣지 않는다 → AI가 판단
 // 두 방면 역이 함께 나오거나 2호선 역이 아니면(신분당선 판교 등) null → AI가 답한다
 // '잠실역에서 출발해서 강남역에서 꽃집 들렀다가 교대역으로'(2026-12-10 사용자 예시)처럼 다른 역에서 출발해 강남역에 들르는 말도 강남역에서 내린 것으로 본다
 const ARRIVAL_WORDS = /내렸|내려서|내려\s*있|하차했|하차해서|도착했|도착해서|도착함|타고\s*왔|에서\s*왔|왔는데|왔어|와서|출발해서|출발했|출발하는데|출발할|타고\s*가다가/;
@@ -1067,13 +1069,24 @@ function arrivalPlatformForMessage(message, allPlaces, atGangnam) {
   for (const p of platforms) {
     for (const m of p.desc.matchAll(/([가-힣0-9]{2,})\((\d+)\)/g)) {
       const name = m[1];
-      if (!new RegExp(`${name}(역)?에서`).test(msg)) continue;
-      if (hit && hit.from.id !== p.id) return null;   // 두 방면 역이 다 나오면 판단하지 않는다
-      if (!hit || hit.name.length < name.length) hit = { from: p, name, stops: Number(m[2]) };
+      const direct = new RegExp(`${name}(역)?(방향|방면)에서`).test(msg);   // 그 방면 승강장에서 내림
+      if (!direct && !new RegExp(`${name}(역)?에서`).test(msg)) continue;
+      // 내린 승강장: '○○역에서' = 그 역에서 온 열차 → 반대 방면 승강장, '○○ 방면에서' = 그 승강장
+      const at = direct ? p : platforms.find(o => o.id !== p.id);
+      if (hit && hit.place.id !== at.id) return null;   // 두 승강장이 다 나오면 판단하지 않는다
+      if (!hit || hit.name.length < name.length) hit = { place: at, name, stops: Number(m[2]), direct };
     }
   }
-  if (!hit) return null;
-  return { place: platforms.find(p => p.id !== hit.from.id), name: hit.name, stops: hit.stops };
+  return hit;
+}
+
+// 내린 승강장 첫 문장: '역삼에서 오는 2호선(내선순환) 열차는 강남역 교대 방면 승강장에 서요.' / direct면 '강남역 역삼 방면 승강장에서 내리셨군요.'
+function arrivalLead(a, bold = false, withFloor = false) {
+  const dir = a.place.name.replace(/\s*\(.*\)\s*$/, "").replace(/\s*승강장$/, "");   // '역삼 방면'
+  const circle = (String(a.place.desc || "").match(/2호선\s*(내선순환|외선순환)/) || [])[1];
+  const plat = bold ? `**${dir} 승강장**` : `${dir} 승강장`;
+  const fl = withFloor ? `(${a.place.floor || "B2"})` : "";
+  return a.direct ? `강남역 ${plat}${fl}에서 내리셨군요.` : `${a.name}에서 오는 2호선${circle ? `(${circle})` : ""} 열차는 강남역 ${plat}${fl}에 서요.`;
 }
 
 // '9번 출구 쪽 엘리베이터'처럼 출구 번호로 시설을 가리키면, AI가 고른 그 종류 시설을 그 출구에 가장 가까운 것으로 바로잡는다.
@@ -1194,7 +1207,7 @@ function destHintIn(message, allPlaces, keyword, usedIds, arrival = null) {
     if (exit) return { to: { placeId: exit.id } };
   }
   // 다른 역에서 와서 내렸으면 그 출발역 이름('잠실역에서')은 빼고 목적지 역을 찾는다 → 목적지 쪽 방면 승강장
-  const platMsg = arrival ? message.replace(new RegExp(`${arrival.name}(역)?\\s*에서`, "g"), " ") : message;
+  const platMsg = arrival ? message.replace(new RegExp(`${arrival.name}(역)?\\s*(방향|방면)?\\s*에서`, "g"), " ") : message;
   const plat = platformForMessage(platMsg, allPlaces);
   if (plat && ok(plat.place)) return { to: { placeId: plat.place.id }, station: plat.name };
   const sbd = allPlaces.find(p => p.type === "승강장" && p.name === "신분당선 승강장" && ok(p));
@@ -1432,7 +1445,8 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
   // (2026-12-10 사용자 시험: '4번 출구로 들어와서 신분당선을 타러 내려가고 싶어' → AI가 B1 '신분당선 연결통로'를 고름)
   let sbdFix = null;
   const sbdPlatform = allPlaces.find(p => p.type === "승강장" && p.name === "신분당선 승강장");   // 가운데(방면 모를 때)
-  if (!arrival && sbdPlatform && !platformFix && SBD_RIDE_RE.test(message) && !SBD_CAME_RE.test(message)) {
+  // 2호선에서 내려 신분당선으로 갈아타는 말도 같다 (출발은 위에서 정한 내린 승강장, 2026-12-13 사용자 시험: '역삼역 방향에서 내렸고 카페 들렀다가 신분당선 타러')
+  if (sbdPlatform && !platformFix && SBD_RIDE_RE.test(message) && !SBD_CAME_RE.test(message)) {
     let cur = actions.find(a => a.type === "show_indoor_route");
     if (!cur) { cur = { type: "show_indoor_route", from: null, to: null }; actions.push(cur); }
     const curTo = cur.to && cur.to.placeId ? allPlaces.find(p => p.id === cur.to.placeId) : null;
@@ -1461,15 +1475,13 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
   const reply = { text: typeof out.replyText === "string" && out.replyText ? stripPlaceIds(stripMarkdown(out.replyText)) : "답변이 비어 있습니다." };
   // 0.10 도착: 답변 글은 서버가 정한다 (AI가 방면을 거꾸로 말하거나 '사당 가는 법'으로 답하는 경우가 있어서)
   if (arrival) {
-    const dir = arrival.place.name.replace(/\s*\(.*\)\s*$/, "").replace(/\s*승강장$/, "");   // '역삼 방면'
-    const circle = (arrival.place.desc.match(/2호선\s*(내선순환|외선순환)/) || [])[1];
     const short = n => String(n || "").replace(/\s*\(.*\)\s*$/, "").trim();
     const toName = !arrivalTo ? "" : arrivalTo.placeId ? short((placeById.get(arrivalTo.placeId) || {}).name)
       : arrivalTo.pinId ? short((byId.get(arrivalTo.pinId) || {}).title) : "";
-    reply.text = `${arrival.name}에서 오는 2호선${circle ? `(${circle})` : ""} 열차는 강남역 **${dir} 승강장**(${arrival.place.floor || "B2"})에 서요. `
+    reply.text = `${arrivalLead(arrival, true, true)} `
       + (arrivalTo ? `승강장에서 ${toName || "도착지"}까지 경로를 지도에 표시했어요.` : "어디로 가세요? 말씀해 주시거나 지도에서 도착할 곳을 눌러 주세요.");
     reply.text = stripMarkdown(reply.text);
-    out.blocks = [{ type: "paragraph", text: `${arrival.name}에서 오는 2호선${circle ? `(${circle})` : ""} 열차는 강남역 **${dir} 승강장**에 서요.`
+    out.blocks = [{ type: "paragraph", text: arrivalLead(arrival, true)
       + (arrivalTo ? ` 승강장에서 ${toName || "도착지"}까지 경로를 표시했어요.` : " 도착할 곳을 알려 주시면 경로를 그려 드릴게요.") }];
   }
   // 0.11 후보 고르기: 답변 글은 서버가 쓴다 (AI 글은 '경로를 표시했어요'일 수 있어서). 후보 카드는 앱이 명령으로 그린다
@@ -1482,7 +1494,7 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
       return ps[0].type === "승강장" ? "2호선 승강장" : ps[0].type;
     };
     const fromName = epName(choice.from), toName = epName(choice.to) || optsName();
-    const head = arrival ? `${arrival.name}에서 오는 2호선 열차는 강남역 ${arrival.place.name.replace(/\s*\(.*\)\s*$/, "")}에 서요. ` : "";
+    const head = arrival ? arrivalLead(arrival) + " " : "";
     const text = head + (choice.role === "via" && choiceDestStation && toName
       ? `${choice.label}에 들른 뒤 ${choiceDestStation}역으로 가려면 ${toName}에서 타면 돼요. 아래 ${choice.label} 후보 중 들를 곳을 골라 주세요 (경유로 고르면 ${toName}까지 경로를 그려요).`
       : choice.role === "via"
@@ -1606,7 +1618,8 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
   if (sbdFix && !choice && !closedHit && !blockedHit) {
     const fromPlace = (() => { const r = actions.find(a => a.type === "show_indoor_route"); return r && r.from && r.from.placeId ? placeById.get(r.from.placeId) : null; })();
     const sideTxt = sbdFix.name === "신분당선 승강장" ? " 신논현 방면(신사행)은 승강장 서쪽, 양재 방면(광교행)은 동쪽 가장자리에서 타요." : ` ${sbdFix.name.replace(/\s*승강장.*$/, "")}은 승강장 ${sbdSide(sbdFix)} 가장자리에서 타요.`;
-    reply.text = `신분당선은 지하 4층 승강장에서 타요.${sideTxt} ${fromPlace ? fromPlace.name.replace(/\s*\(.*\)\s*$/, "") + "에서 " : ""}신분당선 계단·에스컬레이터로 내려가 승강장까지 가는 경로를 지도에 표시했어요.`;
+    const arrHead = arrival ? arrivalLead(arrival) + " " : "";
+    reply.text = `${arrHead}신분당선은 지하 4층 승강장에서 타요.${sideTxt} ${fromPlace ? fromPlace.name.replace(/\s*\(.*\)\s*$/, "") + "에서 " : ""}신분당선 계단·에스컬레이터로 내려가 승강장까지 가는 경로를 지도에 표시했어요.`;
     out.blocks = null;
   }
   // 승강장을 바로잡았으면 답변 첫머리에 방면을 넣는다 (AI 글이 반대 방면이거나 방면이 없을 수 있어서)
