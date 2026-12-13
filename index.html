@@ -2263,7 +2263,7 @@
           </div>
           <input type="file" id="memo-photo-input" accept="image/*" style="display:none;" onchange="onMemoPhotoSelected(this)">
         </div>
-        <label class="memo-pin-label" for="memo-pin-select">관련 핀</label>
+        <label class="memo-pin-label" for="memo-pin-select">관련 핀·시설</label>
         <select class="pin-select" id="memo-pin-select"></select>
         <div class="pin-btn-group">
           <button type="button" class="btn-pin-action btn-pin-save" id="btn-save-memo" onclick="saveMemo()">저장</button>
@@ -2289,7 +2289,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13f</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13g</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -10125,7 +10125,11 @@
           return u ? db.savedPlaces.filter(r => r.user_id === u.id).sort((a, b) => b.created_at.localeCompare(a.created_at)) : [];
         },
         async addSavedPlace(row) { const u = need(); const r = { ...row, id: crypto.randomUUID(), user_id: u.id, created_at: now() }; db.savedPlaces.push(r); save(); return r; },
-        async removeSavedPlace(id) { const u = need(); db.savedPlaces = db.savedPlaces.filter(r => !(r.id === id && r.user_id === u.id)); save(); },
+        async removeSavedPlace(id) {
+          const u = need(); db.savedPlaces = db.savedPlaces.filter(r => !(r.id === id && r.user_id === u.id));
+          db.memos.forEach(m => { if (m.owner_id === u.id && m.saved_place_id === id) m.saved_place_id = null; });   // DB의 on delete set null과 같게
+          save();
+        },
         async listMemos() {
           const u = me();
           return u ? db.memos.filter(m => m.owner_id === u.id).sort((a, b) => b.updated_at.localeCompare(a.updated_at)) : [];
@@ -10914,12 +10918,16 @@
         btnNewMemo.hidden = true;
         memoEditor.hidden = true;
         list.replaceChildren(buildEmptyCard(ICON_MEMO, "로그인하고 메모를 남겨보세요",
-          "메모는 나만 볼 수 있어요. 사진과 관련 핀을 함께 남길 수 있어요.", "로그인하기", () => openSubpage("mypage")));
+          "메모는 나만 볼 수 있어요. 사진과 관련 핀·저장한 시설을 함께 남길 수 있어요.", "로그인하기", () => openSubpage("mypage")));
         return;
       }
       btnNewMemo.hidden = !memoEditor.hidden;
+      // 저장한 시설(카드의 시설 칩·편집 칸 목록)도 같이 새로 받는다. 시설 이름 찾기(resolveSavedPlace)에 역 시설 목록이 필요
+      const placesReady = reloadSavedPlaces()
+        .then(() => Promise.all([...new Set(savedPlaceRows.map(r => r.station))].map(st => getStationPlaces(st).catch(() => null))));
       try { myMemos = await Backend.listMemos(); }
       catch (e) { console.warn("[메모] 불러오기 실패:", e); showToast("메모를 불러오지 못했어요."); }
+      await placesReady;
       updateSavedCounts();
       if (!myMemos.length) {
         list.replaceChildren(buildEmptyCard(ICON_MEMO, "아직 메모가 없어요",
@@ -10953,6 +10961,16 @@
         chip.onclick = (e) => { e.stopPropagation(); goToPinFromList(pin); };
         text.append(chip);
       }
+      // 관련 저장한 시설 (012). 저장에서 빼면 DB가 연결을 비운다(on delete set null)
+      const place = memo.saved_place_id ? savedPlaceRows.find(r => r.id === memo.saved_place_id) : null;
+      if (place) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "pin-chip-btn";
+        chip.textContent = `${placeTypeEmoji(place)} ${place.floor} ${place.name}`;
+        chip.onclick = (e) => { e.stopPropagation(); goToSavedPlace(place); };
+        text.append(chip);
+      }
       text.append(styledEl("small", "font-size:10px; color:#94a3b8;", formatDate(memo.updated_at)));
       card.append(text);
       card.onclick = () => openMemoEditor(memo);
@@ -10960,20 +10978,33 @@
       return card;
     }
 
-    function fillMemoPinSelect(selectedId) {
+    // 관련 핀·시설 고르기 (하나만). 값 = "pin:<핀 id>" 또는 "place:<saved_places 행 id>" (2026-12-13 저장한 시설 추가, supabase/012)
+    function fillMemoPinSelect(selectedPinId, selectedPlaceId) {
       const sel = document.getElementById("memo-pin-select");
       const none = document.createElement("option");
-      none.value = ""; none.textContent = "관련 핀 없음";
+      none.value = ""; none.textContent = "관련 핀·시설 없음";
       // 관련 핀은 서버에 저장된 핀만 고를 수 있다 (메모가 핀 id를 참조하므로)
       const pins = getGangnamPins().filter(p => p.cloud)
         .sort((a, b) => a.floor.localeCompare(b.floor) || a.title.localeCompare(b.title));
-      sel.replaceChildren(none, ...pins.map(p => {
-        const o = document.createElement("option");
-        o.value = String(p.id);
-        o.textContent = `[${p.floor}] ${p.title}${isMyPin(p) ? " (내 핀)" : isFavorite(p) ? " ★" : ""}`;
-        return o;
-      }));
-      sel.value = selectedId && pins.some(p => String(p.id) === String(selectedId)) ? String(selectedId) : "";
+      const opt = (value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; return o; };
+      const groups = [none];
+      if (savedPlaceRows.length) {
+        const g = document.createElement("optgroup");
+        g.label = "저장한 시설";
+        const rows = [...savedPlaceRows].sort((a, b) => a.floor.localeCompare(b.floor) || a.name.localeCompare(b.name));
+        g.append(...rows.map(r => opt("place:" + r.id, `[${r.floor}] ${r.name} · ${r.type}`)));
+        groups.push(g);
+      }
+      if (pins.length) {
+        const g = document.createElement("optgroup");
+        g.label = "핀";
+        g.append(...pins.map(p => opt("pin:" + p.id, `[${p.floor}] ${p.title}${isMyPin(p) ? " (내 핀)" : isFavorite(p) ? " ★" : ""}`)));
+        groups.push(g);
+      }
+      sel.replaceChildren(...groups);
+      const want = selectedPlaceId && savedPlaceRows.some(r => r.id === selectedPlaceId) ? "place:" + selectedPlaceId
+        : selectedPinId && pins.some(p => String(p.id) === String(selectedPinId)) ? "pin:" + selectedPinId : "";
+      sel.value = want;
     }
 
     function openMemoEditor(memo) {
@@ -10982,7 +11013,7 @@
       document.getElementById("memo-title-input").value = memo ? memo.title : "";
       document.getElementById("memo-body-input").value = memo ? (memo.body || "") : "";
       setMemoPhotoDraft(memo ? safePhotoUrl(memo.photo_url) : null);
-      fillMemoPinSelect(memo ? memo.pin_id : null);
+      fillMemoPinSelect(memo ? memo.pin_id : null, memo ? memo.saved_place_id : null);
       document.getElementById("btn-delete-memo").hidden = !memo;
       memoEditor.hidden = false;
       btnNewMemo.hidden = true;
@@ -11030,12 +11061,16 @@
       try {
         let photoUrl = memoPhotoDraft;
         if (photoUrl && photoUrl.startsWith("data:")) photoUrl = await Backend.uploadPhoto(photoUrl, currentUser.id);
+        const pick = document.getElementById("memo-pin-select").value;
         const row = {
           title,
           body: document.getElementById("memo-body-input").value.trim(),
           photo_url: photoUrl || null,
-          pin_id: document.getElementById("memo-pin-select").value || null,
+          pin_id: pick.startsWith("pin:") ? pick.slice(4) : null,
         };
+        // saved_place_id 칸은 supabase/012 뒤에 생긴다. 시설을 고르지 않았고 예전 연결도 없으면 보내지 않아 012 전에도 메모 저장이 된다
+        const placeId = pick.startsWith("place:") ? pick.slice(6) : null;
+        if (placeId || (editingMemo && editingMemo.saved_place_id)) row.saved_place_id = placeId;
         if (editingMemo) {
           const oldPhoto = editingMemo.photo_url;
           await Backend.updateMemo(editingMemo.id, row);
@@ -11049,7 +11084,10 @@
         renderMemoPage();
       } catch (e) {
         console.warn("[메모] 저장 실패:", e);
-        showToast(friendlyError(e, "메모를 저장하지 못했어요."));
+        // 012를 아직 실행하지 않은 DB: saved_place_id 칸이 없다 (PostgREST PGRST204 / Postgres 42703)
+        const noColumn = e && (e.code === "PGRST204" || e.code === "42703") && /saved_place_id/.test(String(e.message || ""));
+        showToast(noColumn ? "저장한 시설을 메모에 연결하려면 서버 준비가 필요해요(supabase/012). 시설 없이 저장해 주세요."
+          : friendlyError(e, "메모를 저장하지 못했어요."));
       } finally {
         btn.disabled = false;
       }

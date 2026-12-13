@@ -143,6 +143,7 @@ create table if not exists public.memos (
   body       text not null default '' check (char_length(body) <= 3000),
   photo_url  text check (photo_url is null or char_length(photo_url) <= 500),
   pin_id     uuid references public.pins (id) on delete set null,   -- 관련 핀 (핀이 지워지면 비워짐)
+  saved_place_id uuid references public.saved_places (id) on delete set null,   -- 관련 저장한 시설 (012, 저장에서 빼면 비워짐)
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -156,6 +157,23 @@ create policy "memos: 본인 것만 수정" on public.memos
   for update to authenticated using (auth.uid() = owner_id) with check (auth.uid() = owner_id);
 create policy "memos: 본인 것만 삭제" on public.memos
   for delete to authenticated using (auth.uid() = owner_id);
+
+create index if not exists memos_saved_place_idx on public.memos (saved_place_id);
+-- 내가 저장한 시설만 연결 (012_memo_saved_place.sql과 같음)
+create or replace function public.check_memo_saved_place()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.saved_place_id is not null and not exists (
+    select 1 from public.saved_places where id = new.saved_place_id and user_id = new.owner_id
+  ) then
+    raise exception '내가 저장한 시설만 메모에 연결할 수 있어요.' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists memos_saved_place_check on public.memos;
+create trigger memos_saved_place_check before insert or update of saved_place_id on public.memos
+  for each row execute function public.check_memo_saved_place();
 
 drop trigger if exists memos_touch on public.memos;
 create trigger memos_touch before update on public.memos
@@ -175,8 +193,8 @@ grant select, insert, delete on public.favorites to authenticated;
 grant select, delete on public.saved_places to authenticated;
 grant insert (station, place_id, floor, name, type, x, z) on public.saved_places to authenticated;
 grant select, delete on public.memos to authenticated;
-grant insert (title, body, photo_url, pin_id) on public.memos to authenticated;
-grant update (title, body, photo_url, pin_id) on public.memos to authenticated;
+grant insert (title, body, photo_url, pin_id, saved_place_id) on public.memos to authenticated;
+grant update (title, body, photo_url, pin_id, saved_place_id) on public.memos to authenticated;
 
 -- 5) 사진 저장소 (Storage 버킷 'photos', 공개 읽기) ---------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
