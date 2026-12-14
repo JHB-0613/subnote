@@ -1797,7 +1797,7 @@
 
       <div class="metro-canvas-container" id="metro-container">
         <div id="map-wrapper">
-          <img src="metroimg.jpg" id="official-metro-img" alt="서울 지하철 노선도" onerror="this.src='metroimg.svg'">
+          <img src="metroimg.webp" id="official-metro-img" alt="서울 지하철 노선도">
 
           <!-- 역 선택 드롭 핀 -->
           <svg id="pin-general" class="map-pin" width="38" height="52" viewBox="0 0 384 512">
@@ -2289,7 +2289,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-13g</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-14a</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2399,13 +2399,23 @@
       }
     }
 
+    // 노선도 그림(metroimg.webp)에 그려진 역인가. 그림에 없는 역(서해선·신림선·우이신설 등, 2026-12-14 새 노선도)은
+    // stations.json에 x·y가 없다 → 검색·AI 역 찾기에는 남고, 지도 탭·핀·이동에서는 빠진다
+    function stationOnMap(st) {
+      return !!st && Number.isFinite(st.x) && Number.isFinite(st.y);
+    }
+
     function selectStation(stationObj) {
       currentSelectedStation = stationObj;
-      pinGeneral.style.left = `${stationObj.x}px`;
-      pinGeneral.style.top = `${stationObj.y}px`;
-      pinGeneral.style.display = "block";
-
-      panToStation(stationObj.x, stationObj.y, 1.25);
+      const onMap = stationOnMap(stationObj);
+      if (onMap) {
+        pinGeneral.style.left = `${stationObj.x}px`;
+        pinGeneral.style.top = `${stationObj.y}px`;
+        pinGeneral.style.display = "block";
+        panToStation(stationObj.x, stationObj.y, 1.25);
+      } else {
+        pinGeneral.style.display = "none";
+      }
 
       document.getElementById("card-station-name").innerText = stationObj.name;
       document.getElementById("card-station-eng").innerText = stationObj.eng;
@@ -2434,7 +2444,7 @@
         btnDetail.disabled = false;
         btnDetail.onclick = enterIndoorView;
       } else {
-        descEl.innerText = "이 역의 실내 지도는 준비 중입니다.";
+        descEl.innerText = onMap ? "이 역의 실내 지도는 준비 중입니다." : "이 역은 노선도 그림에 없어요. 실내 지도도 준비 중입니다.";
         btnText.innerText = "실내 지도 준비 중";
         btnArrow.style.display = "none";
         btnDetail.className = "btn-detail disabled-btn";
@@ -2753,6 +2763,7 @@
 
       let nearest = null, minDist = 45;
       for (const st of STATIONS_LIST) {
+        if (!stationOnMap(st)) continue;
         const d = Math.hypot(st.x - mapX, st.y - mapY);
         if (d < minDist) { minDist = d; nearest = st; }
       }
