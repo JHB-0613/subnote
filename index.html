@@ -278,8 +278,9 @@
       width: 2000px;
       height: 2000px;
       transform-origin: 0 0;
-      will-change: transform;
     }
+    /* 움직이는 동안만 레이어로 올린다. 늘 걸어 두면 Chrome이 처음 그린 그림을 늘리기만 해서 확대해도 흐리다(2026-12-16) */
+    #map-wrapper.moving { will-change: transform; }
 
     #official-metro-img {
       width: 100%;
@@ -288,6 +289,26 @@
       object-fit: contain;
       pointer-events: none;
     }
+
+    /* 확대용 선명한 조각(metro-tiles/, updateMetroTiles). 바탕 그림 위에 덮이고, 다 받아 그릴 준비가 되면 나타난다 */
+    #metro-tiles {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 2000px;
+      height: 2000px;
+      pointer-events: none;
+    }
+    #metro-tiles img {
+      position: absolute;
+      display: block;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    #metro-tiles img.ready { opacity: 1; }
 
     .map-pin {
       position: absolute;
@@ -1798,6 +1819,7 @@
       <div class="metro-canvas-container" id="metro-container">
         <div id="map-wrapper">
           <img src="metroimg.webp" id="official-metro-img" alt="서울 지하철 노선도">
+          <div id="metro-tiles" aria-hidden="true"></div>
 
           <!-- 역 선택 드롭 핀 -->
           <svg id="pin-general" class="map-pin" width="38" height="52" viewBox="0 0 384 512">
@@ -2289,7 +2311,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-16a</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-16b</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2629,11 +2651,110 @@
       panY = curH > viewH ? Math.min(Math.max(panY, bottom - curH), top) : top + (viewH - curH) / 2;
     }
 
+    let mapMoveTimer = null;
     function updateTransform(animate = false) {
       clampPan();
       mapWrapper.style.transition = animate ? "transform 0.35s cubic-bezier(0.19, 1, 0.22, 1)" : "none";
       mapWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      // 움직이는 동안만 will-change(부드럽게), 멈추면 빼서 지금 배율로 다시 그리게(선명하게)
+      mapWrapper.classList.add("moving");
+      clearTimeout(mapMoveTimer);
+      mapMoveTimer = setTimeout(() => mapWrapper.classList.remove("moving"), animate ? 450 : 200);
+      scheduleMetroTiles(animate ? 380 : 120);
     }
+
+    // ── 확대용 선명한 조각(2026-12-16) ──
+    // 바탕 metroimg.webp(2000)는 늘 깔려 있고, 확대하면 보이는 칸(+둘레 한 조각)의 조각만 받아 위에 덮는다(지도 앱 방식).
+    // 조각 = tools/make_metro_tiles.py가 16000 원본(metroimg.png, git에 안 올림)으로 만든 metro-tiles/<버전>/<z>/<y>_<x>.webp,
+    // z 1·2·3 = 4000·8000·16000 판, 조각 512px. 노선도 그림을 바꾸면 조각을 새 버전 폴더로 만들고 이 값을 바꾼다.
+    const METRO_TILE_VERSION = "v1";
+    const METRO_TILE_PX = 512, METRO_TILE_MAX_Z = 3;
+    const METRO_TILE_KEEP = 48;      // 지금 화면에 안 쓰는 조각은 이만큼까지만 남긴다(메모리, 조각 하나 약 1MB)
+    const metroTileLayer = document.getElementById("metro-tiles");
+    const metroTiles = new Map();    // "z/y_x" → { img, z, ready, used }
+    let metroTileTimer = null, metroTileUse = 0, metroTileWant = new Set(), metroTileZ = 0;
+
+    // 화면 픽셀 하나에 노선도 몇 칸이 필요한가 → 그보다 같거나 선명한 가장 작은 판
+    function metroTileLevel() {
+      const need = scale * (window.devicePixelRatio || 1);
+      if (need <= 1.15) return 0;   // 바탕 그림으로 충분
+      return Math.min(METRO_TILE_MAX_Z, Math.max(1, Math.ceil(Math.log2(need) - 0.15)));
+    }
+
+    function scheduleMetroTiles(delay = 120) {
+      clearTimeout(metroTileTimer);
+      metroTileTimer = setTimeout(updateMetroTiles, delay);
+    }
+
+    function removeMetroTile(key) {
+      const t = metroTiles.get(key);
+      if (!t) return;
+      metroTiles.delete(key);
+      t.img.remove();
+      if (!t.ready) t.img.removeAttribute("src");   // 받는 중이면 멈춤
+    }
+
+    function updateMetroTiles() {
+      // 노선도가 안 보이면(홈 시트가 덮음·실내 화면) 받지 않는다
+      if (!metroContainer.offsetParent || !homeSheet.classList.contains("collapsed")) return;
+      const z = metroTileLevel();
+      const want = new Set();
+      if (z > 0) {
+        const rect = metroContainer.getBoundingClientRect();
+        const f = 2 ** z, tMap = METRO_TILE_PX / f, n = Math.ceil(MAP_SIZE * f / METRO_TILE_PX);
+        const span = (a, b) => [Math.max(0, Math.floor(a / tMap) - 1), Math.min(n - 1, Math.floor(b / tMap) + 1)];
+        const [x0, x1] = span(-panX / scale, (rect.width - panX) / scale);
+        const [y0, y1] = span(-panY / scale, (rect.height - panY) / scale);
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) want.add(`${z}/${y}_${x}`);
+      }
+      metroTileWant = want; metroTileZ = z; metroTileUse++;
+      for (const key of want) {
+        let t = metroTiles.get(key);
+        if (!t) t = addMetroTile(key, z);
+        t.used = metroTileUse;
+      }
+      pruneMetroTiles();
+    }
+
+    function addMetroTile(key, z) {
+      const [y, x] = key.split("/")[1].split("_").map(Number);
+      const f = 2 ** z, size = MAP_SIZE * f, p = METRO_TILE_PX;
+      const img = new Image();
+      img.alt = "";
+      img.decoding = "async";
+      img.style.cssText = `left:${x * p / f}px;top:${y * p / f}px;width:${(Math.min(size, (x + 1) * p) - x * p) / f}px;` +
+        `height:${(Math.min(size, (y + 1) * p) - y * p) / f}px;z-index:${z}`;
+      const t = { img, z, ready: false, used: metroTileUse };
+      metroTiles.set(key, t);
+      img.src = `metro-tiles/${METRO_TILE_VERSION}/${z}/${y}_${x}.webp`;
+      // 다 받아 그릴 준비가 된 뒤에 붙이고 서서히 보이게(반쯤 그려진 조각이 안 보이게)
+      img.decode().then(() => {
+        if (metroTiles.get(key) !== t) return;
+        t.ready = true;
+        metroTileLayer.appendChild(img);
+        requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add("ready")));
+        pruneMetroTiles();
+      }).catch(() => {
+        if (metroTiles.get(key) === t) metroTiles.delete(key);   // 못 받음(오프라인 등): 바탕 그림 그대로, 다음에 다시
+      });
+      return t;
+    }
+
+    // 안 쓰는 조각 정리: 받는 중인 것은 멈추고, 지금 판의 조각이 다 뜨면 다른 판 조각(그동안 대신 보이던 것)을 지우고,
+    // 나머지는 최근에 쓴 것부터 METRO_TILE_KEEP개만 남긴다
+    function pruneMetroTiles() {
+      const want = metroTileWant;
+      let allReady = true;
+      for (const key of want) if (!metroTiles.get(key)?.ready) { allReady = false; break; }
+      const spare = [];
+      for (const [key, t] of [...metroTiles]) {
+        if (want.has(key)) continue;
+        if (!t.ready || metroTileZ === 0 || (allReady && t.z !== metroTileZ)) removeMetroTile(key);
+        else spare.push([key, t]);
+      }
+      spare.sort((a, b) => b[1].used - a[1].used).slice(METRO_TILE_KEEP).forEach(([key]) => removeMetroTile(key));
+    }
+    window.addEventListener("resize", () => scheduleMetroTiles(200));
 
     metroContainer.addEventListener("wheel", (e) => {
       e.preventDefault();
@@ -4373,7 +4494,7 @@
       document.getElementById("home-handle-icon").src = open ? "img/sn/icon-map-small.svg" : "img/sn/icon-sparkle-small.svg";
       homeSheet.querySelector(".home-scroll").inert = !open;
       if (open) clearMainSearch();
-      else homeAskInput.blur();
+      else { homeAskInput.blur(); scheduleMetroTiles(400); }   // 노선도가 드러나면 확대용 조각
     }
 
     // 손잡이 줄 끌기: 손가락을 따라 시트가 움직이고, 놓으면 많이(1/4) 또는 빠르게 민 쪽으로 붙는다. 그냥 누르면 접기·펴기

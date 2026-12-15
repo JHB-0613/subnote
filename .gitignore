@@ -7,3 +7,6 @@ AGENTS.md
 
 # 피그마 UI 적용 가이드 (작성자 이름이 있어 올리지 않음, 2026-12-11)
 design/*.pdf
+
+# 노선도 원본 16000px(9MB). 확대용 조각은 tools/make_metro_tiles.py로 metro-tiles/에 만든다 (2026-12-16)
+metroimg.png
