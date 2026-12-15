@@ -2311,7 +2311,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-16b</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-16c</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2789,7 +2789,9 @@
 
     let isDragging = false, startX = 0, startY = 0, isMovedDrag = false, downClientX = 0, downClientY = 0;
 
+    let lastMapTouchAt = 0;   // 터치 직후 따라오는 호환 마우스 이벤트는 무시(touchend의 preventDefault가 안 먹는 브라우저 대비)
     metroContainer.addEventListener("mousedown", (e) => {
+      if (Date.now() - lastMapTouchAt < 800) return;
       if (e.target.closest(".zoom-controls") || e.target.closest(".map-actions") || e.target.closest(".station-popup-card") || e.target.closest(".bottom-search-wrapper") || e.target.closest(".figma-header")) return;
       isDragging = true;
       isMovedDrag = false;
@@ -2864,15 +2866,22 @@
     }, { passive: false });
 
     metroContainer.addEventListener("touchend", (e) => {
+      lastMapTouchAt = Date.now();
       if (e.touches.length === 0) {
+        const tapped = isTouching && !isMovedDrag;
         isTouching = false;
         touchStartDist = 0;
-        if (!isMovedDrag) handleMapClick(downClientX, downClientY);
+        if (tapped) {
+          // 브라우저가 터치 뒤에 보내는 호환 마우스 이벤트(mousedown·mouseup)를 막는다. 안 막으면 역을 골라 지도가 그 역으로
+          // 옮겨진 뒤 mouseup이 같은 화면 자리를 새 지도 기준으로 다시 눌러 옆 역이 골라졌다(휴대폰, 2026-12-16)
+          if (e.cancelable) e.preventDefault();
+          handleMapClick(downClientX, downClientY);
+        }
       } else if (e.touches.length === 1) {
         startX = e.touches[0].clientX - panX;
         startY = e.touches[0].clientY - panY;
       }
-    });
+    }, { passive: false });
 
     function handleMapClick(clientX, clientY) {
       const targetEl = document.elementFromPoint(clientX, clientY);
