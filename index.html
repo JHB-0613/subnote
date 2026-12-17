@@ -2311,7 +2311,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-16d</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17a</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -6242,7 +6242,7 @@
         const mk = (key, title) => {
           const r = routeOptions[key];
           const t = r.transfers || 0;
-          const min = Math.max(1, Math.round((r.length / ROUTE_WALK_SPEED + t * ROUTE_TRANSFER_SEC) / 60));
+          const min = routeMinutes(r);
           const b = document.createElement("button");
           b.type = "button";
           b.className = "route-option";
@@ -7011,6 +7011,12 @@
        경로 찾기 중에는 지도 탭이 핀 등록·로그인 안내를 열지 않는다 (setup3DInteraction). 뒤로가기로 닫힌다 (BACK_LAYERS). */
     const ROUTE_WALK_SPEED = 1.2;   // 걷는 속도 (m/s), 소요 시간 안내용
     const ROUTE_TRANSFER_SEC = 40;  // 층 이동 1번에 걸리는 시간(초, 어림), 소요 시간 안내용
+    const ROUTE_VIA_STOP_SEC = 60;  // 경유지 한 곳에 들르는 시간(초, 어림), 소요 시간 안내용 (2026-12-17 사용자 요청: 경유지를 넣으면 시간이 늘게)
+    // 걸리는 시간(분, 최소 1) = 걸음 + 층 이동 + 경유지에 들르는 시간. r.viaStops = planRouteWithVia가 붙이는 경유지 수
+    function routeMinutes(r) {
+      const sec = r.length / ROUTE_WALK_SPEED + (r.transfers || 0) * ROUTE_TRANSFER_SEC + (r.viaStops || 0) * ROUTE_VIA_STOP_SEC;
+      return Math.max(1, Math.round(sec / 60));
+    }
     const ROUTE_FIT_MIN_ZOOM = 0.2; // 경로 맞춤 때 최소 배율 (사용자 축소 한계 INDOOR_MIN_ZOOM 0.45보다 더)
     // 지점 = { floor, x, y, z, label, ref }. via = 경유지 목록(순서대로 들른다, 최대 ROUTE_VIA_MAX곳) — 2026-12-03 사용자 요청
     const routePick = { start: null, end: null, via: [], picking: null };
@@ -7202,7 +7208,7 @@
         length += r.length;
         transfers += r.transfers || 0;
       }
-      return { segments, length, transfers };
+      return { segments, length, transfers, viaStops: via.length };
     }
 
     async function recomputePickedRoute() {
@@ -7457,10 +7463,10 @@
       else if (indoorRoute) {
         const m = Math.round(indoorRoute.length);
         const t = indoorRoute.transfers || 0;
-        const min = Math.max(1, Math.round((indoorRoute.length / ROUTE_WALK_SPEED + t * ROUTE_TRANSFER_SEC) / 60));
+        const min = routeMinutes(indoorRoute);
         const v = routePick.via.length;
         const guideN = buildRouteGuideSteps(indoorRoute).length;
-        const meta = `약 ${m}m` + (v ? ` · 경유 ${v}곳` : "") + (t ? ` · 층 이동 ${t}번` : "") + (guideN ? ` · ${guideN}단계 안내` : "");
+        const meta = `약 ${m}m` + (v ? ` · 경유 ${v}곳(들르는 시간 +${Math.round(v * ROUTE_VIA_STOP_SEC / 60)}분)` : "") + (t ? ` · 층 이동 ${t}번` : "") + (guideN ? ` · ${guideN}단계 안내` : "");
         // 피그마 05: '11번 출구까지 약 1분' (이름 끝 괄호는 뺌) + 아래 작은 줄
         const dest = String((routePick.end && routePick.end.label) || "").replace(/\s*\(.*\)\s*$/, "").trim();
         const title = document.createElement("span");
@@ -8854,7 +8860,7 @@
         const r = await planIndoorRoute(st, { ...dest, y: g.floorY });
         if (token !== facilityEtaToken || r.error || !Number.isFinite(r.length)) return;
         const t = r.transfers || 0;
-        const min = Math.max(1, Math.round((r.length / ROUTE_WALK_SPEED + t * ROUTE_TRANSFER_SEC) / 60));
+        const min = routeMinutes(r);
         const time = document.getElementById("facility-eta-time");
         const small = document.createElement("small");
         small.textContent = ` · ${Math.round(r.length)}m` + (t ? ` · 층 이동 ${t}번` : "");
