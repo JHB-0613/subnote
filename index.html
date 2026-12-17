@@ -1008,6 +1008,9 @@
     .route-via-add[hidden] { display: none; }
     .route-via { display: flex; align-items: center; gap: 10px; border: 1.5px solid #99f6e4; background: #f0fdfa; border-radius: 12px; padding: 6px 6px 6px 10px; }
     .route-via .route-point-text { flex: 1; }
+    .route-leg-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 2px 4px 0; font-size: 11px; color: #475569; }
+    .route-leg-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .route-leg-item i { display: inline-block; width: 16px; height: 4px; border-radius: 2px; }
     .route-via-remove { flex-shrink: 0; border: none; background: #ccfbf1; color: #115e59; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 12px; }
     .route-swap {
       position: absolute; right: 0; top: 50%; transform: translateY(-50%);
@@ -2311,7 +2314,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17a</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17b</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -6095,6 +6098,8 @@
       "계단": { base: 8, perFloor: 18 },
       "엘리베이터": { base: 35, perFloor: 5 },   // 기다리는 시간을 감안
     };
+    // 층 이동 한 번마다 더 얹는 비용 (2026-12-17 사용자 요청: 조금 짧다고 층을 한 번 더 오르내리는 길이 더 복잡하게 느껴졌다)
+    const ROUTE_TRANSFER_PENALTY = 20;
     const FLOOR_ORDER = ["B1", "B2", "B3", "B4"];
 
     // 출발·도착(층이 달라도 됨) → { segments:[{ floor, points, length, entry?, exit? }], length, transfers } 또는 { error }
@@ -6405,7 +6410,7 @@
             w = Math.hypot(v.x - u.x, v.z - u.z) * 1.3;                     // 같은 구역: 걸어서
           } else if (u.conn && v.conn === u.conn && v.floor !== u.floor) {
             const cost = CONNECTOR_COST[u.conn.type] || CONNECTOR_COST["계단"];
-            w = cost.base + cost.perFloor * Math.abs(FLOOR_ORDER.indexOf(v.floor) - FLOOR_ORDER.indexOf(u.floor));   // 같은 연결점으로 층 이동
+            w = ROUTE_TRANSFER_PENALTY + cost.base + cost.perFloor * Math.abs(FLOOR_ORDER.indexOf(v.floor) - FLOOR_ORDER.indexOf(u.floor));   // 같은 연결점으로 층 이동
           }
           if (w < Infinity && dist.get(u) + w < dist.get(v)) { dist.set(v, dist.get(u) + w); prev.set(v, u); }
         }
@@ -6447,12 +6452,13 @@
           uWidthPx: { value: ROUTE_WIDTH_PX },
           uResolution: { value: new THREE.Vector2(412, 800) },
           uTime: { value: 0 },
+          uShiftPx: { value: 0 },   // 진행 방향 오른쪽으로 비키는 화면 픽셀 (경유지 구간 구분, userData.shiftPx)
           uColor: { value: new THREE.Color(0x2563eb) },   // ShaderMaterial은 출력 색 변환을 하지 않아 이 값이 그대로 화면 색이 된다
           uOpacity: { value: opacity },
         },
         vertexShader: `
           attribute vec3 aPrev; attribute vec3 aNext; attribute float aSide; attribute float aDist;
-          uniform float uWidthPx; uniform vec2 uResolution;
+          uniform float uWidthPx; uniform float uShiftPx; uniform vec2 uResolution;
           varying float vSide; varying float vDist;
           vec2 toScreen(vec4 c) { return c.xy / c.w * uResolution * 0.5; }
           void main() {
@@ -6471,7 +6477,7 @@
             vec2 nrm = vec2(-t.y, t.x);
             // 꺾인 곳(miter): 두께가 줄지 않게 늘리되 최대 2배
             float miter = 1.0 / max(0.5, dot(nrm, vec2(-d1.y, d1.x)));
-            vec2 off = nrm * aSide * uWidthPx * 0.5 * miter;
+            vec2 off = nrm * (aSide * uWidthPx * 0.5 - uShiftPx) * miter;   // nrm = 진행 방향 왼쪽 → -uShiftPx = 오른쪽
             c.xy += off / (uResolution * 0.5) * c.w;
             gl_Position = c;
             vSide = aSide; vDist = aDist;
@@ -6766,7 +6772,7 @@
         .map(sm => ({ x: sm.x, y: sm.y, z: sm.z }));
     }
 
-    function addRouteRibbon(pts, floor) {
+    function addRouteRibbon(pts, floor, look) {
       if (pts.length < 2) return;
       const geo = buildRouteRibbonGeometry(pts);
       // 벽에 가려지는 부분: 흐리게 (깊이 무시) → 그 위에 보이는 부분: 진하게 (깊이 사용)
@@ -6776,6 +6782,9 @@
       visible.renderOrder = 21;
       hidden.frustumCulled = visible.frustumCulled = false;   // 셰이더가 화면에서 두께를 늘리므로 경계 상자 판정을 끈다
       hidden.userData.floor = visible.userData.floor = floor;
+      if (look) {   // 경유지 구간: 색·비키기 (renderIndoorRoute)
+        [hidden, visible].forEach(m => { m.material.uniforms.uColor.value.set(look.color); m.userData.shiftPx = look.shiftPx; });
+      }
       routeGroup.add(hidden, visible);
     }
 
@@ -6887,20 +6896,22 @@
       if (indoorRoute) {
         const segs = indoorRoute.segments;
         const lift = p => ({ x: p.x, y: p.y + 0.12, z: p.z });
+        const multiLeg = (indoorRoute.viaStops || 0) > 0;
         segs.forEach((seg, k) => {
           const pts = routeDisplayPoints(seg).map(lift);
-          addRouteRibbon(pts, seg.floor);
+          const look = multiLeg ? { color: routeLegColor(seg.leg), shiftPx: ROUTE_LEG_SHIFT_PX } : null;
+          addRouteRibbon(pts, seg.floor, look);
           // 다음 층으로 넘어가는 구간: 계단·에스컬레이터 경사면을 직선으로 끝까지 (routeTransferPoints)
           const next = segs[k + 1];
           if (next && seg.exit && next.entry && seg.points.length && next.points.length) {
             const tr = routeTransferPoints(seg, next);
             if (tr.vertical) {
-              if (routeOverviewOn) addRouteRibbon(tr.points.map(lift), seg.floor);   // 엘리베이터(·지금 임시 연결점): 전체 보기에서만 세로 선
+              if (routeOverviewOn) addRouteRibbon(tr.points.map(lift), seg.floor, look);   // 엘리베이터(·지금 임시 연결점): 전체 보기에서만 세로 선
             } else {
               // 층별 보기: 앞 층에서도 경사면 끝까지, 다음 층에서도 경사면 처음부터 (반만 그리면 중간에서 끊겨 뛰어내린 것처럼 보였다)
               const tp = tr.points.map(lift);
-              addRouteRibbon(tp, seg.floor);
-              if (!routeOverviewOn) addRouteRibbon(tp, next.floor);
+              addRouteRibbon(tp, seg.floor, look);
+              if (!routeOverviewOn) addRouteRibbon(tp, next.floor, look);
             }
           }
           const first = pts[0], last = pts[pts.length - 1];
@@ -6941,6 +6952,7 @@
       const scaleOne = o => {
         if (o.material && o.material.uniforms) {
           o.material.uniforms.uWidthPx.value = o.userData.widthPx || ROUTE_WIDTH_PX;   // 06 강조선은 더 굵게
+          if (o.material.uniforms.uShiftPx) o.material.uniforms.uShiftPx.value = o.userData.shiftPx || 0;
           o.material.uniforms.uResolution.value.set(viewW, viewH);
           const geo = o.geometry;
           if (!doneGeo.has(geo) && geo.userData.routePoints) {
@@ -7022,6 +7034,11 @@
     const routePick = { start: null, end: null, via: [], picking: null };
     const ROUTE_VIA_MAX = 5;   // 2026-12-06 사용자 요청으로 3 → 5
     const ROUTE_VIA_COLOR = "#0d9488";
+    // 경유지가 있으면 구간마다 선 색을 바꾸고(출발→경유1 파랑, 경유1→다음 보라 …), 선을 진행 방향 오른쪽으로 ROUTE_LEG_SHIFT_PX 비켜 그린다.
+    // 갔다가 같은 길로 되돌아 나오면 두 선이 서로 반대쪽으로 비켜 나란히 보인다 (2026-12-17 사용자 요청: 겹쳐서 구분이 안 됐다)
+    const ROUTE_LEG_COLORS = ["#2563eb", "#9333ea", "#db2777", "#0891b2", "#16a34a", "#ca8a04"];
+    const ROUTE_LEG_SHIFT_PX = 4.5;
+    const routeLegColor = (leg) => ROUTE_LEG_COLORS[(leg || 0) % ROUTE_LEG_COLORS.length];
     let routeModeOn = false;
     let routeError = null;          // 마지막 계산 실패 안내
     let routeBusy = false;          // 계산 중
@@ -7185,7 +7202,31 @@
 
     // 출발 → 경유지들 → 도착을 다리(leg)마다 planIndoorRoute로 계산해 이어 붙인다.
     // 다리 경계 구간에 viaEnd(그 다리의 마지막 구간: 경유지 도착) / viaStart(다음 다리 첫 구간: 경유지 출발) = { index, label }을 단다.
+    // 경유지를 넣으면 계단·에스컬레이터 선택이 통째로 바뀌어 매번 다른 길처럼 느껴졌다 (2026-12-17 사용자 요청).
+    // → 경유지 없는 길이 쓰는 연결점만으로도 가 보고, 걸리는 시간이 ROUTE_VIA_KEEP_RATIO 배 + ROUTE_VIA_KEEP_SEC 안이면 그 길을 쓴다.
+    // avoid는 planIndoorRoute와 같다(null = 고장 무시, 객체 = 그것만 피함). undefined(자동)면 이 비교는 하지 않는다
+    const ROUTE_VIA_KEEP_RATIO = 1.1;
+    const ROUTE_VIA_KEEP_SEC = 10;
+    const routeConnectorIds = (r) => new Set(r.segments.flatMap(sg => [sg.exit && sg.exit.connector, sg.entry && sg.entry.connector]).filter(Boolean).map(c => c.id));
+    const routeCompareSec = (r) => r.length / ROUTE_WALK_SPEED + (r.transfers || 0) * ROUTE_TRANSFER_SEC;
     async function planRouteWithVia(start, via, end, avoid) {
+      const free = await planRouteLegs(start, via, end, avoid);
+      if (!via.length || free.error || avoid === undefined) return free;
+      const base = await planRouteLegs(start, [], end, avoid);
+      if (base.error) return free;
+      const keep = routeConnectorIds(base);
+      const used = routeConnectorIds(free);
+      if ([...used].every(id => keep.has(id))) return free;   // 이미 같은 계단·에스컬레이터
+      await loadFloorConnectors();
+      const limited = {
+        connectors: new Set([...(avoid ? avoid.connectors : []), ...FLOOR_CONNECTORS.map(c => c.id).filter(id => !keep.has(id))]),
+        areas: avoid ? avoid.areas : {},
+        key: avoid ? avoid.key : "",
+      };
+      const kept = await planRouteLegs(start, via, end, limited);
+      return !kept.error && routeCompareSec(kept) <= routeCompareSec(free) * ROUTE_VIA_KEEP_RATIO + ROUTE_VIA_KEEP_SEC ? kept : free;
+    }
+    async function planRouteLegs(start, via, end, avoid) {
       const pts = [start, ...via, end];
       const segments = [];
       let length = 0, transfers = 0;
@@ -7201,7 +7242,7 @@
           const a = k === 0 ? "출발" : `경유 ${k}`, b = k + 1 === pts.length - 1 ? "도착" : `경유 ${k + 1}`;
           return { error: `${a} → ${b}: ${r.error}` };
         }
-        const segs = r.segments.map(sg => ({ ...sg }));
+        const segs = r.segments.map(sg => ({ ...sg, leg: k }));   // leg = 몇 번째 구간(출발→경유1 = 0): 구간마다 선 색 (routeLegColor)
         if (k > 0) segs[0].viaStart = { index: k, label: pts[k].label };
         if (k + 1 < pts.length - 1) segs[segs.length - 1].viaEnd = { index: k + 1, label: pts[k + 1].label };
         segments.push(...segs);
@@ -7443,6 +7484,22 @@
         row.append(dot, text, rm);
         return row;
       }));
+      // 선 색 범례 (경유지가 있고 경로가 나왔을 때): '출발 → 경유 1'은 파랑, '경유 1 → 도착'은 보라 … (renderIndoorRoute와 같은 색)
+      if (routePick.via.length && indoorRoute && !routeBusy && (indoorRoute.viaStops || 0) > 0) {
+        const names = ["출발", ...routePick.via.map((_, k) => `경유 ${k + 1}`), "도착"];
+        const legend = document.createElement("div");
+        legend.className = "route-leg-legend";
+        legend.setAttribute("aria-label", "구간별 선 색");
+        for (let k = 0; k + 1 < names.length; k++) {
+          const item = document.createElement("span");
+          item.className = "route-leg-item";
+          const bar = document.createElement("i");
+          bar.style.background = routeLegColor(k);
+          item.append(bar, `${names[k]} → ${names[k + 1]}`);
+          legend.append(item);
+        }
+        viaList.append(legend);
+      }
 
       // '＋ 경유지 추가' (최대 ROUTE_VIA_MAX곳). 누른 뒤 지도를 탭하면 목록 끝에 들어간다 (handleRouteMapTap)
       const viaAdd = document.getElementById("route-via-add");
@@ -7784,6 +7841,7 @@
       m.frustumCulled = false;
       m.userData.floor = st.floor;
       m.userData.widthPx = GUIDE_HIGHLIGHT_WIDTH_PX;
+      if (indoorRoute && (indoorRoute.viaStops || 0) > 0) m.userData.shiftPx = ROUTE_LEG_SHIFT_PX;   // 경유지 구간 선과 같은 자리
       routeGroup.add(m);
     }
 
