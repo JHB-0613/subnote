@@ -10,3 +10,9 @@ design/*.pdf
 
 # 노선도 원본 16000px(9MB). 확대용 조각은 tools/make_metro_tiles.py로 metro-tiles/에 만든다 (2026-12-16)
 metroimg.png
+
+# 강남역 참고 자료 원본 (사용자가 준 안내도·상가 목록, 앱이 읽지 않음, 2026-12-17)
+reference/gangnam/2호선강남역안내도.png.webp
+reference/gangnam/sinbundang-shopping-map.png
+reference/gangnam/상가구역.txt
+reference/gangnam/신분당선_상가목록_B1.txt
