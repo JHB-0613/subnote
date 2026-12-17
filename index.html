@@ -1251,7 +1251,7 @@
     .ai-pin-card .pc-desc { font-size: 11px; color: #475569; margin-top: 2px; }
     .ai-pin-card .pc-go { margin-left: auto; color: #4f55c4; font-weight: 800; }
     /* 0.11 경로 후보 고르기 카드: 몸통(누르면 지도에서 보기) + 도착·경유 버튼 */
-    .ai-choice-card { cursor: default; padding-right: 8px; }
+    .ai-choice-card { cursor: pointer; padding-right: 8px; }
     .ai-choice-body { flex: 1; min-width: 0; border: none; background: none; padding: 0; text-align: left; font: inherit; cursor: pointer; }
     .ai-choice-actions { display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; }
     .ai-choice-btn {
@@ -2314,7 +2314,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17b</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17c</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -3976,7 +3976,9 @@
           + (onWay && i === 0 ? " · 가장 짧은 동선" : "");
         body.appendChild(makeEl("div", "pc-meta", `${pl.floor} · ${pl.type}${dist}`));
         if (pl.near) body.appendChild(makeEl("div", "pc-desc", pl.near));
-        body.onclick = (ev) => { ev.stopPropagation(); goToAiPlace(pl.id); };   // 시설 창으로 확인 → 닫으면 후보 목록으로
+        // 카드 어디를 눌러도(왼쪽 배지·여백 포함) 시설 창으로 확인 → 닫으면 후보 목록으로. '도착'·'경유' 버튼만 따로 동작한다.
+        // (2026-12-17 사용자 보고: 예전엔 가운데 글자 버튼만 눌려서 배지·여백을 누르면 아무 일도 없었다. 글자 버튼은 키보드용으로 남김)
+        card.onclick = (ev) => { ev.stopPropagation(); goToAiPlace(pl.id); };
         card.appendChild(body);
         const btns = makeEl("div", "ai-choice-actions");
         const mk = (kind, text) => {
