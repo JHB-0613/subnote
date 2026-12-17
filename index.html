@@ -2314,7 +2314,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17e</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17f</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -3471,6 +3471,16 @@
 
     function toggleAiCapsule() {
       const isExpanded = aiCapsule.classList.contains("expanded");
+      // 펼친 채 입력칸에 글이 있으면 AI 버튼 = 보내기 (2026-12-17 사용자 요청). 비어 있으면 예전처럼 접기만
+      const query = isExpanded ? aiQueryInput.value.trim() : "";
+      if (query) {
+        cancelVoiceInput("indoor");   // 듣는 중이었으면 멈추고(보내지 않음) 지금까지 입력칸에 있던 글로 보낸다
+        aiQueryInput.value = "";
+        aiCapsule.classList.remove("expanded");
+        aiQueryInput.blur();
+        submitAiQuery(query);
+        return;
+      }
       if (isExpanded) {
         cancelVoiceInput("indoor");   // 접으면 듣던 음성도 멈춘다 (보내지 않음)
         aiCapsule.classList.remove("expanded");

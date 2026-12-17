@@ -147,7 +147,7 @@
 
 ## 5. AI 대화 안내
 
-홈 화면의 질문 칸(강남역 실내 지도로 들어가서 답을 보여 준다) 또는 실내 화면 하단 AI 입력창에서 질문하면 Vercel 백엔드(`https://subnote-ai.vercel.app/api/chat`)가 **OpenAI(`gpt-6.1-terra`)**로 답한다.
+홈 화면의 질문 칸(강남역 실내 지도로 들어가서 답을 보여 준다) 또는 실내 화면 하단 AI 입력창(AI 버튼으로 펼치고, 글을 쓴 뒤 Enter나 **AI 버튼을 한 번 더** 누르면 보낸다. 비어 있으면 AI 버튼은 접기)에서 질문하면 Vercel 백엔드(`https://subnote-ai.vercel.app/api/chat`)가 **OpenAI(`gpt-6.1-terra`)**로 답한다.
 공급자는 Vercel 환경변수 `AI_PROVIDER`(`openai` | `gemini`)로 고르며, 바꿔도 앱(프론트)은 수정하지 않는다.
 
 * **통신 규격**: `schemas/ai-chat.v0.json` (현재 `schemaVersion` "0.13"). 요청에는 현재 층·모드, 분류 체계, 강남역 핀 목록(좌표·사진 제외), 층 연결점 목록, **배치도 시설 목록**, 경로 찾기에서 찍어 둔 출발 지점이 실린다.
