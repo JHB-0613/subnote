@@ -1008,6 +1008,13 @@
     .route-via-add[hidden] { display: none; }
     .route-via { display: flex; align-items: center; gap: 10px; border: 1.5px solid #99f6e4; background: #f0fdfa; border-radius: 12px; padding: 6px 6px 6px 10px; }
     .route-via .route-point-text { flex: 1; }
+    /* 계단 없이 버튼 (2026-12-17): 켜면 남색 */
+    .route-step-free {
+      align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--sn-line, #d9dce6);
+      background: #fff; color: #333; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .route-step-free.on { background: var(--sn-navy, #1f2a5c); border-color: var(--sn-navy, #1f2a5c); color: #fff; }
     .route-leg-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 2px 4px 0; font-size: 11px; color: #475569; }
     .route-leg-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
     .route-leg-item i { display: inline-block; width: 16px; height: 4px; border-radius: 2px; }
@@ -2050,6 +2057,8 @@
         <!-- 고장·통제 (2026-12-11): 확인된 막힌 곳을 지나면 '피해서 가는 길'·'원래 길' 고르기, 경고 줄 -->
         <div class="route-options" id="route-options" role="group" aria-label="경로 고르기" hidden></div>
         <ul class="route-warnings" id="route-warnings" hidden></ul>
+        <!-- 계단 없이 (2026-12-17): 켜면 층 이동은 엘리베이터만 (toggleRouteStepFree, routePick.stepFree) -->
+        <button type="button" class="route-step-free" id="route-step-free" onclick="toggleRouteStepFree()" aria-pressed="false"><span aria-hidden="true">♿</span> 계단 없이 (엘리베이터만)</button>
         <div class="route-points">
           <button type="button" class="route-point" id="route-point-start" onclick="setRoutePicking('start')" aria-pressed="false">
             <span class="route-dot start" aria-hidden="true"></span>
@@ -2314,7 +2323,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17f</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17g</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2338,7 +2347,7 @@
     // - 둘 중 하나라도 비워두면 '체험 모드': 이 브라우저(localStorage)에만 저장하는 가짜 서버로 동작한다 (UI 개발·시연용).
     const SUPABASE_URL = "https://ieoewgtbspxwtvzrvbad.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_UfH3YIaSa7FbjzUWBoxlow_uc0xLesw";   // Publishable key (공개용)
-    const AI_SCHEMA_VERSION = "0.13";
+    const AI_SCHEMA_VERSION = "0.14";
 
     /* ========================================================
        1. 토스트 알림 헬퍼
@@ -3174,6 +3183,7 @@
       mainView.classList.remove("hidden");
       closeRouteMode();
       lastRouteStart = null;   // 다른 역·다음 방문에는 이어지지 않게 (closeRouteMode 뒤에)
+      routePick.stepFree = false;   // '계단 없이'는 이 역 실내 지도에 있는 동안만 (경로를 닫았다 다시 찾아도 유지)
       closePinModal();
       closeFacilitySheet();
       pendingFocusPlace = null;
@@ -3573,7 +3583,9 @@
             pinId: startRef.pinId ? String(startRef.pinId) : null,
             connectorId: startRef.connectorId || null,
             placeId: startRef.placeId || null,
-          } : null
+          } : null,
+          // 0.14: 경로 패널에서 '계단 없이'를 켜 둠 → 서버가 이어지는 길안내도 엘리베이터로
+          ...(routePick.stepFree ? { stepFree: true } : {})
         }
       };
     }
@@ -3836,9 +3848,14 @@
     }
     async function startAiIndoorRoute(action, replyText) {
       const resolveEndpoint = resolveAiEndpoint;
+      if (action.stepFree === true) routePick.stepFree = true;   // 0.14 '계단 없이' (끄는 것은 사용자가 패널에서)
       let to = null, from = null, via = [];
       try {
         to = await resolveEndpoint(action.to);
+        // 계단 없이: 출구는 지상까지 계단 → 가장 가까운 출구 쪽 엘리베이터로 (서버가 near로 못 고른 출구, 2026-12-17)
+        const toPl = routePick.stepFree && to && to.ref && to.ref.placeId ? findPlaceById(to.ref.placeId) : null;
+        const toEl = toPl && toPl.type === "출구" ? nearestExitElevator(toPl) : null;
+        if (toEl) to = await resolveEndpoint({ placeId: toEl.id });
         from = await resolveEndpoint(action.from);
         // 0.8: 경유지 (예: '엘리베이터에서 타르트집 들렀다 10번 출구') — 못 찾은 것은 빼고 순서대로
         const vias = Array.isArray(action.via) ? action.via.slice(0, ROUTE_VIA_MAX) : [];
@@ -3911,6 +3928,7 @@
     let aiChoiceSeq = 0;
     async function showAiRouteChoice(action) {
       const seq = ++aiChoiceSeq;
+      if (action.stepFree === true) routePick.stepFree = true;   // 0.14: 후보 거리도 엘리베이터로 가는 길로
       await getStationPlaces("강남역").catch(() => []);
       const cands = action.candidates.map(c => c && c.placeId ? findPlaceById(c.placeId) : null).filter(Boolean);
       if (!cands.length) return false;
@@ -6118,7 +6136,7 @@
     const CONNECTOR_COST = {
       "에스컬레이터": { base: 10, perFloor: 12 },
       "계단": { base: 8, perFloor: 18 },
-      "엘리베이터": { base: 35, perFloor: 5 },   // 기다리는 시간을 감안
+      "엘리베이터": { base: 60, perFloor: 5 },   // 기다리는 시간을 감안 (2026-12-17 35 → 60: 계단 없이 길이 59m 아끼려고 엘리베이터를 한 번 더 갈아타고 2호선 개찰구 안을 지났다)
     };
     // 층 이동 한 번마다 더 얹는 비용 (2026-12-17 사용자 요청: 조금 짧다고 층을 한 번 더 오르내리는 길이 더 복잡하게 느껴졌다)
     const ROUTE_TRANSFER_PENALTY = 20;
@@ -6285,6 +6303,15 @@
       }
       // 지금 보이는 길이 지나는 고장·통제: 확인된 것(못 피했거나 원래 길을 골랐거나 경고만인 자리) + 확인 전
       const lines = [];
+      // 계단 없이: 출구는 지상까지 계단이라 가까운 출구 쪽 엘리베이터를 알린다 (2026-12-17)
+      if (routePick.stepFree) {
+        ["start", "end"].forEach(k => {
+          const pk = routePick[k], pl = pk && pk.ref && pk.ref.placeId ? findPlaceById(pk.ref.placeId) : null;
+          if (!pl || pl.type !== "출구") return;
+          const el = nearestExitElevator(pl);
+          lines.push(`${pl.name}에는 계단이 있어요.${el ? ` 계단 없이 지상과 오가려면 ${el.name}를 이용하세요.` : ""}`);
+        });
+      }
       // 피해서 가는 길을 보여 주는 중이면 왜 두 길인지 (AI 길안내도 이 패널에 나온다)
       if (routeOptions && routeOptions.choice === "avoid") {
         activeObstacleEffects().filter(e => e.type !== "warn" && routeHitsEffect(routeOptions.original, e))
@@ -6315,6 +6342,12 @@
         lines.forEach(t => { const li = document.createElement("li"); li.textContent = t; warn.append(li); });
         warn.hidden = false;
       }
+    }
+    // 출구에서 가장 가까운 '출구 쪽 엘리베이터'(B1의 2호선·신분당선 층 이동 엘리베이터가 아닌 것, 예: 엘리베이터 (북서, 9·10번 출구 쪽))
+    function nearestExitElevator(exit) {
+      const list = (stationPlacesList["강남역"] || []).filter(p => p.type === "엘리베이터" && p.floor === exit.floor
+        && !/^(2호선|신분당선)/.test(p.name) && Number.isFinite(p.routeX));
+      return list.sort((a, b) => Math.hypot(a.routeX - exit.routeX, a.routeZ - exit.routeZ) - Math.hypot(b.routeX - exit.routeX, b.routeZ - exit.routeZ))[0] || null;
     }
     function chooseRouteOption(key) {
       if (!routeOptions || routeOptions.choice === key) return;
@@ -6384,13 +6417,28 @@
 
     // avoid: 고장·통제로 피할 것 { connectors:Set(id), areas:{층:[{x,z,r}]}, key } | null(피하지 않음).
     // 생략하면(undefined) 지금 확인된 고장·통제를 피하고, 그러면 길이 없을 때는 피하지 않은 길을 돌려준다 (걸리는 시간·AI 후보 거리)
+    // 계단 없이 (2026-12-17 사용자 요청: '계단 없는 길'을 물어도 계단·에스컬레이터로 안내했다): 층 이동은 엘리베이터만.
+    // 엘리베이터가 아닌 연결점(계단·에스컬레이터, '계단·에스컬레이터'로 묶인 자리)을 avoid.connectors로 막는다
+    function stepFreeAvoid() {
+      return { connectors: new Set((FLOOR_CONNECTORS || []).filter(c => c.type !== "엘리베이터").map(c => c.id)), areas: {}, key: "" };
+    }
+    function mergeAvoid(a, b) {
+      if (!a) return b || null;
+      if (!b) return a;
+      const areas = {};
+      [a, b].forEach(x => Object.entries(x.areas || {}).forEach(([f, list]) => { areas[f] = [...(areas[f] || []), ...list]; }));
+      return { connectors: new Set([...a.connectors, ...b.connectors]), areas, key: JSON.stringify(areas) };
+    }
     async function planIndoorRoute(start, end, avoid) {
       if (avoid === undefined) {
         await loadFloorConnectors();
-        const auto = obstacleAvoid(activeObstacleEffects());
+        const sf = routePick.stepFree ? stepFreeAvoid() : null;   // '계단 없이'를 켰으면 걸리는 시간·AI 후보 거리도 엘리베이터 길로
+        const auto = mergeAvoid(sf, obstacleAvoid(activeObstacleEffects()));
         if (!auto) return planIndoorRoute(start, end, null);
         const r = await planIndoorRoute(start, end, auto);
-        return r.error ? planIndoorRoute(start, end, null) : r;
+        if (!r.error) return r;
+        if (sf && auto !== sf) { const r2 = await planIndoorRoute(start, end, sf); if (!r2.error) return r2; }
+        return planIndoorRoute(start, end, null);
       }
       const gridFor = async (f) => avoidNavGrid(await loadNavGrid(f), avoid && avoid.areas[f], avoid && avoid.key);
       if (start.floor === end.floor) {
@@ -7053,7 +7101,8 @@
     }
     const ROUTE_FIT_MIN_ZOOM = 0.2; // 경로 맞춤 때 최소 배율 (사용자 축소 한계 INDOOR_MIN_ZOOM 0.45보다 더)
     // 지점 = { floor, x, y, z, label, ref }. via = 경유지 목록(순서대로 들른다, 최대 ROUTE_VIA_MAX곳) — 2026-12-03 사용자 요청
-    const routePick = { start: null, end: null, via: [], picking: null };
+    // stepFree = 계단 없이(엘리베이터만, 2026-12-17). 패널 버튼·AI(0.14 stepFree)로 켜고, 실내 지도에서 나가면 끈다
+    const routePick = { start: null, end: null, via: [], picking: null, stepFree: false };
     const ROUTE_VIA_MAX = 5;   // 2026-12-06 사용자 요청으로 3 → 5
     const ROUTE_VIA_COLOR = "#0d9488";
     // 경유지가 있으면 구간마다 선 색을 바꾸고(출발→경유1 파랑, 경유1→다음 보라 …), 선을 진행 방향 오른쪽으로 ROUTE_LEG_SHIFT_PX 비켜 그린다.
@@ -7161,6 +7210,12 @@
       updateRoutePanel();
     }
 
+    // 경로 패널 '계단 없이' 버튼 (2026-12-17)
+    function toggleRouteStepFree() {
+      routePick.stepFree = !routePick.stepFree;
+      showToast(routePick.stepFree ? "계단·에스컬레이터 없이 엘리베이터로 가는 길을 찾아요" : "계단·에스컬레이터도 쓰는 길을 찾아요");
+      if (routePick.start && routePick.end) recomputePickedRoute(); else updateRoutePanel();
+    }
     function swapRoutePoints() {
       [routePick.start, routePick.end] = [routePick.end, routePick.start];
       routePick.via.reverse();   // 거꾸로 가면 경유 순서도 거꾸로
@@ -7289,9 +7344,11 @@
         try {
           // 고장·통제(2026-12-11): 원래 길이 확인된 막힌 곳을 지나면 피해서 가는 길도 계산해 둘 다 보여 준다
           await loadFloorConnectors();
-          r = await planRouteWithVia(start, routePick.via, end, null);
+          const sf = routePick.stepFree ? stepFreeAvoid() : null;   // 계단 없이: 계단·에스컬레이터는 처음부터 빼고 계산
+          r = await planRouteWithVia(start, routePick.via, end, sf);
+          if (r.error && sf && /찾지 못했어요/.test(r.error)) r = { error: "엘리베이터만으로 가는 길을 찾지 못했어요. 아래 '계단 없이'를 끄면 계단·에스컬레이터 길을 볼 수 있어요." };
           const eff = activeObstacleEffects().filter(e => e.type !== "warn");
-          if (!r.error && eff.some(e => routeHitsEffect(r, e))) alt = await planRouteWithVia(start, routePick.via, end, obstacleAvoid(eff));
+          if (!r.error && eff.some(e => routeHitsEffect(r, e))) alt = await planRouteWithVia(start, routePick.via, end, mergeAvoid(sf, obstacleAvoid(eff)));
         }
         catch (err) { console.warn("[경로] 계산 실패:", err); r = { error: "지도를 불러오지 못해 경로를 계산하지 못했어요." }; }
         if (token !== routeCalcToken) return;   // 그사이 다른 지점을 골랐다
@@ -7545,7 +7602,7 @@
         const min = routeMinutes(indoorRoute);
         const v = routePick.via.length;
         const guideN = buildRouteGuideSteps(indoorRoute).length;
-        const meta = `약 ${m}m` + (v ? ` · 경유 ${v}곳(들르는 시간 +${Math.round(v * ROUTE_VIA_STOP_SEC / 60)}분)` : "") + (t ? ` · 층 이동 ${t}번` : "") + (guideN ? ` · ${guideN}단계 안내` : "");
+        const meta = `약 ${m}m` + (routePick.stepFree ? " · 계단 없이" : "") + (v ? ` · 경유 ${v}곳(들르는 시간 +${Math.round(v * ROUTE_VIA_STOP_SEC / 60)}분)` : "") + (t ? ` · 층 이동 ${t}번` : "") + (guideN ? ` · ${guideN}단계 안내` : "");
         // 피그마 05: '11번 출구까지 약 1분' (이름 끝 괄호는 뺌) + 아래 작은 줄
         const dest = String((routePick.end && routePick.end.label) || "").replace(/\s*\(.*\)\s*$/, "").trim();
         const title = document.createElement("span");
@@ -7560,6 +7617,9 @@
         summary.dataset.mini = `${dest ? dest + "까지 " : ""}약 ${min}분 · ${meta}`;
       }
       summary.hidden = !summary.dataset.mini;
+      const sfBtn = document.getElementById("route-step-free");
+      sfBtn.setAttribute("aria-pressed", String(!!routePick.stepFree));
+      sfBtn.classList.toggle("on", !!routePick.stepFree);
       renderRouteObstacleUi();
 
       // 층을 넘는 경로: 층별 단계. 누르면 그 층으로, 지금 보는 층은 강조
@@ -7685,7 +7745,7 @@
         const ic = document.createElement("span");
         ic.className = "sn-step__icon";
         ic.setAttribute("aria-hidden", "true");
-        ic.appendChild(snIcon(GUIDE_ICONS[st.kind]));
+        ic.appendChild(snIcon(st.kind === "transfer" && /엘리베이터/.test(st.text) ? "icon-step-elevator.svg" : GUIDE_ICONS[st.kind]));   // 엘리베이터 층 이동은 엘리베이터 그림 (2026-12-17)
         const tx = document.createElement("span");
         tx.className = "sn-step__text";
         tx.textContent = (st.floor && indoorRoute.segments.length > 1 && !["transfer", "start", "end"].includes(st.kind) ? `[${st.floor}] ` : "") + st.text;
@@ -7832,7 +7892,7 @@
       const multi = indoorRoute && indoorRoute.segments.length > 1;
       document.getElementById("guide-status-text").textContent = `길 안내 중 · ${idx + 1} / ${steps.length}` + (multi && st.floor ? ` · ${st.floor}` : "");
       const icon = document.getElementById("guide-icon");
-      icon.replaceChildren(snIcon(GUIDE_STEP_ICONS[st.kind] || "icon-step-straight.svg"));
+      icon.replaceChildren(snIcon(st.kind === "transfer" && /엘리베이터/.test(st.text) ? "icon-step-elevator.svg" : GUIDE_STEP_ICONS[st.kind] || "icon-step-straight.svg"));
       icon.classList.toggle("is-right", st.kind === "right");
       document.getElementById("guide-title").textContent = st.text;
       document.getElementById("guide-next").textContent = next

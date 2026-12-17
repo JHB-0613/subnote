@@ -20,7 +20,7 @@
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
-const SCHEMA_VERSION = "0.13";
+const SCHEMA_VERSION = "0.14";
 // gpt-5-mini는 2026-12-11 OpenAI가 종료(model_not_found) → 공식 대체 모델 gpt-6.1-terra (2026-12-12)
 const DEFAULT_OPENAI_MODEL = "gpt-6.1-terra";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
@@ -156,7 +156,10 @@ export async function handleChatRequest(request, env) {
     }
   }
 
-  return json(toChatResponse(out, pins, readCategoryGroups(ctx), readConnectors(ctx), readPlaces(ctx), message, arrival), 200, cors);
+  // 0.14 계단 없이: 질문에 휠체어·유모차·'계단 없이' 등이 있거나 앱에서 이미 켜 둠(context.stepFree)
+  const stepFree = ctx.stepFree === true || STEP_FREE_RE.test(message);
+  if (stepFree) console.log("AI step-free", ctx.stepFree === true ? "context" : "message");
+  return json(toChatResponse(out, pins, readCategoryGroups(ctx), readConnectors(ctx), readPlaces(ctx), message, arrival, stepFree), 200, cors);
 }
 
 /* ---------------- 답변 블록 (규격 0.4) ---------------- */
@@ -763,6 +766,9 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     "- 현재 위치나 도착지에 맞는 배치도 시설·핀·연결점이 없으면 show_indoor_route를 넣지 말고 아직 앱에 등록되지 않았다고 말한다. 없는 id를 만들지 않는다.",
     "- ⚠️ replyText에 '지도에서 탭하면 경로를 그려 드릴게요'처럼 경로를 그려 준다고 말할 때는 반드시 show_indoor_route를 넣는다 (도착만 채우고 from은 null이어도 된다).",
     "  도착이 계단·에스컬레이터·엘리베이터면 toConnectorId에 [강남역 층 연결점]의 id를 넣는다 (예: '2호선 서쪽 에스컬레이터까지' → 그 이름의 id).",
+    "- 계단 없이(규격 0.14): 휠체어·유모차·큰 짐·'계단 없이·계단 말고·엘리베이터로만'처럼 계단을 못 쓰는 말이 있거나 [현재 상태]에 '계단 없이'가 켜져 있으면,",
+    "  출발·도착은 평소처럼 고르고(앱이 엘리베이터만으로 길을 계산한다) replyText는 '엘리베이터로 가는 경로를 표시했어요'처럼 쓴다. 계단·에스컬레이터로 가라고 말하지 않는다.",
+    "  출구는 지상까지 계단이라, 출구로 나가려면 그 출구에 가장 가까운 '엘리베이터 (…번 출구 쪽)' 시설을 도착으로 한다.",
     "- 고장·통제 신고(규격 0.12, 핀 줄 끝 '⚠️ 고장·통제 신고'): 사용자가 올린 고장·막힘이다. 길안내·시설 질문에서 같은 층의 그 시설(에스컬레이터·계단·엘리베이터·통로)과 관련되면",
     "  답변에 한 줄로 알린다. '확인됨'이면 '○○ 고장 신고가 확인돼 앱이 그곳을 피하는 길을 먼저 보여 줘요(원래 길도 고를 수 있어요)', '확인 전'이면 '확인 안 된 고장 신고가 있어요'.",
     "  경로를 바꾸려고 출발·도착·경유지를 다르게 고르지 않는다(피하는 길은 앱이 계산한다). 관련 없으면 말하지 않는다. 비상 상황이 아니므로 callout emergency·119 안내는 붙이지 않는다.",
@@ -846,6 +852,7 @@ function buildSystemPrompt(ctx, pins, webSearch) {
     routeStart ? `[현재 상태] 지도에서 찍은 출발 지점(현재 위치): ${routeStart.floor} ${routeStart.label}`
       + (routeStart.placeId && places.some(p => p.id === routeStart.placeId) ? ` (배치도 시설 id=${routeStart.placeId}${(p => p && p.near ? ", " + p.near : "")(places.find(p => p.id === routeStart.placeId))})` : "")
       : "[현재 상태] 지도에서 찍은 출발 지점: 없음",
+    ctx.stepFree === true ? "[현재 상태] 경로 찾기에서 '계단 없이(엘리베이터만)'가 켜져 있음" : "",
     "",
     "[강남역 시설 데이터] (강남역 질문에만 사용. 상황 > 시설 > id | 층 | 이름 | 설명)",
     formatPinsByCategory(groups, pins) || "(없음)",
@@ -1196,7 +1203,11 @@ const MAX_TO_OPTIONS = 10;
 const sbdSide = p => /^신논현/.test(p.name) ? "서쪽" : /^양재/.test(p.name) ? "동쪽" : "";   // 사용자 확인 2026-12-10
 // 신분당선 방면 이름(신논현·양재, 종점 신사·광교)만 말해도 신분당선 타러 가기 (2026-12-11: '광교 방면 타러 가고 싶어' → 경로 없이 답변만)
 const SBD_RIDE_RE = /신분당선[^.?!]{0,15}(타|탈|내려가|승강장)|(신사|신논현|광교|양재)\s*방면[^.?!]{0,15}(타|탈|내려가|승강장|가)/;
-const SBD_CAME_RE = /신분당선\s*(을|를)?\s*타고\s*(왔|와서|오는|온)|신분당선에서\s*내렸/;
+// '신분당선 승강장에서 9번 출구로'처럼 신분당선 쪽이 출발인 말도 (2026-12-17 시험: 도착이 신분당선 승강장으로 바뀌었다)
+const SBD_CAME_RE = /신분당선\s*(을|를)?\s*타고\s*(왔|와서|오는|온)|신분당선에서\s*내렸|신분당선\s*(승강장|타는\s*곳)\s*에서(?!\s*(타|탈))/;
+const SBD_FROM_RE = /신분당선\s*(승강장|타는\s*곳)\s*에서(?!\s*(타|탈))/;
+// 계단을 못 쓰는 말 (0.14 계단 없이, 2026-12-17 사용자 요청)
+const STEP_FREE_RE = /계단\s*(없이|없는|말고|빼고|피해|안\s*(쓰|타|가|거치)|못|이\s*힘들|이\s*어려|은\s*힘들|은\s*어려|은\s*못)|엘리베이터\s*(로|으로)?\s*만|엘리베이터\s*(타고|로)\s*(가|갈|이동)|휠체어|유모차|캐리어|큰\s*짐|무거운\s*짐|목발|다리\s*(가|를)?\s*(불편|아프|아파|다쳐|다친)|무릎\s*(이|가)?\s*(불편|아프|아파)|거동\s*(이|가)?\s*불편|교통\s*약자/;
 function destHintIn(message, allPlaces, keyword, usedIds, arrival = null) {
   const msg = noSpace(message);
   // 승강장은 출발과 같아도 된다 (잠실에서 와 교대 방면에 내려 꽃집에 들렀다가 다시 교대 방면을 탐)
@@ -1281,7 +1292,7 @@ function toRouteChoice(actions, message, allPlaces, arrival = null) {
   return { index: ri, act, destStation };
 }
 
-function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = [], message = "", arrival = null) {
+function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = [], message = "", arrival = null, stepFree = false) {
   const pins = isGangnam(out.aboutStation) ? allPins : [];
   const byId = new Map(pins.map(p => [String(p.id), p]));
   const places = isGangnam(out.aboutStation) ? allPlaces : [];
@@ -1619,7 +1630,7 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     const fromPlace = (() => { const r = actions.find(a => a.type === "show_indoor_route"); return r && r.from && r.from.placeId ? placeById.get(r.from.placeId) : null; })();
     const sideTxt = sbdFix.name === "신분당선 승강장" ? " 신논현 방면(신사행)은 승강장 서쪽, 양재 방면(광교행)은 동쪽 가장자리에서 타요." : ` ${sbdFix.name.replace(/\s*승강장.*$/, "")}은 승강장 ${sbdSide(sbdFix)} 가장자리에서 타요.`;
     const arrHead = arrival ? arrivalLead(arrival) + " " : "";
-    reply.text = `${arrHead}신분당선은 지하 4층 승강장에서 타요.${sideTxt} ${fromPlace ? fromPlace.name.replace(/\s*\(.*\)\s*$/, "") + "에서 " : ""}신분당선 계단·에스컬레이터로 내려가 승강장까지 가는 경로를 지도에 표시했어요.`;
+    reply.text = `${arrHead}신분당선은 지하 4층 승강장에서 타요.${sideTxt} ${fromPlace ? fromPlace.name.replace(/\s*\(.*\)\s*$/, "") + "에서 " : ""}${stepFree ? "엘리베이터로" : "신분당선 계단·에스컬레이터로"} 내려가 승강장까지 가는 경로를 지도에 표시했어요.`;
     out.blocks = null;
   }
   // 승강장을 바로잡았으면 답변 첫머리에 방면을 넣는다 (AI 글이 반대 방면이거나 방면이 없을 수 있어서)
@@ -1655,6 +1666,53 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
     if (side && !reply.text.includes(side)) {
       reply.text = `${reply.text.trim()} ${sp.name.replace(/\s*승강장.*$/, "")}은 승강장 ${side} 가장자리에서 타요.`;
       if (Array.isArray(out.blocks) && out.blocks.length) out.blocks = null;
+    }
+  }
+  // 신분당선 승강장에서 출발하는 말인데 AI가 출발을 비웠으면 채운다 (SBD_FROM_RE)
+  if (SBD_FROM_RE.test(message)) {
+    const r = actions.find(a => a.type === "show_indoor_route" || a.type === "choose_route_place");
+    const sp = allPlaces.find(p => p.type === "승강장" && p.name === "신분당선 승강장");
+    if (r && !r.from && sp && !(r.to && r.to.placeId === sp.id)) r.from = { placeId: sp.id };
+  }
+  // 0.14 계단 없이: 경로 명령에 stepFree를 달고(앱이 엘리베이터만으로 계산), 출구로 나가는 길은 출구 쪽 엘리베이터로 바꾼다.
+  // 답변 글의 '계단·에스컬레이터로'도 엘리베이터로 (2026-12-17 사용자 보고: '계단 없는 길'인데 계단·에스컬레이터로 안내)
+  if (stepFree) {
+    let exitNote = "";
+    const exitElevator = exit => {   // 출구 near 대신 엘리베이터 near의 그 출구 거리로 가장 가까운 것 (2호선·신분당선 층 이동 엘리베이터 빼고)
+      const nums = exitNumbersIn(exit.name);
+      let best = null, bestD = Infinity;
+      allPlaces.forEach(p => {
+        if (p.type !== "엘리베이터" || p.floor !== exit.floor || /^(2호선|신분당선)/.test(p.name)) return;
+        const byName = [...exitNumbersIn(p.name)].some(n => nums.has(n)) ? 0.5 : Infinity;
+        const fromNear = String(p.near || "").split("·").map(t => t.trim().match(/^(.*?)\s+([0-9]+)m$/)).filter(Boolean)
+          .filter(m => /출구/.test(m[1]) && [...exitNumbersIn(m[1])].some(n => nums.has(n))).map(m => Number(m[2]));
+        const d = Math.min(byName, ...fromNear);
+        if (d < bestD) { bestD = d; best = p; }
+      });
+      return best;
+    };
+    actions.forEach(a => {
+      if (a.type !== "show_indoor_route" && a.type !== "choose_route_place") return;
+      a.stepFree = true;
+      const ex = a.to && a.to.placeId ? placeById.get(a.to.placeId) || allPlaces.find(p => p.id === a.to.placeId) : null;
+      if (ex && ex.type === "출구") {
+        const el = exitElevator(ex);
+        if (el) { a.to = { placeId: el.id }; exitNote = `${ex.name}에는 계단이 있어서, 계단 없이 지상으로 나갈 수 있는 ${el.name}까지 안내해요.`; console.log("AI step-free exit", ex.id, "->", el.id); }
+        else exitNote = `${ex.name}에는 계단이 있어서, 계단 없이 지상으로 나갈 수 있는 가장 가까운 출구 엘리베이터까지 안내해요.`;   // 앱이 좌표로 가장 가까운 출구 엘리베이터로 바꾼다
+      }
+    });
+    const hasRoute = actions.some(a => a.type === "show_indoor_route" || a.type === "choose_route_place");
+    if (hasRoute) {
+      const fixTxt = t => typeof t !== "string" ? t : t.replace(/(신분당선\s*|2호선\s*)?(계단\s*·\s*에스컬레이터|계단이나\s*에스컬레이터|에스컬레이터|계단)\s*(으로|로|을\s*타고|를\s*타고|을\s*이용해|를\s*이용해)/g, "엘리베이터로");
+      reply.text = fixTxt(reply.text);
+      if (Array.isArray(out.blocks)) out.blocks = out.blocks.map(b => b && typeof b === "object" ? { ...b, ...(b.text ? { text: fixTxt(b.text) } : {}), ...(Array.isArray(b.items) ? { items: b.items.map(fixTxt) } : {}) } : b);
+      // 출구를 엘리베이터로 바꿨으면 AI 글('9번 출구까지 경로를 표시했어요')과 어긋나므로 서버 글로
+      if (exitNote) { reply.text = `${exitNote} 계단·에스컬레이터 없이 엘리베이터로만 가는 경로를 지도에 표시했어요.`; out.blocks = null; }
+      // 층을 옮기는 길인데 글에 엘리베이터 말이 없으면 덧붙인다 (같은 층이면 붙이지 않음)
+      const ra2 = actions.find(a => a.type === "show_indoor_route");
+      const flOf = ep => ep && ep.placeId ? (placeById.get(ep.placeId) || {}).floor : null;
+      const crosses = ra2 && flOf(ra2.from) && flOf(ra2.to) && flOf(ra2.from) !== flOf(ra2.to);
+      if (crosses && !/엘리베이터/.test(reply.text)) reply.text = `${reply.text.trim()} 계단·에스컬레이터 없이 엘리베이터로만 가는 길이에요.`;
     }
   }
   let blocks = sanitizeBlocks(out.blocks, byId, placeById).map(b => ({
