@@ -2314,7 +2314,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17c</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17e</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -4925,7 +4925,10 @@
         }
         const m = mats.get(g.label);
         cp.mesh.material = m.top;
-        cellParts(cp).forEach(o => { o.material = m.wall; });
+        // 칸(윗면·벽)을 누르면 그 가게를 고른 것처럼 (findShopCellLabel, 2026-12-17 사용자 요청). 시설 id = facilityItemsFromData와 같은 '층-번호'
+        const placeId = `${floor}-${data.facilities.indexOf(sh) + 1}`;
+        cp.mesh.userData.shopPlaceId = placeId;
+        cellParts(cp).forEach(o => { o.material = m.wall; o.userData.shopPlaceId = placeId; });
       });
       // 윤곽선 (2026-12-09 사용자 요청: 건물마다 얇은 선, 칸 색보다 어두운 색): 가게 칸(공실 포함) 윗면·벽의 테두리를
       // 선 하나(LineSegments, 꼭짓점 색)로 모은다 — 그리기 1번. 선 굵기는 WebGL에서 항상 1px. 칠하지 않은 칸(공실)은 회색 재질 복제에 polygonOffset만 준다
@@ -5393,6 +5396,9 @@
     }
 
     // 핀 크기: 2D·3D 모두 지도 크기 그대로(축소하면 핀도 같이 작아짐, 2026-12-13 사용자 요청 — 예전 2D는 1/zoom으로 크기 유지). 강조 핀은 여기에 튀어나옴 배율을 곱한다
+    // 단 2D는 확대해도 화면에서 PIN_2D_MAX_PX보다 커지지 않는다 (2026-12-17 사용자 요청: 최대 확대에서 핀이 화면을 꽉 채웠다 — 시설 핀(26×34px) 정도로)
+    const PIN_2D_SIZE_M = 4.8;    // create2DTopViewPin의 판 크기(m)
+    const PIN_2D_MAX_PX = 40;     // 2D 핀 판의 화면 최대 크기(px). 그림 둘레 여백이 있어 핀 모양은 시설 핀과 비슷하게 보인다
     function update2DPinsScaling() {
       if (!camera || !pins3DGroup) return;
       const target = highlightedPinId !== null
@@ -5402,9 +5408,13 @@
       const pop = getPinPopFactor();
       // 2D를 돌려도 바닥에 눕힌 핀 아이콘이 화면에서 똑바로 서게 카메라 방위각만큼 같이 돌린다
       const azimuth = (controls && currentIndoorMode === "2D") ? Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z) : 0;
+      // 2D 핀 판이 지금 화면에서 몇 px인지 (직교 카메라: 화면 높이 px ÷ 보이는 높이 m)
+      const viewH = renderer ? renderer.domElement.clientHeight : 0;
+      const pinPx = viewH && camera.isOrthographicCamera ? PIN_2D_SIZE_M * viewH * camera.zoom / (camera.top - camera.bottom) : 0;
+      const cap2D = pinPx > PIN_2D_MAX_PX ? PIN_2D_MAX_PX / pinPx : 1;
       pins3DGroup.children.forEach(pinMesh => {
         const is2D = !!(pinMesh.userData && pinMesh.userData.is2DPin);
-        const s = pinMesh === target ? pop : 1;
+        const s = (pinMesh === target ? pop : 1) * (is2D ? cap2D : 1);
         pinMesh.scale.set(s, s, s);
         if (is2D) pinMesh.rotation.set(-Math.PI / 2, 0, azimuth);
         if (is2D) pinMesh.renderOrder = pinMesh === target ? 30 : 25;   // 강조 핀을 다른 핀 위에 그린다
@@ -8867,6 +8877,15 @@
       }
       return best;
     }
+    // 가게 칸(색칠한 윗면·벽)을 눌렀으면 그 가게의 글자 Sprite (applyShopCellColors가 칸 메시에 shopPlaceId를 붙여 둠).
+    // 글자가 작거나 숨겨져 있어도 칸만 누르면 고를 수 있게. 맨 앞에 맞은 면이 가게 칸일 때만 (칸 밖 바닥·벽은 아님)
+    function findShopCellLabel(raycaster) {
+      if (!loadedStationModel || !facilityLabelGroup.children.length) return null;
+      const hit = raycaster.intersectObject(loadedStationModel, true)[0];
+      const id = hit && hit.object.userData.shopPlaceId;
+      const o = id ? findPlaceSprite(id) : null;
+      return o && o.userData.floor === activeFloor ? o : null;
+    }
     // 시설 글자 → 길안내 지점 { floor, x, y, z, label, ref }
     function facilityRoutePoint(o) {
       const f = o.userData.facility;
@@ -9636,7 +9655,7 @@
           if (routePick.picking) {
             // 핀을 정확히 눌렀으면 그 핀, 아니면 누른 곳 가까이(화면 ROUTE_SNAP_PX 안)에 핀·층 연결점이 있으면 그 지점으로 맞춘다
             // 시설 이름 글자를 눌렀으면 그 시설
-            const facLabel = tappedPin ? null : findFacilityLabelAt(e.clientX, e.clientY);
+            const facLabel = tappedPin ? null : (findFacilityLabelAt(e.clientX, e.clientY) || findShopCellLabel(raycaster));
             const facPt = facLabel ? facilityRoutePoint(facLabel) : null;
             const snap = tappedPin
               ? { pt: tappedPinMesh.position, label: tappedPin.title, ref: { pinId: tappedPin.id } }   // 핀 메시는 핀 바닥 위치에 놓여 있다 (syncPinsTo3D)
@@ -9667,7 +9686,8 @@
         }
 
         // 시설 이름 글자 → 출발·도착을 고르는 작은 창 (창이 열려 있을 때 다른 글자를 누르면 그 시설로 바뀜)
-        const facLabel = findFacilityLabelAt(e.clientX, e.clientY);
+        // 글자가 없으면 가게 칸(건물)을 눌렀는지 본다 → 그 가게 시설 창 (2026-12-17)
+        const facLabel = findFacilityLabelAt(e.clientX, e.clientY) || findShopCellLabel(raycaster);
         if (facLabel) { openFacilitySheet(facLabel); return; }
         if (facilitySheet.open) { closeFacilitySheet(); return; }   // 시설 창이 열린 채 빈 곳을 누르면 창만 닫는다
 
