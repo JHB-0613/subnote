@@ -1,0 +1,29 @@
+sub note 변경 기록 — 2026-12-19
+커밋 1개 (오래된 것부터)
+============================================================
+
+1. [21:27] AI 길안내는 공유 핀과 내 핀만 사용, 새 핀은 새로고침 없이 8초 안에 반영, 앱 버전 2026-12-19a
+   커밋 e98ebbc · 500₩
+
+   나만 보기 핀
+   - 서버 RLS(006)는 이미 남의 나만 보기 핀을 내려주지 않았지만, 로그인·로그아웃 때 핀을 다시
+     불러오지 않아 이전 계정의 나만 보기 핀이 메모리에 남아 지도와 AI 요청에 들어갔다.
+   - pinVisibleToMe(pin) = 공유(isPublic) 또는 내 핀(isMyPin). reloadPins가 이 기준으로 거르고,
+     buildAiRequest의 pins도 이것만 보낸다.
+   - applyAuthUser: 계정이 바뀌면 메모리 핀을 바로 거르고, AI 대화 기록(aiHistory)을 비우고,
+     reloadPins로 다시 받는다(첫 불러오기 전에는 안 함, accountReady).
+   - reloadPins는 pinLoadSeq로 늦게 끝난 예전 요청(로그아웃 전 계정)의 결과를 버린다.
+
+   새 핀 자동 반영
+   - syncPinsFromServer: 화면이 보이는 동안 PIN_SYNC_MS(8초)마다, 그리고 다른 앱에서 돌아오면 바로
+     Backend.pinsVersion(id·updated_at만)을 받아 pinRowsSig가 바뀌었을 때만 reloadPins.
+     새로 찍기·고치기·지우기 모두 반영. 체험 모드는 localStorage의 핀을 다시 읽는다.
+   - Supabase Realtime은 publication SQL이 필요해 쓰지 않음.
+
+   시험(미리보기, 실제 시험 계정, 끝나고 계정·핀 삭제): 내 나만 보기 핀은 로그인 중에만 AI 요청에
+   들어가고 로그아웃 직후 빠짐. 다른 클라이언트에서 찍은 공유 핀은 약 4초 뒤 지도·AI 요청에 보임,
+   남의 나만 보기 핀은 안 보임, 지운 핀은 다음 확인 때 사라짐.
+
+   바뀐 파일 (2개)
+    [수정] README.md
+    [수정] index.html
