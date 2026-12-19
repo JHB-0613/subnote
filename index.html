@@ -1784,6 +1784,67 @@
     .guide-sheet .sn-btn-square:disabled { opacity: 0.4; cursor: default; }
     .guide-sheet :is(button):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
     #indoor-view.guiding :is(.floating-tools-left, .floating-ai-capsule) { display: none; }
+
+    /* 노선도 길찾기 (2026-12-19): 출발·경유·도착 역 핀 + 노선을 따라 그린 선(#metro-route-svg, 노선도 픽셀 좌표) + 아래쪽 패널(#metro-panel) */
+    #metro-route-svg { position: absolute; left: 0; top: 0; width: 2000px; height: 2000px; pointer-events: none; overflow: visible; z-index: 40; }
+    #metro-route-svg .mr-casing { stroke: #ffffff; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.95; }
+    #metro-route-svg .mr-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    #metro-route-svg .mr-pin-label { font: 800 150px var(--sn-font, sans-serif); fill: #ffffff; text-anchor: middle; dominant-baseline: central; }
+    .metro-panel {
+      position: absolute; left: 16px; right: 16px; bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+      max-height: min(42%, 340px); overflow-y: auto; overscroll-behavior: contain;
+      background: #ffffff; border: 1px solid var(--border-color); border-radius: 24px;
+      padding: 12px 16px 14px; z-index: 96; box-shadow: 0 16px 36px rgba(0,0,0,0.14);
+      font-size: 13px; color: #1f2937; scrollbar-width: none; animation: slideUp 0.25s ease;
+    }
+    .metro-panel::-webkit-scrollbar { display: none; }
+    .metro-panel[hidden] { display: none; }
+    #main-view.station-selected .metro-panel { display: none; }
+    #main-view.metro-open :is(.map-actions, .zoom-controls) { display: none; }
+    .metro-panel-head { position: sticky; top: -12px; margin: -12px -16px 6px; padding: 12px 16px 6px; background: #ffffff; display: flex; align-items: center; gap: 8px; cursor: pointer; z-index: 2; }
+    .metro-panel-head strong { font-size: 15px; font-weight: 800; color: #0f172a; }
+    .metro-panel-head .metro-head-mini { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .metro-panel-head .sheet-close { margin-left: auto; }
+    .metro-panel:not(.collapsed) .metro-head-mini { visibility: hidden; }
+    .metro-panel.collapsed { overflow: hidden; padding-bottom: 8px; }
+    .metro-panel.collapsed > :not(.metro-panel-head) { display: none !important; }
+    .metro-panel.collapsed .metro-panel-head { margin-bottom: 0; }
+    .metro-ai { border-bottom: 1px solid #eef0f4; padding-bottom: 10px; margin-bottom: 10px; }
+    .metro-ai[hidden] { display: none; }
+    .metro-ai:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+    .metro-ai-label { font-size: 11px; font-weight: 800; color: var(--brand, #4f55c4); margin-bottom: 4px; }
+    .metro-pick[hidden], .metro-result[hidden] { display: none; }
+    .metro-pick-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+    .metro-role { flex: 0 0 auto; min-width: 34px; height: 22px; padding: 0 7px; border-radius: 11px; font-size: 11px; font-weight: 800; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+    .metro-role.start { background: #16a34a; } .metro-role.via { background: #f59e0b; } .metro-role.end { background: #dc2626; }
+    .metro-pick-name { flex: 1; min-width: 0; text-align: left; border: 1px solid #e5e7eb; background: #f8fafc; border-radius: 12px; padding: 8px 10px; font: inherit; font-size: 13px; font-weight: 700; color: #0f172a; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .metro-pick-name.empty { color: #94a3b8; font-weight: 600; }
+    .metro-pick-name.picking { border-color: var(--brand, #4f55c4); background: var(--brand-soft, #eef0ff); color: var(--brand, #4f55c4); }
+    .metro-pick-x { flex: 0 0 auto; border: 0; background: none; color: #94a3b8; font-size: 15px; cursor: pointer; width: 28px; height: 28px; }
+    .metro-pick-tools { display: flex; gap: 8px; margin-top: 4px; }
+    .metro-pick-tools button { border: 1px solid #e5e7eb; background: #ffffff; border-radius: 14px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 700; color: #334155; cursor: pointer; }
+    .metro-pick-hint { font-size: 12px; color: var(--brand, #4f55c4); font-weight: 700; margin-top: 6px; }
+    .metro-pick-hint:empty { display: none; }
+    .metro-result { margin-top: 10px; border-top: 1px solid #eef0f4; padding-top: 10px; }
+    .metro-summary { font-size: 15px; font-weight: 800; color: #0f172a; margin-bottom: 8px; }
+    .metro-pick[hidden] + .metro-result { border-top: 0; margin-top: 0; padding-top: 0; }
+    .metro-summary { display: flex; align-items: flex-start; gap: 8px; }
+    .metro-summary > span { flex: 1; min-width: 0; }
+    .metro-edit { flex: 0 0 auto; border: 1px solid #e5e7eb; background: #fff; border-radius: 12px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 700; color: #334155; cursor: pointer; }
+    .metro-summary small { display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-top: 2px; }
+    .metro-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .metro-steps li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
+    .metro-steps .ms-dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; border: 3px solid currentColor; background: #fff; }
+    .metro-steps .ms-body { flex: 1; min-width: 0; }
+    .metro-steps .ms-sub { display: block; font-size: 12px; color: #64748b; }
+    .metro-steps strong { color: #0f172a; font-weight: 800; }
+    .metro-error { color: #b91c1c; font-weight: 700; font-size: 12px; }
+    .metro-note { margin-top: 8px; font-size: 11px; color: #94a3b8; }
+    /* 역 카드의 출발·경유·도착 버튼 줄 */
+    .metro-role-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .metro-role-row button { flex: 1; border: 1px solid #e5e7eb; background: #ffffff; border-radius: 14px; padding: 9px 0; font: inherit; font-size: 13px; font-weight: 800; color: #334155; cursor: pointer; }
+    .metro-role-row button.end { background: var(--brand-grad); color: #fff; border-color: transparent; }
+    .suggestion-item.metro-suggest { background: var(--brand-soft, #eef0ff); color: var(--brand, #4f55c4); font-weight: 800; justify-content: flex-start; gap: 6px; }
   </style>
   <!-- 피그마 디자인 (2026-12-11, design/subnote-ui 패키지 → css/sn·img/sn). sn- 클래스만 쓰므로 기존 CSS와 이름이 겹치지 않는다.
        글꼴 Noto Sans KR은 프로젝트에 넣은 파일(글자 범위별로 나뉘어 화면에 나온 글자의 파일만 받음) -->
@@ -1830,6 +1891,8 @@
         <div id="map-wrapper">
           <img src="metroimg.webp" id="official-metro-img" alt="서울 지하철 노선도">
           <div id="metro-tiles" aria-hidden="true"></div>
+          <!-- 노선도 길찾기 선·출발/경유/도착 핀 (노선도 픽셀 좌표, renderMetroRouteLine) -->
+          <svg id="metro-route-svg" viewBox="0 0 2000 2000" aria-hidden="true"></svg>
 
           <!-- 역 선택 드롭 핀 -->
           <svg id="pin-general" class="map-pin" width="38" height="52" viewBox="0 0 384 512">
@@ -1875,15 +1938,45 @@
 
         <p class="station-card-desc" id="card-station-desc">층별 실내 지도와 사람들이 남긴 핀을 확인해 보세요.</p>
 
+        <!-- 노선도 길찾기 (2026-12-19): 이 역을 출발·경유·도착으로 -->
+        <div class="metro-role-row" role="group" aria-label="이 역으로 길찾기">
+          <button type="button" onclick="event.stopPropagation(); setMetroStopFromCard('start')">출발</button>
+          <button type="button" onclick="event.stopPropagation(); setMetroStopFromCard('via')">경유</button>
+          <button type="button" class="end" onclick="event.stopPropagation(); setMetroStopFromCard('end')">도착</button>
+        </div>
         <button class="btn-detail active-btn" id="btn-station-detail" onclick="enterIndoorView()">
           <span id="btn-detail-text">실내 지도 자세히 보기</span>
           <span id="btn-detail-arrow">→</span>
         </button>
       </div>
 
+      <!-- 노선도 길찾기 패널 (2026-12-19): 출발·경유·도착 역, 계산한 경로(방면·환승·정거장 수), 노선도 화면에서 받은 AI 답변 -->
+      <section class="metro-panel" id="metro-panel" hidden aria-labelledby="metro-panel-title">
+        <div class="metro-panel-head" id="metro-panel-head">
+          <strong id="metro-panel-title">노선 길찾기</strong>
+          <span class="metro-head-mini" id="metro-head-mini"></span>
+          <button type="button" class="sheet-close" onclick="event.stopPropagation(); closeMetroPanel()" aria-label="노선 길찾기 닫기"><img class="sn-icon" src="img/sn/icon-close.svg" alt=""></button>
+        </div>
+        <div class="metro-ai" id="metro-ai" hidden>
+          <div class="metro-ai-label" id="metro-ai-label">AI 어시스턴트</div>
+          <div class="ai-reply-text" id="metro-ai-text"></div>
+          <div class="ai-blocks" id="metro-ai-blocks"></div>
+          <div class="ai-sources" id="metro-ai-sources"></div>
+        </div>
+        <div class="metro-pick" id="metro-pick">
+          <div id="metro-pick-rows"></div>
+          <div class="metro-pick-tools">
+            <button type="button" id="metro-via-add" onclick="startMetroPick('via', -1)">＋ 경유역</button>
+            <button type="button" id="metro-swap" onclick="swapMetroEnds()">⇅ 출발·도착 바꾸기</button>
+          </div>
+          <div class="metro-pick-hint" id="metro-pick-hint" aria-live="polite"></div>
+        </div>
+        <div class="metro-result" id="metro-result" hidden aria-live="polite"></div>
+      </section>
+
       <div class="bottom-search-wrapper">
         <span style="font-size:15px; margin-right:8px; color:#9ca3af;">🔍</span>
-        <input type="text" id="main-search-box" class="search-input" placeholder="어느 역으로 가시나요?" oninput="onMainSearchInput(this.value)">
+        <input type="text" id="main-search-box" class="search-input" placeholder="어느 역으로 가시나요?" oninput="onMainSearchInput(this.value)" onkeydown="onMainSearchKey(event)" enterkeyhint="search">
         <button id="main-clear-search" style="border:none; background:none; color:#9ca3af; display:none; cursor:pointer;" onclick="clearMainSearch()">✕</button>
         <div class="search-suggestions" id="main-suggestions"></div>
       </div>
@@ -2323,7 +2416,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-19a</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-19b</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -2347,7 +2440,7 @@
     // - 둘 중 하나라도 비워두면 '체험 모드': 이 브라우저(localStorage)에만 저장하는 가짜 서버로 동작한다 (UI 개발·시연용).
     const SUPABASE_URL = "https://ieoewgtbspxwtvzrvbad.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_UfH3YIaSa7FbjzUWBoxlow_uc0xLesw";   // Publishable key (공개용)
-    const AI_SCHEMA_VERSION = "0.14";
+    const AI_SCHEMA_VERSION = "0.15";
 
     /* ========================================================
        1. 토스트 알림 헬퍼
@@ -2419,7 +2512,8 @@
             aliases: Array.isArray(data.aliases) ? data.aliases.map(String) : [],   // 괄호 안 이름·옛 이름 (총신대입구(이수) 등)
             x: data.x,
             y: data.y,
-            lines: data.lines || ["수도권전철"]
+            lines: data.lines || ["수도권전철"],
+            key   // stations.json 키 (같은 이름 다른 역 구분: 신촌역(2호선) 등). 노선도 길찾기(metro-lines.json)가 쓴다
           };
         });
 
@@ -2515,8 +2609,19 @@
       mainSuggestions.replaceChildren();
 
       const matched = STATIONS_LIST.filter(st => stationMatchesQuery(st, q));
+      // 역이 둘 이상 든 문장('교대역에서 잠실역 들러서 송파역') → 맨 위에 길찾기 줄 (Enter도 같음)
+      const routeParse = parseMetroRouteText(query);
+      if (routeParse && routeParse.hits.length >= 2) {
+        const item = document.createElement("div");
+        item.className = "suggestion-item metro-suggest";
+        item.textContent = "🧭 " + [routeParse.start, ...routeParse.via, routeParse.end].filter(Boolean).map(s => s.queryTerm).join(" → ") + " 길찾기";
+        item.onclick = () => applyMetroParse(routeParse);
+        mainSuggestions.appendChild(item);
+      }
 
-      if (matched.length === 0) {
+      if (matched.length === 0 && mainSuggestions.children.length) {
+        // 길찾기 줄만
+      } else if (matched.length === 0) {
         mainSuggestions.innerHTML = `<div style="padding:14px; text-align:center; color:#9ca3af; font-size:12px;">일치하는 역이 없습니다.</div>`;
       } else {
         matched.slice(0, 8).forEach(st => {
@@ -2531,7 +2636,7 @@
           badge.className = `badge ${getLineBadgeClass(primaryLine)}`;
           badge.textContent = formatLineName(primaryLine);
           item.append(nameWrap, badge);
-          item.onclick = () => selectStation(st);
+          item.onclick = () => pickOrSelectStation(st);
           mainSuggestions.appendChild(item);
         });
       }
@@ -2603,7 +2708,7 @@
           badges.appendChild(bd);
         });
         btn.appendChild(badges);
-        btn.onclick = () => { closeStationList(); selectStation(st); };
+        btn.onclick = () => { closeStationList(); pickOrSelectStation(st); };
         li.appendChild(btn);
         ul.appendChild(li);
       });
@@ -2673,6 +2778,7 @@
       clearTimeout(mapMoveTimer);
       mapMoveTimer = setTimeout(() => mapWrapper.classList.remove("moving"), animate ? 450 : 200);
       scheduleMetroTiles(animate ? 380 : 120);
+      syncMetroRouteScale();   // 노선도 길찾기 선 굵기·핀 크기
     }
 
     // ── 확대용 선명한 조각(2026-12-16) ──
@@ -2804,7 +2910,7 @@
     let lastMapTouchAt = 0;   // 터치 직후 따라오는 호환 마우스 이벤트는 무시(touchend의 preventDefault가 안 먹는 브라우저 대비)
     metroContainer.addEventListener("mousedown", (e) => {
       if (Date.now() - lastMapTouchAt < 800) return;
-      if (e.target.closest(".zoom-controls") || e.target.closest(".map-actions") || e.target.closest(".station-popup-card") || e.target.closest(".bottom-search-wrapper") || e.target.closest(".figma-header")) return;
+      if (e.target.closest(".zoom-controls") || e.target.closest(".map-actions") || e.target.closest(".station-popup-card") || e.target.closest(".metro-panel") || e.target.closest(".station-list-panel") || e.target.closest(".bottom-search-wrapper") || e.target.closest(".figma-header")) return;
       isDragging = true;
       isMovedDrag = false;
       downClientX = e.clientX; downClientY = e.clientY;
@@ -2828,7 +2934,7 @@
     let touchStartDist = 0, touchStartScale = 1.0, isTouching = false;
 
     metroContainer.addEventListener("touchstart", (e) => {
-      if (e.target.closest(".zoom-controls") || e.target.closest(".map-actions") || e.target.closest(".station-popup-card") || e.target.closest(".bottom-search-wrapper") || e.target.closest(".figma-header")) return;
+      if (e.target.closest(".zoom-controls") || e.target.closest(".map-actions") || e.target.closest(".station-popup-card") || e.target.closest(".metro-panel") || e.target.closest(".station-list-panel") || e.target.closest(".bottom-search-wrapper") || e.target.closest(".figma-header")) return;
 
       if (e.touches.length === 1) {
         isTouching = true;
@@ -2897,7 +3003,7 @@
 
     function handleMapClick(clientX, clientY) {
       const targetEl = document.elementFromPoint(clientX, clientY);
-      if (targetEl && (targetEl.closest(".station-popup-card") || targetEl.closest(".bottom-search-wrapper") || targetEl.closest(".zoom-controls") || targetEl.closest(".figma-header") || targetEl.closest(".map-support-chip") || targetEl.closest(".home-sheet"))) return;
+      if (targetEl && (targetEl.closest(".station-popup-card") || targetEl.closest(".metro-panel") || targetEl.closest(".station-list-panel") || targetEl.closest(".bottom-search-wrapper") || targetEl.closest(".zoom-controls") || targetEl.closest(".figma-header") || targetEl.closest(".map-support-chip") || targetEl.closest(".home-sheet"))) return;
 
       const rect = metroContainer.getBoundingClientRect();
       const mapX = (clientX - rect.left - panX) / scale;
@@ -2909,7 +3015,7 @@
         const d = Math.hypot(st.x - mapX, st.y - mapY);
         if (d < minDist) { minDist = d; nearest = st; }
       }
-      if (nearest) selectStation(nearest);
+      if (nearest) pickOrSelectStation(nearest);
     }
 
     /* ========================================================
@@ -3524,23 +3630,52 @@
     }
 
     // 질문 하나를 보내고 답을 그린다 (실내 화면 AI 입력창, 홈의 묻기 칸이 함께 쓴다)
+    // 노선도 화면(실내가 아닐 때)에서 물으면 답은 노선도 길찾기 패널(#metro-panel)에 (2026-12-19).
+    // 답이 강남역 실내 동작(핀·시설·실내 경로)이면 실내로 들어가 그 창에, 실내에서 물었는데 show_metro_route면 노선도로 나간다
+    const AI_INDOOR_ACTIONS = ["focus_pin", "focus_place", "show_indoor_route", "choose_route_place", "show_category"];
     async function submitAiQuery(query) {
       const seq = ++aiRequestSeq;
-      showAiLoading();
+      const onMap = indoorView.classList.contains("hidden");
+      if (onMap) showMetroAiLoading(); else showAiLoading();
       try {
         const request = await buildAiRequest(query);
         const raw = await requestAiChat(request);
         if (seq !== aiRequestSeq) return;
         const res = normalizeAiResponse(raw);
         // 길안내와 무관해 막힌 질문(off_topic)은 대화 기록에 넣지 않는다 (다음 질문 판단을 흐리지 않게)
-        if (res.intent !== "off_topic") aiHistory.push({ role: "user", text: query }, { role: "assistant", text: res.reply.text });
+        const metro = res.actions.find(a => a.type === "show_metro_route" && (a.from || a.to));
+        const indoorAct = res.actions.some(a => AI_INDOOR_ACTIONS.includes(a.type));
+        // 서버가 0.15 전이라 명령이 없어도 노선도에서 물은 질문에 출발·도착 역이 있으면 앱이 계산해 그린다
+        const local = !metro && onMap && !indoorAct ? parseMetroRouteText(query) : null;
+        const localRoute = local && local.start && local.end && /(가|갈|이동|경로|길|환승|갈아타|타고|정거장|까지|들러|들렀|경유|거쳐)/.test(query) ? local : null;
+        // 노선도 길찾기 답도 넣지 않는다 — 다음 강남역 질문을 '잠실역 …'으로 읽은 사례(2026-12-19)
+        if (res.intent !== "off_topic" && !metro && !localRoute) aiHistory.push({ role: "user", text: query }, { role: "assistant", text: res.reply.text });
         while (aiHistory.length > AI_HISTORY_LIMIT) aiHistory.shift();
+        if (metro || (onMap && !indoorAct)) {
+          if (!onMap) { closeAiReply(); exitIndoorView(); setHomeSheet(false); }
+          renderMetroAiReply(res);
+          if (metro) {
+            const stops = metroStopsFromAction(metro);
+            if (stops.start || stops.end) setMetroStops(stops);
+          } else if (localRoute) {
+            setMetroStops(localRoute);
+          }
+          return;
+        }
+        if (onMap) {
+          // 강남역 실내 답 → 실내로 들어가 그 창에 (노선도 패널의 AI 답은 치운다)
+          metroAiShown = false;
+          document.getElementById("metro-ai").hidden = true;
+          if (!metroHasStops()) closeMetroPanel();
+          openGangnamIndoor();
+        }
         renderAiReply(res);
         applyAiActions(res.actions, res.reply.text);
       } catch (err) {
         if (seq !== aiRequestSeq) return;
         console.warn("[AI] 요청 실패:", err);
-        renderAiReply({ reply: { text: "답변을 가져오지 못했습니다. 잠시 후 다시 시도해주세요." }, route: null, actions: [] });
+        const fail = { reply: { text: "답변을 가져오지 못했습니다. 잠시 후 다시 시도해주세요." }, route: null, actions: [] };
+        if (onMap) renderMetroAiReply(fail); else renderAiReply(fail);
       }
     }
 
@@ -3557,6 +3692,7 @@
       const blocked = blockedPlaces();   // 0.13 고장 신고가 가리키는 시설
       const pinPlace = new Map([...blocked].map(([id, b]) => [String(b.pin.id), id]));
       const startRef = routeModeOn && routePick.start && routePick.start.ref ? routePick.start.ref : {};
+      const metroHits = findMetroStationHits(message).slice(0, 8);
       return {
         schemaVersion: AI_SCHEMA_VERSION,
         message,
@@ -3586,7 +3722,9 @@
             placeId: startRef.placeId || null,
           } : null,
           // 0.14: 경로 패널에서 '계단 없이'를 켜 둠 → 서버가 이어지는 길안내도 엘리베이터로
-          ...(routePick.stepFree ? { stepFree: true } : {})
+          ...(routePick.stepFree ? { stepFree: true } : {}),
+          // 0.15: 질문에 나온 지하철역(나온 순서, role = 뒤에 붙은 말로 본 출발·경유·도착). 서버가 노선도 길찾기(show_metro_route)를 정한다
+          ...(metroHits.length ? { metroStations: metroHits.map(h => ({ name: h.name, lines: h.st.lines, ...(h.role ? { role: h.role } : {}) })) } : {})
         }
       };
     }
@@ -4355,12 +4493,576 @@
         .filter((n, i, arr) => arr.indexOf(n) === i);
     }
 
+    /* ========================================================
+       노선도 길찾기 (2026-12-19)
+       - metro-lines.json: 노선마다 역 순서 구간 { stations: [stations.json 키…], loop?(2호선 순환), oneway?(6호선 응암순환), name? }
+         (AI가 공개 노선 정보로 작성 → stations.json 이름·노선 대조 + 이웃 역 그림 거리로 검사, 2026-12-19)
+       - 경로: (역 키, 노선) 노드 다익스트라. 비용 = 정거장 1 + 환승 METRO_TRANSFER_COST. 같은 이름 다른 역(신촌·양평)은 고른 역 하나만
+       - 선: 탄 구간 역들의 노선도 x·y를 노선 색으로 잇는다(그림에 없는 역은 건너뜀)
+       - 방면·환승·정거장 수 글은 여기서 계산한다. AI·서버는 출발·경유·도착 역 이름만 준다(show_metro_route, 규격 0.15)
+    ======================================================== */
+    const METRO_LINE_COLORS = {
+      "01호선": "#0052A4", "02호선": "#00A84D", "03호선": "#EF7C1C", "04호선": "#00A5DE", "05호선": "#996CAC",
+      "06호선": "#CD7C2F", "07호선": "#747F00", "08호선": "#E6186C", "09호선": "#BDB092", "수인분당선": "#F5A200",
+      "신분당선": "#D4003B", "경의선": "#77C4A3", "공항철도": "#0090D2", "경춘선": "#0C8E72", "인천선": "#7CA8D5",
+      "인천2호선": "#ED8B00", "의정부경전철": "#FDA600", "용인경전철": "#509F22", "우이신설경전철": "#B0CE18",
+      "서해선": "#81A914", "김포도시철도": "#A17800", "신림선": "#6789CA", "경강선": "#0054A6", "GTX-A": "#9A6292"
+    };
+    const METRO_LINE_LABELS = { "경의선": "경의중앙선", "인천선": "인천1호선", "김포도시철도": "김포골드라인", "우이신설경전철": "우이신설선", "용인경전철": "용인에버라인" };
+    const METRO_TRANSFER_COST = 4.01;   // 환승 한 번 = 정거장 4개만큼 (같으면 환승이 적은 길, .01)
+    const METRO_VIA_MAX = 3;
+    const METRO_ROLE_TEXT = { start: "출발", via: "경유", end: "도착" };
+    const METRO_ROLE_COLOR = { start: "#16a34a", via: "#f59e0b", end: "#dc2626" };
+    // 흔한 낱말과 같은 역 이름: 문장에서는 '역'이나 길찾기 조사(에서·까지·으로…)가 붙을 때만 역으로 본다.
+    // METRO_WORD_ONLY_WITH_YEOK는 '역'이 붙을 때만 ('주차 가능해?'의 가능역, '시청에서'의 시청 등)
+    const METRO_COMMON_WORDS = new Set(["상동", "학동", "신흥", "수진", "금곡", "원당", "마산", "관악", "신길", "구일", "반월", "정자", "약수", "신사", "매봉", "대치", "보문", "안암", "강동", "목동", "개화", "양천", "흑석", "산성", "모란", "방이", "반포", "일원", "수서", "고덕", "명일", "망원", "상수", "대흥", "창신", "월곡", "역촌", "구산", "증산", "문정", "장지", "복정", "언주", "사평", "노들", "동작", "중화", "군자", "자양", "청담", "대청", "내방", "천왕", "철산", "상도", "신풍", "대림", "봉천", "서초", "방배", "강변", "구의", "성수", "용답", "용두", "문래", "아현", "도화", "주안", "간석", "백운", "동암", "오산", "화서", "세류", "기흥", "죽전", "보정", "서현", "수내", "미금", "도원", "독산", "녹번", "홍제", "옥수", "잠원", "응암", "길동", "마천", "거여", "신정", "발산", "화곡", "송정", "가양", "등촌", "염창", "삼전", "신내", "상봉", "면목", "중곡", "춘의", "남구로", "고잔", "정왕", "석수", "명학", "당정", "진위", "직산", "성환"]);
+    const METRO_WORD_ONLY_WITH_YEOK = new Set(["가능", "중앙", "시청", "오리", "도심", "신원", "중동", "남성", "대공원", "운동장", "장기", "사리", "금호", "도봉", "대방", "백석", "평내호평", "청명"]);
+    function metroLineLabel(line) { return METRO_LINE_LABELS[line] || formatLineName(line); }
+    function metroLineColor(line) { return METRO_LINE_COLORS[line] || "#64748b"; }
+
+    const metroRoute = { start: null, via: [], end: null, result: null };   // 역 = STATIONS_LIST 항목
+    let metroPicking = null;      // { role: "start"|"via"|"end", index } — 노선도 탭·검색으로 고를 자리
+    let metroAiShown = false;     // 패널에 AI 답변이 있다
+    let metroEditing = false;     // 경로가 나와도 역 고르는 줄을 펼쳐 둔다('경로 바꾸기'). 아니면 경로가 나오면 줄을 접어 지도를 덜 가린다
+    let metroRouteSeq = 0;
+    let metroGraph = null, metroGraphPromise = null;
+    let metroStationByKeyMap = null;
+
+    function metroStationByKey(key) {
+      if (!metroStationByKeyMap) metroStationByKeyMap = new Map(STATIONS_LIST.map(s => [s.key, s]));
+      return metroStationByKeyMap.get(key) || null;
+    }
+    // 고른 역 하나의 키 (같은 이름 다른 역 — 신촌역(2호선)·신촌역(경의중앙선) — 은 서로 다른 역이라 섞지 않는다)
+    function metroKeysFor(st) { return [st.key]; }
+    // 이름 → 역 (AI·서버가 준 이름). '역'·띄어쓰기 무시, 괄호 이름(aliases)도. 같은 이름이면 노선도 그림에 있는 쪽
+    function metroStationByName(name) {
+      const n = normStationQuery(String(name || "").replace(/역$/, ""));
+      if (!n) return null;
+      const all = STATIONS_LIST.filter(s => [s.queryTerm, ...(s.aliases || [])].some(t => normStationQuery(t) === n));
+      return all.find(stationOnMap) || all[0] || null;
+    }
+
+    function loadMetroGraph() {
+      if (metroGraph) return Promise.resolve(metroGraph);
+      if (!metroGraphPromise) metroGraphPromise = (async () => {
+        const res = await fetch("metro-lines.json");
+        if (!res.ok) throw new Error("metro-lines.json 로드 실패");
+        const data = await res.json();
+        const adj = new Map(), byKey = new Map();
+        const node = (key, line) => {
+          const id = key + "|" + line;
+          if (!adj.has(id)) {
+            adj.set(id, []);
+            if (!byKey.has(key)) byKey.set(key, []);
+            byKey.get(key).push(id);
+          }
+          return id;
+        };
+        Object.entries(data.lines || {}).forEach(([line, segs]) => segs.forEach((sg, si) => {
+          const s = sg.stations || [];
+          for (let i = 0; i + 1 < s.length; i++) {
+            const a = node(s[i], line), b = node(s[i + 1], line);
+            adj.get(a).push({ to: b, line, seg: si, dir: 1 });
+            if (!sg.oneway) adj.get(b).push({ to: a, line, seg: si, dir: -1 });
+          }
+        }));
+        metroGraph = { adj, byKey, lines: data.lines };
+        return metroGraph;
+      })().catch(err => { metroGraphPromise = null; throw err; });
+      return metroGraphPromise;
+    }
+
+    // 최단 경로 (정거장 + 환승 비용). 노드 수가 천 개 남짓이라 단순 배열 큐로 충분
+    function metroShortest(g, fromKeys, toKeys) {
+      const dist = new Map(), prev = new Map(), done = new Set(), queue = [];
+      const targets = new Set(toKeys);
+      fromKeys.forEach(k => (g.byKey.get(k) || []).forEach(n => { dist.set(n, 0); queue.push(n); }));
+      while (queue.length) {
+        let bi = 0;
+        for (let i = 1; i < queue.length; i++) if (dist.get(queue[i]) < dist.get(queue[bi])) bi = i;
+        const u = queue.splice(bi, 1)[0];
+        if (done.has(u)) continue;
+        done.add(u);
+        const key = u.slice(0, u.indexOf("|"));
+        if (targets.has(key)) {
+          const nodes = [u], edges = [];
+          let cur = u;
+          while (prev.has(cur)) { const p = prev.get(cur); edges.unshift(p.edge); nodes.unshift(p.from); cur = p.from; }
+          return { nodes, edges };
+        }
+        const relax = (to, cost, edge) => {
+          const d = dist.get(u) + cost;
+          if (!dist.has(to) || d < dist.get(to)) { dist.set(to, d); prev.set(to, { from: u, edge }); queue.push(to); }
+        };
+        g.adj.get(u).forEach(e => relax(e.to, 1, e));
+        (g.byKey.get(key) || []).forEach(n => { if (n !== u) relax(n, METRO_TRANSFER_COST, { transfer: true }); });
+      }
+      return null;
+    }
+
+    // 출발 → 경유… → 도착. 결과 { rides: [{ line, stations: [키…], seg, dir, part }], stops, transfers, parts } 또는 { error }
+    async function computeMetroRoute(stopList) {
+      const g = await loadMetroGraph();
+      const rides = [];
+      for (let i = 0; i + 1 < stopList.length; i++) {
+        const a = stopList[i], b = stopList[i + 1];
+        if (a.queryTerm === b.queryTerm) return { error: `${a.name}이(가) 연달아 두 번 들어 있어요. 다른 역을 골라 주세요.` };
+        const p = metroShortest(g, metroKeysFor(a), metroKeysFor(b));
+        if (!p) return { error: `${a.name}에서 ${b.name}까지 이어지는 노선을 찾지 못했어요.` };
+        let cur = null;
+        p.edges.forEach((e, j) => {
+          if (e.transfer) { cur = null; return; }
+          const ka = p.nodes[j].split("|")[0], kb = p.nodes[j + 1].split("|")[0];
+          if (!cur) { cur = { line: e.line, stations: [ka], seg: e.seg, dir: e.dir, part: i }; rides.push(cur); }
+          cur.stations.push(kb);
+          cur.seg = e.seg; cur.dir = e.dir;
+        });
+      }
+      const stops = rides.reduce((n, r) => n + r.stations.length - 1, 0);
+      const transfers = rides.filter((r, i) => i > 0 && rides[i - 1].part === r.part).length;
+      return { rides, stops, transfers, parts: stopList.length - 1 };
+    }
+
+    // 탄 구간의 방면: 순환선은 내선·외선, 응암순환은 이름, 나머지는 그 방향 끝 역(마지막으로 지난 구간 기준 — 1호선 갈래 등)
+    function metroRideDirection(ride) {
+      const sg = metroGraph.lines[ride.line][ride.seg];
+      const endSt = metroStationByKey(ride.stations[ride.stations.length - 1]);
+      if (sg.loop) return `${ride.dir > 0 ? "내선순환" : "외선순환"}(${endSt ? endSt.queryTerm : ""} 방면)`;
+      if (sg.oneway) return sg.name || "";
+      const custom = Array.isArray(sg.ends) ? sg.ends[ride.dir > 0 ? 1 : 0] : null;   // 열차 대부분이 가는 끝 (1호선 북쪽 = 소요산 등)
+      if (custom) return `${custom} 방면`;
+      const term = metroStationByKey(ride.dir > 0 ? sg.stations[sg.stations.length - 1] : sg.stations[0]);
+      return `${term ? term.queryTerm : ""} 방면`;
+    }
+
+    // 안내 단계 글: [{ color, text, sub }]
+    function buildMetroSteps(result) {
+      const steps = [];
+      const nm = (key) => { const s = metroStationByKey(key); return s ? s.name : key; };
+      result.rides.forEach((r, i) => {
+        const prevR = result.rides[i - 1];
+        const from = nm(r.stations[0]), to = nm(r.stations[r.stations.length - 1]);
+        const lineName = metroLineLabel(r.line);
+        const dirText = metroRideDirection(r);
+        const nextSt = nm(r.stations[1]).replace(/역$/, "");
+        const head = prevR && prevR.part === r.part
+          ? `**${from}**에서 ${lineName}${josaRo(lineName)} 갈아타 **${dirText}** 타기`
+          : `**${from}**에서 ${lineName} **${dirText}** 타기`;
+        steps.push({ color: metroLineColor(r.line), text: head, sub: `다음 역 ${nextSt} · ${r.stations.length - 1}개 역 이동 → ${to}에서 내리기` });
+        const nextR = result.rides[i + 1];
+        if (nextR && nextR.part !== r.part) steps.push({ color: METRO_ROLE_COLOR.via, text: `**${to}** 들르기`, sub: "" });
+      });
+      const last = result.rides[result.rides.length - 1];
+      if (last) steps.push({ color: METRO_ROLE_COLOR.end, text: `**${nm(last.stations[last.stations.length - 1])}** 도착`, sub: "" });
+      return steps;
+    }
+
+    /* ---------- 문장에서 역 찾기 ('교대역에서 잠실역 들러서 송파역') ---------- */
+    // 역 이름 뒤가 '역' 또는 조사·끝이면 역으로 본다. 흔한 낱말 이름은 '역'이 붙을 때만
+    const METRO_AFTER_RE = /^(에서|부터|까지|으로|로|에|행|방면|쪽|들러|들렀|들르|들려|경유|거쳐|찍고|지나|가는|가려|가고|가야|갈|가요|가$|을|를|이랑|하고|와|과|\s|[,.?!·→~\-]|$)/;
+    function metroTermOk(term, after) {
+      if (/^역/.test(after)) return true;
+      if (METRO_WORD_ONLY_WITH_YEOK.has(term)) return false;
+      if (METRO_COMMON_WORDS.has(term)) return /^(에서|부터|까지|으로|로|들러|들렀|경유|거쳐|가는|가려)/.test(after);
+      return METRO_AFTER_RE.test(after);
+    }
+    function findMetroStationHits(text) {
+      const t = String(text || "");
+      const hits = [];
+      STATIONS_LIST.forEach(s => {
+        [s.queryTerm, ...(s.aliases || [])].forEach(term => {
+          if (!term || term.length < 2) return;
+          let idx = t.indexOf(term);
+          while (idx >= 0) {
+            const end = idx + term.length;
+            if (metroTermOk(term, t.slice(end, end + 6))) { hits.push({ st: s, name: s.queryTerm, idx, end }); break; }
+            idx = t.indexOf(term, idx + 1);
+          }
+        });
+      });
+      const kept = hits
+        .filter(h => !hits.some(o => o !== h && o.idx <= h.idx && o.end >= h.end && (o.end - o.idx) > (h.end - h.idx)))
+        .sort((a, b) => a.idx - b.idx);
+      // 같은 이름은 한 번만 (같은 이름 다른 역이면 노선도에 있는 쪽)
+      const out = [];
+      kept.forEach(h => {
+        const same = out.find(o => o.name === h.name);
+        if (!same) out.push(h);
+        else if (!stationOnMap(same.st) && stationOnMap(h.st)) same.st = h.st;
+      });
+      out.forEach(h => {
+        const after = t.slice(h.end, h.end + 10).replace(/^역/, "").trimStart();
+        h.role = /^(에서|부터|출발)/.test(after) ? "start"
+          : /^(을|를)?\s*(들러|들렀|들르|들려|경유|거쳐|거치|찍고|지나)/.test(after) ? "via"
+          : /^(까지|으로|로|에\s?가|가는|가려|가고|가야|갈|도착|행)/.test(after) ? "end" : null;
+      });
+      return out;
+    }
+    // 역할 정하기: 표시가 있으면 그대로, 없으면 처음 = 출발·마지막 = 도착·가운데 = 경유
+    function parseMetroRouteText(text) {
+      const hits = findMetroStationHits(text);
+      if (!hits.length) return null;
+      let start = hits.find(h => h.role === "start") || null;
+      let end = [...hits].reverse().find(h => h.role === "end" && h !== start) || null;
+      const rest = hits.filter(h => h !== start && h !== end);
+      if (hits.length === 1) {
+        return { hits, start: start ? start.st : null, via: [], end: start ? null : hits[0].st };
+      }
+      if (!start) { const s = rest.find(h => h.role !== "via" && h.role !== "end") || rest.find(h => h.role !== "end"); if (s) { start = s; rest.splice(rest.indexOf(s), 1); } }
+      if (!end) { const e = [...rest].reverse().find(h => h.role !== "via") || rest[rest.length - 1]; if (e) { end = e; rest.splice(rest.indexOf(e), 1); } }
+      return { hits, start: start ? start.st : null, via: rest.slice(0, METRO_VIA_MAX).map(h => h.st), end: end ? end.st : null };
+    }
+
+    /* ---------- 상태 바꾸기 ---------- */
+    function setMetroStops(stops, opts = {}) {
+      metroRoute.start = stops.start || null;
+      metroRoute.via = (stops.via || []).filter(Boolean).slice(0, METRO_VIA_MAX);
+      metroRoute.end = stops.end || null;
+      metroPicking = null;
+      metroEditing = false;
+      if (!metroRoute.start && metroRoute.end) metroPicking = { role: "start", index: 0 };
+      else if (metroRoute.start && !metroRoute.end) metroPicking = { role: "end", index: 0 };
+      recomputeMetroRoute(opts.fit !== false);
+    }
+
+    function setMetroStopFromCard(role) {
+      const st = currentSelectedStation;
+      if (!st) return;
+      deselectStation();
+      assignMetroStop(role, role === "via" ? -1 : 0, st);
+    }
+
+    function assignMetroStop(role, index, st) {
+      if (role === "via") {
+        if (index >= 0 && index < metroRoute.via.length) metroRoute.via[index] = st;
+        else if (metroRoute.via.length >= METRO_VIA_MAX) { showToast(`경유역은 ${METRO_VIA_MAX}곳까지 고를 수 있어요.`); return; }
+        else metroRoute.via.push(st);
+      } else metroRoute[role] = st;
+      metroPicking = null;
+      if (!metroRoute.start) metroPicking = { role: "start", index: 0 };
+      else if (!metroRoute.end) metroPicking = { role: "end", index: 0 };
+      recomputeMetroRoute(true);
+    }
+
+    // 노선도 탭·검색 목록·역 목록에서 역을 골랐을 때: 길찾기 자리를 고르는 중이면 그 자리에, 아니면 역 카드
+    function pickOrSelectStation(st) {
+      if (metroPicking && !document.getElementById("metro-panel").hidden) {
+        mainSearchBox.value = "";
+        mainClearSearch.style.display = "none";
+        mainSuggestions.style.display = "none";
+        assignMetroStop(metroPicking.role, metroPicking.index, st);
+        return;
+      }
+      selectStation(st);
+    }
+
+    function startMetroPick(role, index) {
+      metroPicking = { role, index };
+      renderMetroPanel();
+    }
+    function removeMetroStop(role, index) {
+      if (role === "via") metroRoute.via.splice(index, 1);
+      else metroRoute[role] = null;
+      metroPicking = null;
+      recomputeMetroRoute(false);
+    }
+    function swapMetroEnds() {
+      [metroRoute.start, metroRoute.end] = [metroRoute.end, metroRoute.start];
+      metroRoute.via.reverse();
+      metroPicking = null;
+      recomputeMetroRoute(false);
+    }
+
+    async function recomputeMetroRoute(fit) {
+      const seq = ++metroRouteSeq;
+      metroRoute.result = null;
+      metroRoute.error = null;
+      openMetroPanel();
+      if (metroRoute.start && metroRoute.end) {
+        renderMetroPanel(true);
+        try {
+          const r = await computeMetroRoute([metroRoute.start, ...metroRoute.via, metroRoute.end]);
+          if (seq !== metroRouteSeq) return;
+          if (r.error) metroRoute.error = r.error; else metroRoute.result = r;
+        } catch (err) {
+          if (seq !== metroRouteSeq) return;
+          console.warn("[노선 길찾기]", err);
+          metroRoute.error = "노선 자료를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+        }
+      }
+      renderMetroRouteLine();
+      renderMetroPanel();
+      if (fit) fitMetroRoute();
+    }
+
+    /* ---------- 패널 ---------- */
+    const metroPanel = document.getElementById("metro-panel");
+    function openMetroPanel() {
+      metroPanel.hidden = false;
+      document.getElementById("main-view").classList.add("metro-open");
+      if (typeof syncBackGuard === "function") syncBackGuard();
+    }
+    function closeMetroPanel() {
+      metroRouteSeq++;
+      metroRoute.start = metroRoute.end = metroRoute.result = metroRoute.error = null;
+      metroRoute.via = [];
+      metroPicking = null;
+      metroEditing = false;
+      metroAiShown = false;
+      document.getElementById("metro-ai").hidden = true;
+      metroPanel.hidden = true;
+      metroPanel.classList.remove("collapsed");
+      document.getElementById("main-view").classList.remove("metro-open");
+      renderMetroRouteLine();
+      if (typeof syncBackGuard === "function") syncBackGuard();
+    }
+    function metroHasStops() { return !!(metroRoute.start || metroRoute.end || metroRoute.via.length); }
+
+    function renderMetroPanel(loading = false) {
+      const pickVisible = metroHasStops() || !!metroPicking || !metroAiShown;
+      document.getElementById("metro-panel-title").textContent = pickVisible ? "노선 길찾기" : "AI 어시스턴트";
+      const compact = !!metroRoute.result && !metroPicking && !metroEditing && !loading;   // 경로가 나오면 고르는 줄은 접는다
+      document.getElementById("metro-pick").hidden = !pickVisible || compact;
+      const rows = document.getElementById("metro-pick-rows");
+      rows.replaceChildren();
+      const row = (role, index, st) => {
+        const div = makeEl("div", "metro-pick-row");
+        const chip = makeEl("span", "metro-role " + role, METRO_ROLE_TEXT[role] + (role === "via" && metroRoute.via.length > 1 ? index + 1 : ""));
+        const picking = metroPicking && metroPicking.role === role && (role !== "via" || metroPicking.index === index);
+        const btn = makeEl("button", "metro-pick-name" + (st ? "" : " empty") + (picking ? " picking" : ""),
+          st ? stationDisplayName(st) : (picking ? "노선도에서 역을 누르거나 검색하세요" : `${METRO_ROLE_TEXT[role]}역 고르기`));
+        btn.type = "button";
+        btn.onclick = () => startMetroPick(role, index);
+        div.append(chip, btn);
+        if (st || role === "via") {
+          const x = makeEl("button", "metro-pick-x", "✕");
+          x.type = "button";
+          x.setAttribute("aria-label", `${METRO_ROLE_TEXT[role]}역 빼기`);
+          x.onclick = () => removeMetroStop(role, index);
+          div.appendChild(x);
+        }
+        rows.appendChild(div);
+      };
+      row("start", 0, metroRoute.start);
+      metroRoute.via.forEach((st, i) => row("via", i, st));
+      if (metroPicking && metroPicking.role === "via" && metroPicking.index < 0) {
+        const div = makeEl("div", "metro-pick-row");
+        div.append(makeEl("span", "metro-role via", METRO_ROLE_TEXT.via), makeEl("button", "metro-pick-name empty picking", "노선도에서 역을 누르거나 검색하세요"));
+        rows.appendChild(div);
+      }
+      row("end", 0, metroRoute.end);
+      document.getElementById("metro-via-add").disabled = metroRoute.via.length >= METRO_VIA_MAX;
+      document.getElementById("metro-swap").hidden = !(metroRoute.start && metroRoute.end);
+      document.getElementById("metro-pick-hint").textContent =
+        metroPicking ? `${METRO_ROLE_TEXT[metroPicking.role]}역: 노선도에서 역을 누르거나 아래 검색창에서 찾아 주세요.`
+          : (!metroRoute.start || !metroRoute.end ? "출발역과 도착역을 고르면 노선을 따라 길을 그려요." : "");
+
+      const resEl = document.getElementById("metro-result");
+      resEl.replaceChildren();
+      let mini = "";
+      if (loading) {
+        resEl.appendChild(makeEl("div", "metro-note", "길을 찾는 중…"));
+      } else if (metroRoute.error) {
+        resEl.appendChild(makeEl("div", "metro-error", metroRoute.error));
+      } else if (metroRoute.result) {
+        const r = metroRoute.result;
+        const sum = makeEl("div", "metro-summary");
+        const title = makeEl("span", "", [metroRoute.start, ...metroRoute.via, metroRoute.end].map(x => x.queryTerm).join(" → "));
+        const meta = `${r.stops}개 역 · ${r.transfers ? `환승 ${r.transfers}회` : "환승 없음"}${metroRoute.via.length ? ` · 경유 ${metroRoute.via.length}곳` : ""}`;
+        title.appendChild(makeEl("small", "", meta));
+        sum.appendChild(title);
+        if (compact) {
+          const edit = makeEl("button", "metro-edit", "경로 바꾸기");
+          edit.type = "button";
+          edit.onclick = () => { metroEditing = true; renderMetroPanel(); };
+          sum.appendChild(edit);
+        }
+        resEl.appendChild(sum);
+        const ol = makeEl("ol", "metro-steps");
+        buildMetroSteps(r).forEach(s => {
+          const li = document.createElement("li");
+          const dot = makeEl("span", "ms-dot");
+          dot.style.color = s.color;
+          const body = makeEl("div", "ms-body", s.text);
+          if (s.sub) body.appendChild(makeEl("span", "ms-sub", s.sub));
+          li.append(dot, body);
+          ol.appendChild(li);
+        });
+        resEl.appendChild(ol);
+        resEl.appendChild(makeEl("div", "metro-note", "정거장 수와 환승이 적은 길이에요. 급행·막차·실시간 운행은 반영하지 않아요."));
+        mini = `${metroRoute.start.queryTerm} → ${metroRoute.end.queryTerm} · ${meta}`;
+      }
+      resEl.hidden = !resEl.children.length || !pickVisible;
+      document.getElementById("metro-head-mini").textContent = mini;
+    }
+
+    function setMetroPanelCollapsed(on) {
+      metroPanel.classList.toggle("collapsed", !!on);
+      if (on) metroPanel.scrollTop = 0;
+    }
+    document.getElementById("metro-panel-head").addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      setMetroPanelCollapsed(!metroPanel.classList.contains("collapsed"));
+    });
+
+    /* ---------- 노선도 위 선·핀 ---------- */
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const metroSvg = document.getElementById("metro-route-svg");
+    function svgEl(tag, attrs) {
+      const el = document.createElementNS(SVG_NS, tag);
+      Object.entries(attrs || {}).forEach(([k, v]) => el.setAttribute(k, v));
+      return el;
+    }
+    function renderMetroRouteLine() {
+      metroSvg.replaceChildren();
+      const r = metroRoute.result;
+      if (r) {
+        r.rides.forEach(ride => {
+          const pts = ride.stations.map(metroStationByKey).filter(stationOnMap).map(s => `${s.x},${s.y}`).join(" ");
+          if (!pts.includes(" ")) return;
+          metroSvg.appendChild(svgEl("polyline", { points: pts, class: "mr-casing" }));
+          metroSvg.appendChild(svgEl("polyline", { points: pts, class: "mr-line", stroke: metroLineColor(ride.line) }));
+        });
+        // 갈아타는 역: 흰 원
+        r.rides.forEach((ride, i) => {
+          if (!i || r.rides[i - 1].part !== ride.part) return;
+          const s = metroStationByKey(ride.stations[0]);
+          if (stationOnMap(s)) metroSvg.appendChild(svgEl("circle", { cx: s.x, cy: s.y, class: "mr-transfer", fill: "#ffffff", stroke: "#1f2937" }));
+        });
+      }
+      // 출발·경유·도착 핀
+      const pins = [["start", metroRoute.start, "출"], ...metroRoute.via.map((s, i) => ["via", s, metroRoute.via.length > 1 ? String(i + 1) : "경"]), ["end", metroRoute.end, "도"]];
+      pins.forEach(([role, st, label]) => {
+        if (!stationOnMap(st)) return;
+        const g = svgEl("g", { class: "mr-pin", "data-x": st.x, "data-y": st.y });
+        g.appendChild(svgEl("path", { transform: "translate(-192 -512)", fill: METRO_ROLE_COLOR[role], stroke: "#ffffff", "stroke-width": 22,
+          d: "M172.268 501.67C26.97 291.031 0 269.413 0 192 0 85.961 86.039 0 192 0s192 85.961 192 192c0 77.413-26.97 99.031-172.268 309.67-9.535 13.774-29.93 13.773-39.464 0z" }));
+        const txt = svgEl("text", { x: 0, y: -320, class: "mr-pin-label" });
+        txt.textContent = label;
+        g.appendChild(txt);
+        metroSvg.appendChild(g);
+      });
+      syncMetroRouteScale();
+    }
+    // 화면에서 같은 굵기·크기로 보이게 (updateTransform마다)
+    function syncMetroRouteScale() {
+      if (!metroSvg.firstChild) return;
+      const w = Math.min(18, Math.max(4, 6 / scale));
+      metroSvg.querySelectorAll(".mr-line").forEach(el => el.setAttribute("stroke-width", w));
+      metroSvg.querySelectorAll(".mr-casing").forEach(el => el.setAttribute("stroke-width", w * 1.8));
+      const rr = Math.min(14, Math.max(3.5, 5.5 / scale));
+      metroSvg.querySelectorAll(".mr-transfer").forEach(el => { el.setAttribute("r", rr); el.setAttribute("stroke-width", rr * 0.5); });
+      const k = 30 / 384 / scale;
+      metroSvg.querySelectorAll(".mr-pin").forEach(el => el.setAttribute("transform", `translate(${el.dataset.x} ${el.dataset.y}) scale(${k})`));
+    }
+    // 경로(또는 고른 역)가 패널 위 보이는 칸에 들어오게
+    function fitMetroRoute() {
+      const pts = [];
+      if (metroRoute.result) metroRoute.result.rides.forEach(r => r.stations.forEach(k => { const s = metroStationByKey(k); if (stationOnMap(s)) pts.push(s); }));
+      [metroRoute.start, ...metroRoute.via, metroRoute.end].forEach(s => { if (stationOnMap(s)) pts.push(s); });
+      if (!pts.length) return;
+      const box = mapVisibleBox();
+      const rect = metroContainer.getBoundingClientRect();
+      let bottom = box.bottom;
+      if (!metroPanel.hidden && metroPanel.offsetParent) bottom = Math.min(bottom, metroPanel.getBoundingClientRect().top - rect.top - 8);
+      const top = box.top + 40;   // 핀 머리
+      const viewH = Math.max(80, bottom - top);
+      const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const fitScale = Math.min((box.w - 48) / Math.max(1, x1 - x0), (viewH - 24) / Math.max(1, y1 - y0));
+      scale = Math.min(Math.max(Math.min(fitScale, 1.6), minScale), maxScale);
+      panX = box.w / 2 - ((x0 + x1) / 2) * scale;
+      panY = top + viewH / 2 - ((y0 + y1) / 2) * scale;
+      updateTransform(true);
+    }
+
+    /* ---------- 검색창 문장 ---------- */
+    function applyMetroParse(p) {
+      mainSearchBox.value = "";
+      mainSearchBox.blur();
+      mainClearSearch.style.display = "none";
+      mainSuggestions.style.display = "none";
+      if (currentSelectedStation) deselectStation();
+      closeStationList();
+      metroAiShown = false;
+      document.getElementById("metro-ai").hidden = true;
+      setMetroStops({ start: p.start, via: p.via, end: p.end });
+    }
+    function onMainSearchKey(e) {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      const v = mainSearchBox.value.trim();
+      if (!v) return;
+      const p = parseMetroRouteText(v);
+      if (p && p.hits.length >= 2) { applyMetroParse(p); return; }
+      const first = STATIONS_LIST.find(st => stationMatchesQuery(st, v.replace(/역$/, "")));
+      if (first) pickOrSelectStation(first);
+    }
+
+    /* ---------- 노선도 화면의 AI 답변 ---------- */
+    function showMetroAiLoading() {
+      metroAiShown = true;
+      document.getElementById("metro-ai").hidden = false;
+      document.getElementById("metro-ai-label").textContent = "AI 어시스턴트" + (AI_CHAT_URL ? "" : " (목업)");
+      const t = document.getElementById("metro-ai-text");
+      t.textContent = "생각하는 중...";
+      t.classList.add("loading");
+      document.getElementById("metro-ai-blocks").replaceChildren();
+      document.getElementById("metro-ai-sources").replaceChildren();
+      setMetroPanelCollapsed(false);
+      openMetroPanel();
+      renderMetroPanel();
+    }
+    function renderMetroAiReply(res) {
+      metroAiShown = true;
+      document.getElementById("metro-ai").hidden = false;
+      const t = document.getElementById("metro-ai-text");
+      t.classList.remove("loading");
+      const blocksEl = document.getElementById("metro-ai-blocks");
+      renderAiBlocks(blocksEl, res.reply.blocks || []);
+      t.textContent = blocksEl.children.length ? "" : res.reply.text;
+      const src = document.getElementById("metro-ai-sources");
+      src.replaceChildren();
+      if (res.reply.sources && res.reply.sources.length) {
+        src.appendChild(makeEl("span", "ai-sources-label", "출처"));
+        res.reply.sources.forEach(s => {
+          const a = document.createElement("a");
+          a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = s.title;
+          src.appendChild(a);
+        });
+      }
+      setMetroPanelCollapsed(false);
+      openMetroPanel();
+      renderMetroPanel();
+    }
+    // AI 명령 show_metro_route { from, to, via[] } (역 이름) → 출발·경유·도착
+    function metroStopsFromAction(a) {
+      const st = (n) => (typeof n === "string" && n ? metroStationByName(n) : null);
+      return { start: st(a.from), via: (Array.isArray(a.via) ? a.via : []).map(st).filter(Boolean), end: st(a.to) };
+    }
+    // 홈 질문을 어디서 답할까: 강남역이 아닌 역 이름이 있으면 노선도, 아니면 강남역 실내 (강남역에서 '내렸어'는 실내)
+    function homeAskTarget(q) {
+      const hits = findMetroStationHits(q);
+      if (!hits.length) return "indoor";
+      const others = hits.filter(h => !isIndoorMapStation(h.st));
+      if (!others.length) return "indoor";
+      if (hits.some(h => isIndoorMapStation(h.st)) && /(내렸|내려서|도착했|타고 왔|와서)/.test(q)) return "indoor";
+      return "map";
+    }
+
     async function mockAiChat(req) {
       await new Promise(r => setTimeout(r, 400));   // 네트워크 지연 흉내
       const msg = req.message;
       const lower = msg.toLowerCase();
       const base = { schemaVersion: AI_SCHEMA_VERSION, route: null, actions: [] };
 
+      // 0) 노선도 길찾기 (0.15): 다른 역 사이 이동 → show_metro_route (방면·환승 글은 앱이 계산)
+      const metroParse = !req.context.indoor ? parseMetroRouteText(msg) : null;
+      if (metroParse && (metroParse.start || metroParse.end) && /(가|갈|이동|경로|길|환승|갈아타|타고|정거장|까지|들러|들렀|경유|거쳐)/.test(msg)) {
+        const nm = s => s ? s.queryTerm : null;
+        return { ...base, intent: "route_plan", reply: { text: "[목업] 노선도에 경로를 표시했어요." },
+          actions: [{ type: "show_metro_route", from: nm(metroParse.start), to: nm(metroParse.end), via: metroParse.via.map(nm) }] };
+      }
       // 1) 경로 질문: 역 이름이 2개 이상 + 이동 표현
       const stations = findStationsInText(msg);
       if (stations.length >= 2 && /(가야|가려|가는|가고|갈|로 가|으로 가|까지)/.test(msg)) {
@@ -4588,14 +5290,22 @@
       if (st) selectStation(st);
     }
 
-    // 홈에서 묻기: 강남역 실내 지도로 들어가 그 화면의 AI 답변 창으로 보낸다
+    // 홈에서 묻기: 강남역 실내 질문이면 실내 지도로 들어가 그 화면의 AI 답변 창으로,
+    // 강남역이 아닌 역이 나오면(다른 역 사이 이동·다른 역 정보) 노선도 화면으로 가서 길찾기 패널에 답한다 (homeAskTarget, 2026-12-19)
     function askFromHome(text) {
       const q = String(text != null ? text : homeAskInput.value).trim();
       if (!q) { homeAskInput.focus(); return; }
       cancelVoiceInput("home");
       homeAskInput.value = "";
       homeAskInput.blur();
-      openGangnamIndoor();
+      if (homeAskTarget(q) === "map") {
+        toggleSubpage(null);
+        if (!indoorView.classList.contains("hidden")) exitIndoorView();
+        setHomeSheet(false);
+        if (currentSelectedStation) deselectStation();
+      } else {
+        openGangnamIndoor();
+      }
       submitAiQuery(q);
     }
     homeAskInput.addEventListener("keydown", (e) => {
@@ -11135,6 +11845,7 @@
     function openGangnamIndoor() {
       const st = STATIONS_LIST.find(s => s.name === "강남" || s.name === "강남역");
       if (!st) return;
+      metroPicking = null;   // 노선도 길찾기에서 역을 고르던 중이었으면 그만
       toggleSubpage(null);
       setHomeSheet(false);
       selectStation(st);
@@ -11518,6 +12229,7 @@
       [() => !indoorView.classList.contains("hidden"), () => exitIndoorView()],
       [() => !document.getElementById("station-list-panel").hidden, () => closeStationList()],
       [() => stationCard.style.display === "block", () => deselectStation()],
+      [() => !metroPanel.hidden && indoorView.classList.contains("hidden"), () => closeMetroPanel()],   // 노선도 길찾기 패널
       // 지도 화면(page2)에서 뒤로가기 → 홈(page1)
       [() => homeSheet.classList.contains("collapsed") && indoorView.classList.contains("hidden"), () => setHomeSheet(true)],
     ];

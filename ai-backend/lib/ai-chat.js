@@ -20,7 +20,7 @@
  */
 
 export const ALLOWED_ORIGINS = ["https://jhb-0613.github.io", "http://localhost:8080"];
-const SCHEMA_VERSION = "0.14";
+const SCHEMA_VERSION = "0.15";
 // gpt-5-mini는 2026-12-11 OpenAI가 종료(model_not_found) → 공식 대체 모델 gpt-6.1-terra (2026-12-12)
 const DEFAULT_OPENAI_MODEL = "gpt-6.1-terra";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
@@ -74,6 +74,14 @@ export async function handleChatRequest(request, env) {
   const ctx = req.context || {};
   const pins = Array.isArray(ctx.pins) ? ctx.pins.slice(0, MAX_PINS) : [];
 
+  // 0.15 노선도 길찾기: '교대역에서 잠실역 들러서 송파역'처럼 다른 역 사이 이동이면 AI를 부르지 않고 바로 show_metro_route.
+  // 역은 앱이 질문에서 찾아 보낸 context.metroStations만 쓰고, 방면·환승·정거장 수는 앱이 노선 자료로 계산한다(지어내지 않게)
+  const metro = metroRouteForMessage(message, ctx,
+    arrivalPlatformForMessage(message, readPlaces(ctx), isGangnam(ctx.currentStation)));
+  if (metro) {
+    console.log("AI metro route", metro.from, (metro.via || []).join(","), metro.to);
+    return json(metroRouteResponse(metro), 200, cors);
+  }
   // 웹 검색: Gemini는 Google 검색 그라운딩, OpenAI는 Responses API의 web_search 도구.
   // GEMINI_WEB_SEARCH=off / OPENAI_WEB_SEARCH=off 로 끌 수 있다.
   const webSearch = provider === "gemini" ? env.GEMINI_WEB_SEARCH !== "off" : env.OPENAI_WEB_SEARCH !== "off";
@@ -1760,6 +1768,63 @@ function toChatResponse(out, allPins, groups = [], connectors = [], allPlaces = 
 }
 
 // 길안내와 무관한 질문에 대한 고정 응답 (규격 0.5: intent=off_topic)
+/* ---------------- 0.15 노선도 길찾기 (show_metro_route) ---------------- */
+const MAX_METRO_STATIONS = 8;
+const MAX_METRO_VIA = 3;
+// 이동을 묻는 말 / 역 시설·운영 정보를 묻는 말(이쪽이면 길찾기가 아니라 예전처럼 AI·웹 검색)
+const METRO_TRAVEL_RE = /(가는|가려|가고|가야|갈래|갈 ?수|가요|가자|가$|가\?|이동|경로|길찾|길 찾|가는 ?길|환승|갈아타|타고|타야|몇 ?정거장|어떻게|까지|들러|들렀|들르|경유|거쳐)/;
+const METRO_INFO_RE = /(화장실|엘리베이터|에스컬레이터|출구|개찰구|ATM|보관함|수유실|AED|막차|첫차|시간표|배차|요금|맛집|카페|편의점|주차|분실|몇 ?분|얼마나 걸)/;
+
+function readMetroStations(ctx) {
+  const list = Array.isArray(ctx.metroStations) ? ctx.metroStations.slice(0, MAX_METRO_STATIONS) : [];
+  const out = [];
+  list.forEach(s => {
+    if (!s || typeof s.name !== "string") return;
+    const name = s.name.replace(/역$/, "").trim().slice(0, 20);
+    if (!name || /[<>{}]/.test(name) || out.some(o => o.name === name)) return;
+    out.push({ name, role: ["start", "via", "end"].includes(s.role) ? s.role : null });
+  });
+  return out;
+}
+
+// 질문이 노선도 길찾기면 { from, to, via[] } (역 이름), 아니면 null
+export function metroRouteForMessage(message, ctx, arrival) {
+  if (arrival) return null;   // '사당역에서 출발해서 강남역에서 내렸어' = 강남역 실내 길안내
+  const list = readMetroStations(ctx);
+  if (!list.length || !METRO_TRAVEL_RE.test(message) || METRO_INFO_RE.test(message)) return null;
+  // 강남역 실내에서 묻는 '강남역에서 ○○ 가려면'·'○○ 가려면'은 예전처럼 승강장까지 실내 길안내 (A-3)
+  if (ctx.indoor && (list.length < 2 || isGangnam(list[0].name) || list.find(s => s.role === "start" && isGangnam(s.name)))) return null;
+  let start = list.find(s => s.role === "start") || null;
+  let end = [...list].reverse().find(s => s.role === "end" && s !== start) || null;
+  const rest = list.filter(s => s !== start && s !== end);
+  if (list.length === 1) {
+    return start ? { from: start.name, to: null, via: [] } : { from: null, to: list[0].name, via: [] };
+  }
+  if (!start) { const s = rest.find(x => x.role !== "via" && x.role !== "end") || rest.find(x => x.role !== "end"); if (s) { start = s; rest.splice(rest.indexOf(s), 1); } }
+  if (!end) { const e = [...rest].reverse().find(x => x.role !== "via") || rest[rest.length - 1]; if (e) { end = e; rest.splice(rest.indexOf(e), 1); } }
+  return { from: start ? start.name : null, to: end ? end.name : null, via: rest.slice(0, MAX_METRO_VIA).map(s => s.name) };
+}
+
+function metroRouteResponse(m) {
+  const yeok = n => n + "역";
+  let text;
+  if (m.from && m.to) {
+    text = `${yeok(m.from)}에서 ${m.via.length ? m.via.map(yeok).join("·") + "을 들러 " : ""}${yeok(m.to)}까지 가는 길을 노선도에 표시했어요. 타는 방면·갈아타는 역·정거장 수는 아래 안내를 확인하세요.`;
+  } else if (m.to) {
+    text = `${yeok(m.to)}까지 가는 길을 찾을게요. 출발역을 노선도에서 누르거나 검색해 주세요.`;
+  } else {
+    text = `${yeok(m.from)}에서 출발하는 길을 찾을게요. 도착역을 노선도에서 누르거나 검색해 주세요.`;
+  }
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    intent: "route_plan",
+    aboutStation: null,
+    reply: { text },
+    route: null,
+    actions: [{ type: "show_metro_route", from: m.from, to: m.to, via: m.via }],
+  };
+}
+
 function offTopicResponse() {
   const text = "sub note는 지하철 길안내와 역 시설 안내만 도와드릴 수 있어요. 길안내와 관련된 내용으로 다시 질문해주세요.";
   return {
