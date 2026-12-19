@@ -2416,7 +2416,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-19b</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-20a</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -4626,8 +4626,14 @@
     // 탄 구간의 방면: 순환선은 내선·외선, 응암순환은 이름, 나머지는 그 방향 끝 역(마지막으로 지난 구간 기준 — 1호선 갈래 등)
     function metroRideDirection(ride) {
       const sg = metroGraph.lines[ride.line][ride.seg];
-      const endSt = metroStationByKey(ride.stations[ride.stations.length - 1]);
-      if (sg.loop) return `${ride.dir > 0 ? "내선순환" : "외선순환"}(${endSt ? endSt.queryTerm : ""} 방면)`;
+      if (sg.loop) {
+        // 순환선은 끝 역이 없어 승강장 표지판처럼 타는 역 다음 두 역으로 (강남에서 잠실·선릉 어디로 가든 '역삼·선릉 방면')
+        const list = sg.stations, n = list.length;
+        const at = list.indexOf(ride.stations[0]);
+        const ahead = at < 0 ? [] : [1, 2].map(k => metroStationByKey(list[((at + ride.dir * k) % n + n) % n]));
+        const names = ahead.filter(Boolean).map(s => s.queryTerm).join("·");
+        return `${ride.dir > 0 ? "내선순환" : "외선순환"}(${names} 방면)`;
+      }
       if (sg.oneway) return sg.name || "";
       const custom = Array.isArray(sg.ends) ? sg.ends[ride.dir > 0 ? 1 : 0] : null;   // 열차 대부분이 가는 끝 (1호선 북쪽 = 소요산 등)
       if (custom) return `${custom} 방면`;
