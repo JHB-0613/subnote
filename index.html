@@ -2323,7 +2323,7 @@
       <section class="sn-card sn-info" aria-labelledby="app-info-title">
         <h3 class="sn-info__title" id="app-info-title">앱 정보</h3>
         <dl class="sn-info__rows">
-          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-17g</dd></div>
+          <div class="sn-info__row"><dt>앱 버전</dt><dd id="app-version">2026-12-19a</dd></div>
           <div class="sn-info__row"><dt>실내 지도 지원</dt><dd>강남역</dd></div>
         </dl>
       </section>
@@ -3549,7 +3549,8 @@
       const stationName = currentSelectedStation ? currentSelectedStation.name : null;
       const inIndoor = !indoorView.classList.contains("hidden");
       // 핀은 강남역 데이터만 있다. 어느 화면에서 묻든 강남역 질문에 쓸 수 있게 항상 보낸다.
-      const pins = STATION_PINS_DB["강남역"] || [];
+      // 공유 켠 핀 + 지금 로그인한 사람의 핀만 (남의 '나만 보기' 핀은 AI가 안내하지 않게, 2026-12-19)
+      const pins = getGangnamPins().filter(pinVisibleToMe);
       // 0.7: 배치도 시설도 핀처럼 항상 보낸다 (자료를 못 불러오면 빈 목록)
       const places = await getStationPlaces("강남역").catch(() => []);
       await loadFloorConnectors();
@@ -10241,6 +10242,10 @@
           }
           return rows.map(r => ({ ...r, owner_name: names.get(r.owner_id) || null }));
         },
+        // 새 핀 확인용 가벼운 목록 (RLS가 listPins와 같이 거름)
+        async pinsVersion(station) {
+          return pinRowsSig(check(await sb.from("pins").select("id,updated_at").eq("station", station)));
+        },
         async insertPin(row) { return check(await sb.from("pins").insert(row).select().single()); },
         async updatePin(id, row) { return check(await sb.from("pins").update(row).eq("id", id).select().single()); },
         // RLS로 막히면 오류 없이 '0개 삭제'가 되므로, 지워진 행이 없으면 권한 오류로 알린다
@@ -10360,6 +10365,11 @@
           return db.pins.filter(p => p.station === station && (p.is_public !== false || (u && p.owner_id === u.id)))
             .map(p => ({ ...p, owner_name: (db.users.find(u => u.id === p.owner_id) || {}).nickname || null }));
         },
+        async pinsVersion(station) {
+          // 다른 탭에서 찍은 핀도 보이게 저장소의 핀만 다시 읽는다
+          try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.pins)) db.pins = d.pins; } catch (e) { /* 그대로 */ }
+          return pinRowsSig(await this.listPins(station));
+        },
         async insertPin(row) {
           const u = need();
           const p = { ...row, id: crypto.randomUUID(), owner_id: u.id, created_at: now(), updated_at: now() };
@@ -10476,7 +10486,7 @@
         demo: false, unavailable: true,
         async currentUser() { return null; },
         onAuthChange() {},
-        signUp: fail, signIn: fail, signOut: fail, listPins: fail, insertPin: fail, updatePin: fail, deletePin: fail,
+        signUp: fail, signIn: fail, signOut: fail, listPins: fail, pinsVersion: fail, insertPin: fail, updatePin: fail, deletePin: fail,
         async listFavorites() { return []; }, addFavorite: fail, removeFavorite: fail,
         async listSavedPlaces() { return []; }, addSavedPlace: fail, removeSavedPlace: fail,
         async obstacleStatus() { return []; }, async listMyReports() { return []; }, addReport: fail, removeReport: fail,
@@ -10505,18 +10515,50 @@
     function isMyPin(pin) { return !!(currentUser && pin && pin.ownerId && pin.ownerId === currentUser.id); }
     function isFavorite(pin) { return !!(pin && favoriteIds.has(String(pin.id))); }
     function getGangnamPins() { return STATION_PINS_DB["강남역"] || []; }
+    // 이 사람에게 보여도 되는 핀: 공유 켠 핀 또는 내 핀. 서버 RLS(006)와 같은 기준 —
+    // 계정이 바뀐 직후처럼 메모리에 예전 계정의 '나만 보기' 핀이 남아 있어도 AI·지도에 쓰지 않게 한 번 더 거른다
+    function pinVisibleToMe(pin) { return !!pin && (pin.isPublic !== false || isMyPin(pin)); }
+
+    // 핀 목록의 '판' 표시(id@수정 시각). 서버의 지금 표시와 다르면 다시 불러온다(syncPinsFromServer)
+    function pinRowsSig(rows) { return rows.map(r => `${r.id}@${r.updated_at || ""}`).sort().join("|"); }
+    let pinSyncSig = null;
+    let pinLoadSeq = 0;   // 늦게 끝난 예전 요청(로그아웃 전 계정)이 새 결과를 덮지 않게
 
     async function reloadPins() {
+      const seq = ++pinLoadSeq;
       try {
         const rows = await Backend.listPins("강남역");
-        STATION_PINS_DB["강남역"] = [...STATIC_GANGNAM_PINS, ...rows.map(rowToPin)];
+        if (seq !== pinLoadSeq) return;
+        STATION_PINS_DB["강남역"] = [...STATIC_GANGNAM_PINS, ...rows.map(rowToPin).filter(pinVisibleToMe)];
+        pinSyncSig = pinRowsSig(rows);
       } catch (e) {
+        if (seq !== pinLoadSeq) return;
         console.warn("[핀] 불러오기 실패:", e);
         showToast("핀을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
       }
       await reloadObstacles();
       refreshPinViews();
     }
+
+    // 다른 사람이 찍은 핀이 새로고침 없이 몇 초 뒤 보이게(2026-12-19): 화면이 보이는 동안 PIN_SYNC_MS마다
+    // 가벼운 목록(id·updated_at)만 받아 판이 바뀌었을 때만 reloadPins. 새로 찍기·고치기·지우기 모두 잡힌다
+    const PIN_SYNC_MS = 8000;
+    let pinSyncBusy = false;
+    let accountReady = false;   // initAccount의 첫 핀 불러오기가 끝난 뒤부터
+    async function syncPinsFromServer() {
+      if (pinSyncBusy || !accountReady || Backend.unavailable || document.hidden) return;
+      pinSyncBusy = true;
+      try {
+        const sig = await Backend.pinsVersion("강남역");
+        if (sig !== pinSyncSig) await reloadPins();
+      } catch (e) {
+        console.warn("[핀] 새 핀 확인 실패:", e);   // 잠깐 끊겨도 다음 차례에 다시
+      } finally {
+        pinSyncBusy = false;
+      }
+    }
+    setInterval(syncPinsFromServer, PIN_SYNC_MS);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) syncPinsFromServer(); });
 
     // 핀 목록·지도를 지금 데이터와 필터(내 핀만 보기 포함)로 다시 그린다
     function refreshPinViews() {
@@ -10530,6 +10572,10 @@
       const changed = (currentUser && currentUser.id) !== (user && user.id);
       currentUser = user;
       if (changed) {
+        // 계정이 바뀌면 예전 계정의 '나만 보기' 핀을 바로 빼고(서버에서 다시 받기 전에도), 그 핀 이야기가 남은 AI 대화 기록도 비운다
+        STATION_PINS_DB["강남역"] = getGangnamPins().filter(pinVisibleToMe);
+        aiHistory.length = 0;
+        if (accountReady) reloadPins().catch(() => {});
         favoriteIds = new Set();
         myMemos = [];
         savedPlaceRows = [];
@@ -11410,6 +11456,7 @@
       try { await applyAuthUser(await Backend.currentUser()); }
       catch (e) { console.warn("[계정] 로그인 상태 확인 실패:", e); }
       await reloadPins();
+      accountReady = true;
       if (Backend.demo) console.info("[계정] 체험 모드: SUPABASE_URL·SUPABASE_ANON_KEY가 비어 있어 이 브라우저에만 저장합니다.");
       if (Backend.unavailable) showToast("서버에 연결하지 못해 로그인·핀 저장을 쓸 수 없어요. 새로고침해 주세요.");
     })();
